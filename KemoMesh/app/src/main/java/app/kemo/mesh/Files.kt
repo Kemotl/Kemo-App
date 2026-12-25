@@ -1,0 +1,69 @@
+package app.kemo.mesh
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.UUID
+
+class Picked(val token: String, val file: File, val name: String, val mime: String)
+
+/** Photos, files and voice notes. Files on disk are named by id, never by a name another person chose. */
+class Files(private val ctx: Context, space: String) {
+    private val dir = File(ctx.filesDir, "media_$space").apply { mkdirs() }
+    private val shared = File(ctx.cacheDir, "shared").apply { mkdirs() }
+
+    fun of(id: String): File { require(validId(id)); return File(dir, id) }
+    fun thumb(id: String): File { require(validId(id)); return File(dir, "$id.t") }
+    fun delete(id: String) { of(id).delete(); thumb(id).delete() }
+    fun wipe() { dir.listFiles()?.forEach { it.delete() } }
+
+    /** Copies a picked item into the app, so it can still be sent if the original is moved. */
+    fun import(uri: Uri): Picked {
+        var name = "file"
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) name = it.getString(0) ?: name }
+        val token = UUID.randomUUID().toString()
+        ctx.contentResolver.openInputStream(uri)?.use { i -> of(token).outputStream().use { i.copyTo(it, 256 * 1024) } } ?: throw java.io.FileNotFoundException(name)
+        return Picked(token, of(token), name, ctx.contentResolver.getType(uri) ?: "application/octet-stream")
+    }
+
+    /** A small preview that travels with the message, so a photo is recognizable before it has fully arrived. */
+    fun preview(f: File): ByteArray {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.path, o)
+        if (o.outWidth <= 0) return Packet.NONE
+        var n = 1
+        while (maxOf(o.outWidth, o.outHeight) / (n * 2) >= 480) n *= 2
+        val b = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = n }) ?: return Packet.NONE
+        return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 55, it) }.toByteArray()
+    }
+
+    private fun export(m: Msg): File {
+        val safe = m.name.replace(Regex("[\\\\/:*?\"<>|\\p{Cc}]"), "_").trim('.', ' ').takeLast(100).ifEmpty { "file" }
+        return File(shared, m.id).apply { mkdirs() }.let { File(it, safe) }.also { of(m.id).copyTo(it, overwrite = true) }
+    }
+
+    fun open(m: Msg): Intent {
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", export(m))
+        return Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, m.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), m.name)
+    }
+
+    fun save(m: Msg) {
+        if (Build.VERSION.SDK_INT < 29) throw UnsupportedOperationException("Open the file and save it from there")
+        val v = ContentValues()
+        v.put(MediaStore.Downloads.DISPLAY_NAME, m.name)
+        v.put(MediaStore.Downloads.MIME_TYPE, m.mime)
+        v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Buzz")
+        val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw java.io.IOException("no place to save")
+        ctx.contentResolver.openOutputStream(uri)!!.use { o -> of(m.id).inputStream().use { it.copyTo(o) } }
+    }
+}

@@ -140,3 +140,31 @@ button.dev{color:var(--fg)}
 html:not([data-motion=low]) button.dev{animation:bob 4.4s ease-in-out infinite alternate}
 .radar .none{position:absolute;left:0;right:0;bottom:4px;text-align:center}
 @media(prefers-reduced-motion:reduce){.bub,#rx .em button,.halo{transition:none}}
+
+/* ---- inside the Android app ---- */
+.nat{display:none}
+html.native .nat{display:flex}
+html.native #newgroup,html.native #out-demo{display:none}
+html.native{--ti:28px;--nb:0px}
+html.native #app{width:100vw;height:100dvh}
+html.native .scr{padding-top:calc(var(--ti) + 16px);padding-bottom:calc(112px + var(--nb))}
+html.native #chat{padding:0}
+html.native .form,html.native #sign{padding-bottom:calc(24px + var(--nb))}
+html.native .chead{top:calc(var(--ti) + 6px)}
+html.native .msgs{padding-top:calc(var(--ti) + 82px);padding-bottom:calc(92px + var(--nb))}
+html.native .comp{bottom:calc(14px + var(--nb))}
+html.native #tray{bottom:calc(76px + var(--nb))}
+html.native .dock{bottom:calc(12px + var(--nb))}
+html.native .sheet{bottom:calc(90px + var(--nb))}
+html.native #modal .ms{bottom:calc(10px + var(--nb))}
+html.native #toast{top:calc(var(--ti) + 6px)}
+html.native #call{padding-bottom:calc(26px + var(--nb))}
+html.native .self{top:calc(var(--ti) + 12px)}
+#net{margin:-8px 0 12px}
+.pic.wait{display:grid;place-items:center;background:color-mix(in srgb,currentColor 12%,transparent)}.pic.wait svg{width:42px;height:42px}
+.photo img.pic,.fl{cursor:pointer}
+#their{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
+.self{overflow:hidden}.self video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.chead .m{cursor:pointer}
+.safe{font-variant-numeric:tabular-nums;letter-spacing:.04em;white-space:pre-line;text-align:center;font-size:17px;line-height:1.7;margin:8px 0 14px}
+.big.risk{background:#c4264a;color:#fff}
