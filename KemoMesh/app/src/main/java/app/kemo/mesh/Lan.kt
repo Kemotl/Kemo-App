@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
-class Profile(val pub: String, val user: String, val name: String, val color: String)
+class Profile(val pub: String, val user: String, val name: String, val color: String, val photo: String? = null)
 
 /**
  * Phones on the same Wi-Fi or hotspot, with no internet.

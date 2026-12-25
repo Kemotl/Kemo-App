@@ -19,6 +19,9 @@ class Cloud(private val url: String, private val me: Crypto.KeyPair, private val
         /** The key is proven but has no account yet. */
         fun cloudNew()
         fun cloudEvent(m: JSONObject)
+        /** The account was opened on another phone, so this one must stop. */
+        fun cloudReplaced()
+        fun cloudPart(i: Int, n: Int, part: ByteArray)
         fun cloudFrame(live: Boolean, from: String, id: String, at: Long, sealed: ByteArray)
     }
 
@@ -71,7 +74,8 @@ class Cloud(private val url: String, private val me: Crypto.KeyPair, private val
         if (s !== ws) return
         drop()
         if (!wanted) return
-        val wait = if (replaced) 60_000 else backoff + (Math.random() * 500).toLong()
+        if (replaced) { wanted = false; return on.cloudReplaced() }
+        val wait = backoff + (Math.random() * 500).toLong()
         backoff = minOf(backoff * 2, 60_000)
         retry = loop.later(wait) { connect() }
     }
@@ -98,7 +102,9 @@ class Cloud(private val url: String, private val me: Crypto.KeyPair, private val
         val buf = ByteBuffer.wrap(b)
         val type = buf.get().toInt()
         val h = JSONObject(String(ByteArray(buf.short.toInt() and 0xffff).also { buf.get(it) }))
-        on.cloudFrame(type == LIVE, h.getString("from"), h.getString("id"), h.optLong("at", System.currentTimeMillis()), ByteArray(buf.remaining()).also { buf.get(it) })
+        val body = ByteArray(buf.remaining()).also { buf.get(it) }
+        if (type == BACKUP) on.cloudPart(h.getInt("i"), h.getInt("n"), body)
+        else on.cloudFrame(type == LIVE, h.getString("from"), h.getString("id"), h.optLong("at", System.currentTimeMillis()), body)
     }
 
     fun command(m: JSONObject): Boolean = ws?.send(m.toString()) ?: false
@@ -106,15 +112,24 @@ class Cloud(private val url: String, private val me: Crypto.KeyPair, private val
     fun message(to: String, id: String, sealed: ByteArray) = send(MESSAGE, to, id, sealed)
     fun live(to: String, id: String, sealed: ByteArray) = send(LIVE, to, id, sealed)
 
-    private fun send(type: Int, to: String, id: String, sealed: ByteArray): Boolean {
+    fun part(i: Int, n: Int, body: ByteArray) = send(BACKUP, obj("i" to i, "n" to n), body)
+    fun photo(jpg: ByteArray) = send(PHOTO, obj(), jpg)
+    /** Bytes not yet handed to the network; a slow line shows up here first. */
+    val waiting: Long get() = ws?.queueSize() ?: 0
+
+    private fun send(type: Int, to: String, id: String, sealed: ByteArray) = send(type, obj("to" to to, "id" to id), sealed)
+
+    private fun send(type: Int, header: JSONObject, sealed: ByteArray): Boolean {
         val s = ws ?: return false
         if (!ready) return false
-        val h = obj("to" to to, "id" to id).toString().toByteArray()
+        val h = header.toString().toByteArray()
         return s.send(ByteBuffer.allocate(3 + h.size + sealed.size).put(type.toByte()).putShort(h.size.toShort()).put(h).put(sealed).array().toByteString())
     }
 
     private companion object {
         const val MESSAGE = 1
         const val LIVE = 2
+        const val BACKUP = 3
+        const val PHOTO = 4
     }
 }

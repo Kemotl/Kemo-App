@@ -38,6 +38,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.Executors
@@ -57,7 +59,10 @@ class MainActivity : ComponentActivity() {
     private val permission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> onPermission?.invoke(r.values.all { it }); onPermission = null }
     private val photos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { take(it) }
     private val documents = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { take(it) }
+    private val one = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { take(listOfNotNull(it)) }
     private var shot: Uri? = null
+    private val film = registerForActivityResult(ActivityResultContracts.CaptureVideo()) { ok -> take(if (ok) listOfNotNull(shot) else emptyList()) }
+    private val scan = registerForActivityResult(ScanContract()) { r -> r.contents?.let { js("fromEngine(${obj("t" to "scanned", "qr" to it)})") } }
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> take(if (ok) listOfNotNull(shot) else emptyList()) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,9 +88,12 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = web.evaluateJavascript("goBack()") { if (it != "true") moveTaskToBack(true) }
         })
-        engine!!.screen = { m -> runOnUiThread { js("fromEngine($m)") } }
+        attach()
+        App.of(this).onNewEngine = { attach(); web.reload() }
         if (savedInstanceState == null) route(intent)
     }
+
+    private fun attach() = engine!!.let { e -> e.screen = { m -> runOnUiThread { js("fromEngine($m)") } }; e.visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
 
     private fun webViewProblem(): String? {
         val v = WebViewCompat.getCurrentWebViewPackage(this)?.versionName
@@ -105,6 +113,7 @@ class MainActivity : ComponentActivity() {
         settings.mediaPlaybackRequiresUserGesture = false
         settings.allowFileAccess = false
         settings.allowContentAccess = false
+        settings.setSupportZoom(false)
         settings.textZoom = 100 // the app has its own text size setting
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context)).build()
@@ -155,7 +164,7 @@ class MainActivity : ComponentActivity() {
         val id = r.url.lastPathSegment ?: return gone
         val e = engine ?: return gone
         if (!validId(id)) return gone
-        val f = if (r.url.getQueryParameter("thumb") != null) e.files.thumb(id) else e.files.of(id)
+        val f = if (id.startsWith("p_")) e.photo(id.drop(2)) ?: return gone else if (r.url.getQueryParameter("thumb") != null) e.files.thumb(id) else e.files.of(id)
         if (!f.exists()) return gone
         val type = r.url.getQueryParameter("type")?.takeIf { Regex("^(image|video|audio)/[\\w.+-]+$").matches(it) } ?: "application/octet-stream"
         val size = f.length()
@@ -186,7 +195,25 @@ class MainActivity : ComponentActivity() {
             "intent" -> { answer(obj("ok" to true, "go" to goto)); goto = null }
             "pick" -> { answer(obj("ok" to true)); pick(m.getString("kind")) }
             "file_open" -> file(m, ::answer) { startActivity(e.files.open(it)) }
+            "file_share" -> file(m, ::answer) { startActivity(e.files.share(it)) }
             "file_save" -> file(m, ::answer) { e.files.save(it) }
+            "scan" -> { answer(obj("ok" to true)); scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Point at the code on your other phone").setBeepEnabled(false).setOrientationLocked(true).setCaptureActivity(ScanScreen::class.java)) }
+            "qr" -> answer(obj("ok" to true, "rows" to qr(m.getString("text"))))
+            "sounds" -> {
+                val s = App.of(this).sounds
+                m.str("ring")?.let { s.ring = it; s.preview("ring", it) }
+                m.str("note")?.let { s.note = it; App.of(this).alerts.messageSound(); s.preview("note", it) }
+                if (m.optBoolean("stop")) s.stop()
+                answer(obj("ok" to true, "ring" to s.ring, "note" to s.note, "rings" to JSONArray(Sounds.RINGS), "notes" to JSONArray(Sounds.NOTES)))
+            }
+            "specs" -> {
+                val am = getSystemService(android.app.ActivityManager::class.java)
+                val mem = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+                @Suppress("DEPRECATION")
+                answer(obj("ok" to true, "ram" to mem.totalMem / 1048576, "low" to am.isLowRamDevice, "cores" to Runtime.getRuntime().availableProcessors(), "sdk" to Build.VERSION.SDK_INT,
+                    "perf" to (if (Build.VERSION.SDK_INT >= 31) Build.VERSION.MEDIA_PERFORMANCE_CLASS else 0), "hz" to windowManager.defaultDisplay.refreshRate.toInt(),
+                    "ghz" to maxClock(), "saver" to getSystemService(PowerManager::class.java).isPowerSaveMode))
+            }
             "settings" -> answer(obj("ok" to true, "version" to BuildConfig.VERSION_NAME, "battery" to getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
                 "notify" to (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)))
             "notify" -> if (Build.VERSION.SDK_INT >= 33) ask(listOf(Manifest.permission.POST_NOTIFICATIONS)) { answer(obj("ok" to it)) } else answer(obj("ok" to true))
@@ -205,7 +232,11 @@ class MainActivity : ComponentActivity() {
                     answer(obj("ok" to true))
                 } catch (x: java.io.IOException) { answer(obj("ok" to false, "error" to "offline")) }
             }
-            "call_audio" -> { audio(m.getBoolean("on"), m.optBoolean("speaker")); answer(obj("ok" to true)) }
+            "call_audio" -> {
+                audio(m.getBoolean("on"), m.optBoolean("speaker"))
+                if (m.getBoolean("on")) CallService.start(this, m.optString("chat"), m.optString("name"), m.optBoolean("video")) else CallService.stop(this)
+                answer(obj("ok" to true))
+            }
             else -> e.command(m, ::answer)
         }
     }
@@ -225,14 +256,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The code as rows of 0 and 1, which the page draws. */
+    private fun qr(text: String): JSONArray {
+        val m = com.google.zxing.qrcode.encoder.Encoder.encode(text, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M).matrix
+        return JSONArray((0 until m.height).map { y -> (0 until m.width).joinToString("") { x -> m.get(x, y).toString() } })
+    }
+
+    /** The fastest core in MHz, or 0 when the phone does not tell. */
+    private fun maxClock(): Int = (0 until Runtime.getRuntime().availableProcessors()).maxOf {
+        runCatching { File("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq").readText().trim().toInt() / 1000 }.getOrDefault(0)
+    }
+
     private fun pick(kind: String) {
         when (kind) {
+            "avatar" -> one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             "photo" -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             "file" -> documents.launch(arrayOf("*/*"))
-            "camera" -> ask(listOf(Manifest.permission.CAMERA)) { ok ->
-                if (!ok) return@ask js("fromEngine({t:'toast',text:'Allow the camera to take a photo'})")
-                val f = File(File(cacheDir, "shared").apply { mkdirs() }, "Photo ${System.currentTimeMillis()}.jpg")
-                shot = FileProvider.getUriForFile(this, "$packageName.files", f).also { camera.launch(it) }
+            "camera", "video" -> ask(listOf(Manifest.permission.CAMERA)) { ok ->
+                if (!ok) return@ask js("fromEngine({t:'toast',text:'Allow the camera first'})")
+                val f = File(File(cacheDir, "shared").apply { mkdirs() }, if (kind == "video") "Video ${System.currentTimeMillis()}.mp4" else "Photo ${System.currentTimeMillis()}.jpg")
+                shot = FileProvider.getUriForFile(this, "$packageName.files", f).also { if (kind == "video") film.launch(it) else camera.launch(it) }
             }
         }
     }
@@ -286,11 +329,11 @@ class MainActivity : ComponentActivity() {
     private var goto: JSONObject? = null
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (::web.isInitialized) route(intent) }
-    override fun onStart() { super.onStart(); engine?.visible = true; App.of(this).alerts.stopRinging() }
+    override fun onStart() { super.onStart(); engine?.visible = true }
     override fun onStop() { super.onStop(); engine?.visible = false }
     override fun onDestroy() {
         super.onDestroy()
-        if (::web.isInitialized) { engine?.screen = null; web.destroy() }
+        if (::web.isInitialized) { App.of(this).onNewEngine = null; CallService.stop(this); engine?.screen = null; web.destroy() }
         work.shutdown()
     }
 

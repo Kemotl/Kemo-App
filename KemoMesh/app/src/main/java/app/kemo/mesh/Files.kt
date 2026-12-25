@@ -36,6 +36,17 @@ class Files(private val ctx: Context, space: String) {
         return Picked(token, of(token), name, ctx.contentResolver.getType(uri) ?: "application/octet-stream")
     }
 
+    fun videoPreview(f: File): ByteArray = android.media.MediaMetadataRetriever().run {
+        try {
+            setDataSource(f.path)
+            val b = getFrameAtTime(0) ?: return Packet.NONE
+            val k = 480f / maxOf(b.width, b.height, 480)
+            ByteArrayOutputStream().also { Bitmap.createScaledBitmap(b, (b.width * k).toInt(), (b.height * k).toInt(), true).compress(Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
+        } catch (e: RuntimeException) {
+            Packet.NONE // a format this phone cannot read; the video is still sent
+        } finally { release() }
+    }
+
     /** A small preview that travels with the message, so a photo is recognizable before it has fully arrived. */
     fun preview(f: File): ByteArray {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -55,6 +66,11 @@ class Files(private val ctx: Context, space: String) {
     fun open(m: Msg): Intent {
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", export(m))
         return Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, m.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), m.name)
+    }
+
+    fun share(m: Msg): Intent {
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", export(m))
+        return Intent.createChooser(Intent(Intent.ACTION_SEND).setType(m.mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)
     }
 
     fun save(m: Msg) {

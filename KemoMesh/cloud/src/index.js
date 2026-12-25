@@ -3,12 +3,22 @@
 //
 // Text frames are JSON commands. Binary frames are [type][header length, 2 bytes][header JSON][encrypted payload]:
 //   type 1  message: stored until the receiver confirms it
-//   type 2  live data (call setup, typing, file pieces): passed on now or refused, never stored
+//   type 2  live data (calls, typing, file pieces): passed on now or refused, never stored
+//   type 3  one part of the owner's encrypted chat backup
+//   type 4  the owner's profile photo (JPEG, visible to anyone who gets its address)
 import { DurableObject } from 'cloudflare:workers';
 import { newChallenge, ownsKey, googleAccount } from './identity.js';
 
 const MESSAGE = 1;
 const LIVE = 2;
+const BACKUP = 3;
+const PHOTO = 4;
+const MAX_PARTS = 40;
+const MAX_PHOTO = 60 * 1024;
+const HOUR = 3600_000;
+const HANDOFF_LIFE = 3 * 60_000;
+const TRIES_PER_EMAIL = 10;
+const TRIES_PER_IP = 60;
 const MAX_PAYLOAD = 256 * 1024;
 const MAX_COMMAND = 16 * 1024;
 const MAILBOX_BYTES = 20 * 1024 * 1024;
@@ -18,8 +28,8 @@ const DAY = 24 * 3600_000;
 const KEEP_MESSAGES = 30 * DAY;
 const LOGIN_WINDOW = 30_000;
 // Each connection has a budget. A message or file piece costs 1, a command costs 4.
-const BUDGET = 240;
-const BUDGET_PER_SECOND = 50;
+const BUDGET = 400;
+const BUDGET_PER_SECOND = 100; // a relayed call needs about 50 frames a second
 const COMMAND_COST = 4;
 const MAX_ACKS = 500;
 
@@ -46,12 +56,28 @@ CREATE TABLE IF NOT EXISTS mailbox (
 ) STRICT;
 CREATE TABLE IF NOT EXISTS signups (ip TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
 CREATE INDEX IF NOT EXISTS signups_ip ON signups(ip, at);
+CREATE TABLE IF NOT EXISTS logins (
+  account TEXT PRIMARY KEY REFERENCES accounts(id), email TEXT NOT NULL UNIQUE, auth TEXT NOT NULL, vault TEXT NOT NULL, at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS tries (who TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+CREATE INDEX IF NOT EXISTS tries_who ON tries(who, at);
+CREATE TABLE IF NOT EXISTS handoffs (id TEXT PRIMARY KEY, blob TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS backups (
+  account TEXT NOT NULL REFERENCES accounts(id), draft INTEGER NOT NULL, i INTEGER NOT NULL, n INTEGER NOT NULL, part BLOB NOT NULL,
+  PRIMARY KEY (account, draft, i)
+) STRICT;
+CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, account TEXT NOT NULL UNIQUE REFERENCES accounts(id), jpg BLOB NOT NULL) STRICT;
 `;
 
 const normal = (u) => (typeof u === 'string' ? u.trim().toLowerCase().replace(/\s+/g, '_') : '');
 const validUsername = (u) => /^[a-z0-9_.]{3,20}$/.test(u);
 const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
-const person = ({ id, username, name, color, pub }) => ({ id, username, name, color, pub });
+const person = ({ id, username, shown, name, color, pub, photo }) => ({ id, username: shown ?? username, name, color, pub, photo });
+const normalEmail = (e) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
+const validEmail = (e) => e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+const validAuth = (a) => typeof a === 'string' && /^[0-9a-f]{64}$/.test(a);
+const validBlob = (b) => typeof b === 'string' && b.length > 0 && b.length <= 4096 && /^[A-Za-z0-9+/=]+$/.test(b);
+const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 class Refused extends Error {
   constructor(code) { super(code); this.code = code; }
@@ -64,7 +90,7 @@ function readFrame(buf) {
   if (b.length < 3 + n) return null;
   try {
     const h = JSON.parse(new TextDecoder().decode(b.subarray(3, 3 + n)));
-    return h && typeof h === 'object' ? { type: b[0], to: h.to, id: h.id, payload: b.slice(3 + n) } : null;
+    return h && typeof h === 'object' ? { type: b[0], to: h.to, id: h.id, i: h.i, n: h.n, payload: b.slice(3 + n) } : null;
   } catch {
     return null;
   }
@@ -84,6 +110,9 @@ export class Hub extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
+    const have = new Set(this.all('PRAGMA table_info(accounts)').map((c) => c.name));
+    if (!have.has('shown')) this.sql.exec('ALTER TABLE accounts ADD COLUMN shown TEXT'); // the username as typed, with capitals
+    if (!have.has('photo')) this.sql.exec('ALTER TABLE accounts ADD COLUMN photo TEXT');
     this.online = new Map(); // account id -> socket
     this.budget = new WeakMap(); // socket -> { left, at }
     this.busy = new WeakSet(); // sockets in the middle of signing in
@@ -98,6 +127,12 @@ export class Hub extends DurableObject {
 
   // ---------- connections ----------
   async fetch(request) {
+    const photo = /^\/photo\/([0-9a-f]{32})$/.exec(new URL(request.url).pathname);
+    if (photo) {
+      const row = this.one('SELECT jpg FROM photos WHERE id = ?', photo[1]);
+      if (!row) return new Response('Not found\n', { status: 404 });
+      return new Response(row.jpg, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } });
+    }
     const { 0: client, 1: ws } = new WebSocketPair();
     const c = await newChallenge();
     this.ctx.acceptWebSocket(ws);
@@ -148,6 +183,8 @@ export class Hub extends DurableObject {
     }
     this.sql.exec('DELETE FROM mailbox WHERE at < ?', now - KEEP_MESSAGES);
     this.sql.exec('DELETE FROM signups WHERE at < ?', now - DAY);
+    this.sql.exec('DELETE FROM tries WHERE at < ?', now - HOUR);
+    this.sql.exec('DELETE FROM handoffs WHERE at < ?', now - HANDOFF_LIFE);
     await this.ctx.storage.setAlarm(now + (waiting ? LOGIN_WINDOW : DAY / 4));
   }
 
@@ -168,10 +205,11 @@ export class Hub extends DurableObject {
 
   // ---------- commands ----------
   async onCommand(ws, s, m) {
-    const before = { hello: this.hello, check: this.check, register: this.register, recover: this.recover };
+    const before = { hello: this.hello, check: this.check, register: this.register, recover: this.recover, login: this.login, handoff_get: this.handoffGet };
     const after = {
       check: this.check, find: this.find, request: this.request, accept: this.accept, decline: this.decline,
       remove: this.remove, block: this.block, unblock: this.unblock, ack: this.ack, delete_account: this.deleteAccount,
+      set_login: this.setLogin, set_profile: this.setProfile, handoff_put: this.handoffPut, restore: this.restore,
     };
     const t = m && typeof m === 'object' ? m.t : undefined;
     if (s.id) {
@@ -202,35 +240,87 @@ export class Hub extends DurableObject {
     this.say(ws, { t: 'check', username: u, free: validUsername(u) && !this.one('SELECT 1 FROM accounts WHERE username = ?', u) });
   }
 
-  /** Returns the Google id, or null for a device-only account. */
+  /** Checks who may own the account. Returns { google } or { login }, either may be missing for a device-only account. */
   async proof(p, s) {
+    if (p?.kind === 'email') return { login: await this.loginOf(p) };
     if (p?.kind === 'google') {
       const id = await googleAccount(p.token, s.pub, this.env);
       if (!id) throw new Refused('bad_proof');
-      return id;
+      return { google: id };
     }
     if (p?.kind !== 'device') throw new Refused('bad_proof');
-    if (this.env.ALLOW_DEVICE_ACCOUNTS !== 'true') throw new Refused('google_required');
-    return null;
+    if (this.env.ALLOW_DEVICE_ACCOUNTS !== 'true') throw new Refused('login_required');
+    return {};
+  }
+
+  /** The phone sends a value derived from the password, never the password. The vault is the account's key, sealed by the same password. */
+  async loginOf(p) {
+    const email = normalEmail(p.email);
+    if (!validEmail(email)) throw new Refused('bad_email');
+    if (!validAuth(p.auth) || !validBlob(p.vault)) throw new Refused('bad_proof');
+    return { email, auth: await sha256(email + p.auth), vault: p.vault };
+  }
+
+  async login(ws, s, m) {
+    const email = normalEmail(m.email);
+    if (!validEmail(email) || !validAuth(m.auth)) throw new Refused('bad_login');
+    const auth = await sha256(email + m.auth);
+    const since = Date.now() - HOUR;
+    const tries = (who) => this.one('SELECT COUNT(*) AS n FROM tries WHERE who = ? AND at > ?', who, since).n;
+    if (tries('e:' + email) >= TRIES_PER_EMAIL || tries('i:' + s.ip) >= TRIES_PER_IP) throw new Refused('too_many_tries');
+    const row = this.one('SELECT vault FROM logins WHERE email = ? AND auth = ?', email, auth);
+    if (!row) {
+      this.sql.exec('INSERT INTO tries (who, at) VALUES (?, ?), (?, ?)', 'e:' + email, Date.now(), 'i:' + s.ip, Date.now());
+      throw new Refused('bad_login'); // the same answer whether the email or the password is wrong
+    }
+    this.say(ws, { t: 'vault', vault: row.vault });
+  }
+
+  async setLogin(ws, s, m) {
+    const l = await this.loginOf(m);
+    this.saveLogin(s.id, l);
+    this.say(ws, { t: 'login_set', email: l.email });
+  }
+
+  saveLogin(id, l) {
+    const owner = this.one('SELECT account FROM logins WHERE email = ?', l.email);
+    if (owner && owner.account !== id) throw new Refused('email_taken');
+    this.sql.exec('INSERT OR REPLACE INTO logins (account, email, auth, vault, at) VALUES (?, ?, ?, ?, ?)', id, l.email, l.auth, l.vault, Date.now());
+  }
+
+  /** Signing in by QR: the old phone leaves its key here, sealed with a secret that is only in the QR code. One use, three minutes. */
+  handoffPut(ws, s, m) {
+    if (!validId(m.id) || m.id.length < 32 || !validBlob(m.blob)) throw new Refused('bad_request');
+    this.sql.exec('DELETE FROM handoffs WHERE at < ?', Date.now() - HANDOFF_LIFE);
+    this.sql.exec('INSERT OR REPLACE INTO handoffs (id, blob, at) VALUES (?, ?, ?)', m.id, m.blob, Date.now());
+    this.say(ws, { t: 'handoff_ready' });
+  }
+
+  handoffGet(ws, s, m) {
+    const row = validId(m.id) && this.one('SELECT blob FROM handoffs WHERE id = ? AND at > ?', m.id, Date.now() - HANDOFF_LIFE);
+    if (!row) throw new Refused('not_found');
+    this.sql.exec('DELETE FROM handoffs WHERE id = ?', m.id);
+    this.say(ws, { t: 'handoff', blob: row.blob });
   }
 
   async register(ws, s, m) {
     const username = normal(m.username);
     if (!validUsername(username)) throw new Refused('bad_username');
-    const name = typeof m.name === 'string' ? m.name.trim() : '';
-    if (name.length > 30 || /\p{Cc}/u.test(name)) throw new Refused('bad_name');
-    if (typeof m.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(m.color)) throw new Refused('bad_color');
-    const google = await this.proof(m.proof, s);
+    const shown = m.username.trim().replace(/\s+/g, '_');
+    const name = this.checkProfile(m);
+    const { google = null, login } = await this.proof(m.proof, s);
     // From here to the insert nothing waits, so two phones cannot take the same name.
     const mine = google && this.one('SELECT username FROM accounts WHERE google = ?', google);
     if (mine) return this.say(ws, { t: 'exists', username: mine.username });
     if (this.one('SELECT 1 FROM accounts WHERE username = ?', username)) throw new Refused('username_taken');
+    if (login && this.one('SELECT 1 FROM logins WHERE email = ?', login.email)) throw new Refused('email_taken');
     const now = Date.now();
     const { n } = this.one('SELECT COUNT(*) AS n FROM signups WHERE ip = ? AND at > ?', s.ip, now - DAY);
     if (n >= Number(this.env.MAX_ACCOUNTS_PER_IP_PER_DAY)) throw new Refused('too_many_accounts');
     const id = crypto.randomUUID();
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec('INSERT INTO accounts (id, pub, username, name, color, google, created) VALUES (?, ?, ?, ?, ?, ?, ?)', id, s.pub, username, name || username, m.color, google, now);
+      this.sql.exec('INSERT INTO accounts (id, pub, username, shown, name, color, google, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, s.pub, username, shown, name || shown, m.color, google, now);
+      if (login) this.saveLogin(id, login);
       this.sql.exec('INSERT INTO signups (ip, at) VALUES (?, ?)', s.ip, now);
     });
     this.welcome(ws, s, id);
@@ -239,7 +329,7 @@ export class Hub extends DurableObject {
   /** Moves a Google account to this phone. Waiting messages were encrypted for the old key, so friends must send them again. */
   async recover(ws, s, m) {
     if (m.proof?.kind !== 'google') throw new Refused('bad_proof');
-    const google = await this.proof(m.proof, s);
+    const { google } = await this.proof(m.proof, s);
     const a = this.one('SELECT id FROM accounts WHERE google = ?', google);
     if (!a) throw new Refused('not_found');
     this.ctx.storage.transactionSync(() => {
@@ -262,6 +352,7 @@ export class Hub extends DurableObject {
     this.say(ws, {
       t: 'welcome',
       me: person(this.one('SELECT * FROM accounts WHERE id = ?', id)),
+      login: this.one('SELECT email FROM logins WHERE account = ?', id)?.email ?? null,
       friends: friends.map((f) => ({ ...person(f), on: this.online.has(f.id) })),
       requests: this.all('SELECT a.* FROM requests r JOIN accounts a ON a.id = r.sender WHERE r.receiver = ? ORDER BY r.at', id).map(person),
     });
@@ -279,11 +370,67 @@ export class Hub extends DurableObject {
       this.sql.exec('DELETE FROM requests WHERE sender = ? OR receiver = ?', s.id, s.id);
       this.sql.exec('DELETE FROM blocks WHERE owner = ? OR blocked = ?', s.id, s.id);
       this.sql.exec('DELETE FROM mailbox WHERE sender = ? OR receiver = ?', s.id, s.id);
+      for (const t of ['logins', 'backups', 'photos']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, s.id);
       this.sql.exec('DELETE FROM accounts WHERE id = ?', s.id);
     });
     this.online.delete(s.id);
     this.say(ws, { t: 'deleted' });
     ws.close(1000, 'deleted');
+  }
+
+  // ---------- profile and backup ----------
+  checkProfile(m) {
+    const name = typeof m.name === 'string' ? m.name.trim() : '';
+    if (name.length > 30 || /\p{Cc}/u.test(name)) throw new Refused('bad_name');
+    if (typeof m.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(m.color)) throw new Refused('bad_color');
+    return name;
+  }
+
+  announce(id) {
+    const user = person(this.one('SELECT * FROM accounts WHERE id = ?', id));
+    this.tell(id, { t: 'my_profile', user });
+    this.tellFriends(id, { t: 'profile', user });
+  }
+
+  setProfile(ws, s, m) {
+    const name = this.checkProfile(m);
+    this.sql.exec('UPDATE accounts SET name = COALESCE(NULLIF(?, \'\'), shown, username), color = ? WHERE id = ?', name, m.color, s.id);
+    this.announce(s.id);
+  }
+
+  setPhoto(me, jpg) {
+    if (jpg.byteLength > MAX_PHOTO || jpg[0] !== 0xff || jpg[1] !== 0xd8 || jpg[2] !== 0xff) throw new Refused('bad_photo');
+    const id = crypto.randomUUID().replaceAll('-', '');
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM photos WHERE account = ?', me);
+      this.sql.exec('INSERT INTO photos (id, account, jpg) VALUES (?, ?, ?)', id, me, jpg.buffer);
+      this.sql.exec('UPDATE accounts SET photo = ? WHERE id = ?', id, me);
+    });
+    this.announce(me);
+  }
+
+  /** Parts collect as a draft and replace the old backup only when all have arrived. */
+  saveBackup(me, ws, f) {
+    if (!Number.isInteger(f.i) || !Number.isInteger(f.n) || f.i < 0 || f.i >= f.n) throw new Refused('bad_request');
+    if (f.n > MAX_PARTS || f.payload.byteLength > MAX_PAYLOAD) throw new Refused('too_big');
+    if (f.i === 0) this.sql.exec('DELETE FROM backups WHERE account = ? AND draft = 1', me);
+    this.sql.exec('INSERT OR REPLACE INTO backups (account, draft, i, n, part) VALUES (?, 1, ?, ?, ?)', me, f.i, f.n, f.payload.buffer);
+    const { c, size } = this.one('SELECT COUNT(*) AS c, SUM(LENGTH(part)) AS size FROM backups WHERE account = ? AND draft = 1 AND n = ?', me, f.n);
+    if (c < f.n) return;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM backups WHERE account = ? AND draft = 0', me);
+      this.sql.exec('UPDATE backups SET draft = 0 WHERE account = ?', me);
+    });
+    this.say(ws, { t: 'backup_saved', size });
+  }
+
+  restore(ws, s) {
+    let any = false;
+    for (const b of this.sql.exec('SELECT i, n, part FROM backups WHERE account = ? AND draft = 0 ORDER BY i', s.id)) {
+      any = true;
+      this.say(ws, writeFrame(BACKUP, { i: b.i, n: b.n }, b.part));
+    }
+    if (!any) throw new Refused('no_backup');
   }
 
   // ---------- friends ----------
@@ -367,6 +514,8 @@ export class Hub extends DurableObject {
   // ---------- messages ----------
   onFrame(me, ws, data) {
     const f = readFrame(data);
+    if (f?.type === BACKUP) return this.saveBackup(me, ws, f);
+    if (f?.type === PHOTO) return this.setPhoto(me, f.payload);
     if (!f || (f.type !== MESSAGE && f.type !== LIVE)) throw new Refused('bad_request');
     const refuse = (code) => this.say(ws, { t: f.type === MESSAGE ? 'send_error' : 'relay_error', to: String(f.to).slice(0, 64), id: String(f.id).slice(0, 64), code });
     if (!validId(f.id)) return refuse('bad_id');
@@ -397,8 +546,10 @@ export class Hub extends DurableObject {
 
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== '/ws') return new Response('Chat server is running\n');
-    if (request.headers.get('Upgrade') !== 'websocket') return new Response('This address is for the app\n', { status: 426 });
+    const { pathname } = new URL(request.url);
+    const photo = pathname.startsWith('/photo/');
+    if (pathname !== '/ws' && !photo) return new Response('Chat server is running\n');
+    if (!photo && request.headers.get('Upgrade') !== 'websocket') return new Response('This address is for the app\n', { status: 426 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(request);
   },
 };

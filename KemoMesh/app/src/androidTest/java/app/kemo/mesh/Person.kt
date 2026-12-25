@@ -12,7 +12,7 @@ import org.json.JSONObject
 class Person(val space: String, private val port: Int, private val targets: List<Int> = emptyList(), server: String = BuildConfig.SERVER) {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
     val events = ConcurrentLinkedQueue<JSONObject>()
-    val engine = Engine(ctx, space, server, null, port, targets.map { InetSocketAddress("127.0.0.1", it) }).also { e -> e.screen = { events += it }; e.start() }
+    val engine = Engine(ctx, space, server, lanPort = port, lanTargets = targets.map { InetSocketAddress("127.0.0.1", it) }).also { e -> e.screen = { events += it }; e.start() }
 
     fun ask(vararg p: Pair<String, Any?>): JSONObject =
         CompletableFuture<JSONObject>().also { f -> engine.command(obj(*p)) { f.complete(it) } }.get(15, TimeUnit.SECONDS)

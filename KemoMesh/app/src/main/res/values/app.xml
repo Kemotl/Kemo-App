@@ -1,2 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><style name="Buzz" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">@color/night</item></style><color name="night">#0B0818</color><color name="icon_back">#150D38</color></resources>
+<resources><style name="Buzz" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">@color/night</item></style><color name="night">#0B0818</color><color name="icon_back">#000000</color></resources>

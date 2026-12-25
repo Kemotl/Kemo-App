@@ -74,7 +74,7 @@ export class Phone {
       let m;
       if (binary) {
         const n = data.readUInt16BE(1);
-        m = { t: data[0] === 1 ? 'msg' : 'relay', ...JSON.parse(data.subarray(3, 3 + n)), payload: data.subarray(3 + n) };
+        m = { t: { 1: 'msg', 2: 'relay', 3: 'part' }[data[0]], ...JSON.parse(data.subarray(3, 3 + n)), payload: data.subarray(3 + n) };
       } else m = JSON.parse(data);
       const i = this.waiters.findIndex((w) => w.match(m));
       if (i >= 0) this.waiters.splice(i, 1)[0].done(m);
@@ -105,6 +105,7 @@ export class Phone {
     return !this.inbox.some((m) => m.t === t);
   }
 
+  frame(type, header, payload) { this.ws.send(frame(type, header, payload)); }
   send(o) { this.ws.send(JSON.stringify(o)); }
   message(to, id, payload, extra = {}) { this.ws.send(frame(1, { to, id, ...extra }, Buffer.from(payload))); }
   relay(to, id, payload) { this.ws.send(frame(2, { to, id }, Buffer.from(payload))); }
@@ -129,6 +130,7 @@ export class Phone {
     this.send({ t: 'register', username, name: username, color: '#5b3df5', proof });
     const w = await this.next('welcome');
     this.me = w.me;
+    this.welcome = w;
     return this;
   }
 

@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,6 +20,7 @@ class Engine(
     space: String = "main",
     server: String = Config.SERVER,
     private val alerts: Alerts? = null,
+    private val restart: () -> Unit = {}, // after signing in or out, the app needs an engine with the new key
     lanPort: Int = Lan.PORT,
     lanTargets: List<java.net.InetSocketAddress>? = null
 ) : Cloud.Events {
@@ -26,9 +28,12 @@ class Engine(
     /** What the system shows outside the app. */
     interface Alerts {
         fun message(c: Contact, unread: List<Msg>)
+        /** A message arrived while the app is open on another screen. */
+        fun tone()
+        fun missed(c: Contact, video: Boolean)
         fun clear(chat: String)
         fun request(name: String)
-        fun ring(c: Contact, video: Boolean)
+        fun ring(c: Contact, video: Boolean, visible: Boolean)
         fun stopRinging()
     }
 
@@ -54,17 +59,36 @@ class Engine(
 
     @Volatile var screen: ((JSONObject) -> Unit)? = null
     @Volatile var visible = false
-        set(v) { field = v; lan.fast = v; if (v) loop.post { cloud.nudge(); openChat?.let { read(it) } } }
+        set(v) { field = v; lan.fast = v; loop.post { if (v) { cloud.nudge(); openChat?.let { read(it) } } else autoBackup(true) } }
     private var openChat: String? = null
+    private val work = Executors.newSingleThreadExecutor() // slow things that must not hold up the chat
+    private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+    private val photoBase = server.replaceFirst("ws", "http").removeSuffix("/ws") + "/photo/"
+    private val restoring get() = db.get("restoring") == "1"
+    private var held: ArrayList<() -> Unit>? = null // what arrives while an old backup is still being put back
+    private var parts: Array<ByteArray?>? = null
+    private var dirty = true
+    private var backedUp = 0L
+    private var backupSize = 0
+    private var tunnel: Tunnel? = null
+    private var tunnelChat: String? = null
+    private val ringing = HashMap<String, Boolean>() // calls nobody can see yet, because no screen exists
+    private var newPhoto: ByteArray? = null
+    private var lastRing = ""
+    private var quieted = "" // this call was answered or refused, so repeated ring signals stay silent
 
     fun start() = loop.post {
-        db.get("me")?.let { val j = JSONObject(it); me = Profile(pub, j.getString("user"), j.getString("name"), j.getString("color")) }
+        db.get("me")?.let { val j = JSONObject(it); me = Profile(pub, j.getString("user"), j.getString("name"), j.getString("color"), j.str("photo")) }
         db.forgetOldSeen()
-        if (me != null) connect()
+        if ((me != null || restoring) && db.get("replaced") == null) connect()
         loop.every(4000) { pump(); pull() }
+        loop.every(60_000) { autoBackup(false) }
     }
 
     fun stop() {
+        tunnel?.close()
+        work.shutdownNow()
+        http.dispatcher.executorService.shutdown()
         lan.stop()
         loop.ask { cloud.stop() }.get(5, TimeUnit.SECONDS)
         senders.values.forEach { it.shutdownNow() }
@@ -92,10 +116,69 @@ class Engine(
         fun no(why: String) = answer(obj("ok" to false, "error" to why))
         val chat = m.str("chat")
         when (m.optString("c")) {
-            "boot" -> ok("me" to me?.let { person(it) }, "cloud" to online, "hasOnline" to (db.get("online") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) }),
+            "boot" -> ok("me" to me?.let { person(it) }, "restoring" to restoring, "replaced" to (db.get("replaced") != null), "email" to db.get("email"), "cloud" to online, "hasOnline" to (db.get("online") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) }),
                 "requests" to JSONArray(db.requests().filter { it.incoming }.map { request(it) }), "sent" to JSONArray(db.requests().filter { !it.incoming }.map { it.user }), "peers" to peersJson(), "calls" to JSONArray(db.get("calls") ?: "[]"))
             "check" -> if (startCloud()) server(obj("t" to "check", "username" to m.getString("username")), "check", answer) else no("connecting")
             "signup" -> signup(m, answer)
+            "login" -> passwordKeys(m) { k ->
+                server(obj("t" to "login", "email" to m.getString("email"), "auth" to k.auth), "vault") { r ->
+                    if (!r.optBoolean("ok")) return@server answer(r)
+                    val priv = Box.open(k.seal, Base64.decode(r.getString("vault"), Base64.NO_WRAP)) ?: return@server no("bad_login")
+                    ok()
+                    become(priv, m.getString("email").trim().lowercase())
+                }
+            }
+            "set_login" -> passwordKeys(m) { k ->
+                server(obj("t" to "set_login", "email" to m.getString("email"), "auth" to k.auth, "vault" to vault(k)), "login_set") { r ->
+                    if (r.optBoolean("ok")) { db.set("email", r.getString("email")); dirty = true; autoBackup(true) }
+                    answer(r)
+                }
+            }
+            "qr_show" -> backup { saved ->
+                if (!saved) return@backup no("offline")
+                val id = Crypto.hex(Box.random(16))
+                val secret = Box.random(32)
+                val box = Box.close(secret, obj("k" to Base64.encodeToString(key.priv, Base64.NO_WRAP), "e" to db.get("email")).toString().toByteArray())
+                server(obj("t" to "handoff_put", "id" to id, "blob" to Base64.encodeToString(box, Base64.NO_WRAP)), "handoff_ready") { r ->
+                    answer(if (r.optBoolean("ok")) r.put("qr", QR + id + ":" + Crypto.hex(secret)) else r)
+                }
+            }
+            "qr_use" -> {
+                val q = m.getString("qr").removePrefix(QR).split(":")
+                if (!m.getString("qr").startsWith(QR) || q.size != 2 || !Regex("[0-9a-f]{64}").matches(q[1])) return@post no("That is not a Buzz login code")
+                if (!startCloud()) return@post no("connecting")
+                server(obj("t" to "handoff_get", "id" to q[0]), "handoff") { r ->
+                    if (!r.optBoolean("ok")) return@server no(if (r.optString("error") == "not_found") "This code has expired. Show a new one." else r.optString("error"))
+                    val j = Box.open(Crypto.unhex(q[1]), Base64.decode(r.getString("blob"), Base64.NO_WRAP))?.let { JSONObject(String(it)) } ?: return@server no("This code is damaged. Show a new one.")
+                    ok()
+                    become(Base64.decode(j.getString("k"), Base64.NO_WRAP), j.str("e"))
+                }
+            }
+            "logout" -> if (db.get("email") == null) no("Add an email and password first, or you could not get back in.") else backup { saved ->
+                if (!saved) return@backup no("Connect to the internet first, so your chats are saved before you log out.")
+                ok()
+                leave()
+            }
+            "leave" -> { ok(); leave() } // from the "used on another phone" screen
+            "use_here" -> { db.set("replaced", null); ok(); restart() }
+            "set_profile" -> { server(obj("t" to "set_profile", "name" to m.getString("name"), "color" to m.getString("color")), "my_profile", answer) }
+            "set_photo" -> {
+                val b = Base64.decode(m.getString("data"), Base64.DEFAULT)
+                newPhoto = b
+                if (cloud.photo(b)) ok() else no("offline")
+            }
+            "sticker" -> { sticker(chat!!, m.getString("id"), m.getString("s")); ok() }
+            "sticker_own" -> { ownSticker(chat!!, m.getString("id"), Base64.decode(m.getString("img"), Base64.DEFAULT), m.str("snd")?.let { Base64.decode(it, Base64.DEFAULT) } ?: Packet.NONE); ok() }
+            "call_log" -> { logCall(db.contact(chat!!)!!, m.getBoolean("video"), m.getBoolean("out"), m.getInt("secs"), m.getBoolean("missed")); ok() }
+            "tunnel" -> {
+                val host = ownAddress()
+                if (host == null) return@post no("offline")
+                tunnel?.close()
+                tunnelChat = chat
+                tunnel = Tunnel(host) { b -> loop.post { if (cloud.waiting < 200_000) live(chat!!, Packet(obj("t" to "udp"), b)) } }
+                ok("host" to host.hostAddress!!.substringBefore('%'), "port" to tunnel!!.port)
+            }
+            "tunnel_close" -> { tunnel?.close(); tunnel = null; ok() }
             "find" -> server(obj("t" to "find", "username" to m.getString("username")), "found", answer)
             "request" -> askFriend(m, answer)
             "accept" -> accept(m.getString("pub"), answer)
@@ -137,13 +220,12 @@ class Engine(
             "older" -> ok("msgs" to JSONArray(db.messages(chat!!, m.getLong("before")).map { message(it) }))
             "typing" -> { live(chat!!, Packet(obj("t" to "typing", "on" to m.getBoolean("on")))); ok() }
             "signal" -> { live(chat!!, Packet(obj("t" to "call", "s" to m.getJSONObject("s")))); ok() }
-            "quiet" -> { alerts?.stopRinging(); ok() }
+            "quiet" -> { quieted = lastRing; alerts?.stopRinging(); ok() }
             "calls" -> { db.set("calls", m.getJSONArray("list").toString()); ok() }
             "delete_account" -> {
                 val u = me?.user
-                if (m.getString("username") != u) no("That is not your username")
-                else if (db.get("online") != "1") { wipe(); ok() }
-                else server(obj("t" to "delete_account", "username" to u), "deleted") { r -> if (r.optBoolean("ok")) wipe(); answer(r) }
+                if (!m.getString("username").equals(u, ignoreCase = true)) no("That is not your username")
+                else server(obj("t" to "delete_account", "username" to u), "deleted") { r -> answer(r); if (r.optBoolean("ok")) leave() }
             }
             else -> no("unknown command")
         }
@@ -153,29 +235,158 @@ class Engine(
 
     private fun startCloud(): Boolean { if (!cloud.proven) cloud.start(); return cloud.proven }
 
-    private fun wipe() {
+    // ---------- signing in and out ----------
+    /** Stretching a password takes a moment on purpose, so it runs beside the chat. */
+    private fun passwordKeys(m: JSONObject, then: (PasswordKeys) -> Unit) {
+        val email = m.getString("email")
+        val password = m.getString("password")
+        work.execute { val k = PasswordKeys(email, password); loop.post { then(k) } }
+    }
+
+    private fun vault(k: PasswordKeys) = Base64.encodeToString(Box.close(k.seal, key.priv), Base64.NO_WRAP)
+
+    /** This phone takes over an existing account. Friends notice nothing, because the key stays the same. */
+    private fun become(priv: ByteArray, email: String?) {
+        db.wipe()
+        files.wipe()
+        db.set("online", "1")
+        db.set("restoring", "1")
+        db.set("email", email)
+        secrets.become(priv)
+        restart()
+    }
+
+    private fun leave() {
         me = null
         db.wipe()
         files.wipe()
-        present.clear()
+        secrets.become(Crypto.generateKeyPair().priv)
+        restart()
+    }
+
+    override fun cloudReplaced() {
+        db.set("replaced", "1")
+        tell("t" to "replaced")
+    }
+
+    private var saving: ((Boolean) -> Unit)? = null
+
+    private fun backup(done: (Boolean) -> Unit) {
+        if (!online || restoring) return done(false)
+        val all = Backup(db, files, Box.derive(key.priv, "backup")).make()
+        val n = (all.size + PART - 1) / PART
+        dirty = false
+        backupSize = all.size
+        for (i in 0 until n) if (!cloud.part(i, n, all.copyOfRange(i * PART, minOf(all.size, (i + 1) * PART)))) return done(false)
+        saving = done
+        loop.later(40_000) { if (saving === done) { saving = null; dirty = true; done(false) } }
+    }
+
+    /** Small backups go often. Large ones wait, so they do not eat mobile data. */
+    private fun autoBackup(leaving: Boolean) {
+        if (!dirty || !online || restoring || saving != null || db.get("email") == null) return
+        val pause = if (backupSize > 400_000) 3 * 3600_000L else if (leaving) 60_000L else 600_000L
+        if (System.currentTimeMillis() - backedUp < pause) return
+        backup {}
+    }
+
+    override fun cloudPart(i: Int, n: Int, part: ByteArray) {
+        if (!restoring) return
+        val p = parts?.takeIf { it.size == n } ?: arrayOfNulls<ByteArray>(n).also { parts = it }
+        p[i] = part
+        tell("t" to "restore_progress", "p" to p.count { it != null } * 100 / n)
+        if (p.all { it != null }) { parts = null; restored(p.fold(java.io.ByteArrayOutputStream()) { o, b -> o.apply { write(b!!) } }.toByteArray()) }
+    }
+
+    private fun restored(box: ByteArray?) {
+        if (box != null) try { Backup(db, files, Box.derive(key.priv, "backup")).restore(box) } catch (e: Exception) {
+            Log.e("buzz", "the backup could not be read", e)
+            tell("t" to "toast", "text" to "Your old chats could not be read. New messages will work.")
+        }
+        db.set("restoring", null)
+        val waiting = held.orEmpty().toList()
+        held = null
+        waiting.forEach { it() }
+        tell("t" to "signed_in")
+        pull()
+    }
+
+    // ---------- profile photos ----------
+    /** Blocking. The page asks for a photo by its id; it is downloaded once and kept. */
+    fun photo(id: String): java.io.File? {
+        if (!PHOTO_ID.matches(id)) return null
+        val f = files.of("p_$id")
+        if (f.exists()) return f
+        return try {
+            http.newCall(okhttp3.Request.Builder().url(photoBase + id).build()).execute().use { r ->
+                if (!r.isSuccessful) return null
+                val b = r.body!!.bytes()
+                if (b.size > 80_000) return null
+                f.apply { writeBytes(b) }
+            }
+        } catch (e: java.io.IOException) { null } // offline: the letter is shown until next time
+    }
+
+    // ---------- calls ----------
+    private fun ownAddress(): InetAddress? {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        val active = cm.getLinkProperties(cm.activeNetwork)?.linkAddresses?.map { it.address }.orEmpty()
+        val any = java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { it.inetAddresses.toList() }
+        val good = (active + any).filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+        return good.firstOrNull { it is java.net.Inet4Address } ?: good.firstOrNull()
+    }
+
+    private fun logCall(c: Contact, video: Boolean, out: Boolean, secs: Int, missed: Boolean) {
+        val m = Msg(UUID.randomUUID().toString(), c.id, out, "call", obj("video" to video, "secs" to secs, "missed" to missed).toString(), status = Msg.READ, unread = missed && !(visible && openChat == c.id))
+        db.add(m)
+        dirty = true
+        tell("t" to "msg", "chat" to c.id, "msg" to message(m))
+        if (missed && !visible) alerts?.missed(c, video)
+    }
+
+    private fun unseenCallEnded(c: Contact) { ringing.remove(c.id)?.let { video -> if (screen == null) logCall(c, video, out = false, secs = 0, missed = true) } }
+
+    // ---------- stickers ----------
+    private fun sticker(chat: String, id: String, s: String) {
+        require(validId(id) && validId(s))
+        db.transaction {
+            db.add(Msg(id, chat, true, "sticker", s))
+            queue(chat, obj("t" to "sticker", "id" to id, "s" to s, "at" to System.currentTimeMillis()), id = id)
+        }
+        tell("t" to "update", "chat" to chat, "msg" to message(db.msg(id)!!))
+    }
+
+    private fun ownSticker(chat: String, id: String, img: ByteArray, snd: ByteArray) {
+        require(validId(id) && img.size + snd.size <= INLINE)
+        files.of(id).writeBytes(img)
+        if (snd.isNotEmpty()) files.thumb(id).writeBytes(snd)
+        db.transaction {
+            db.add(Msg(id, chat, true, "sticker", name = if (snd.isNotEmpty()) "sound" else "", size = img.size.toLong(), got = img.size.toLong(), mime = "image/webp", path = files.of(id).path))
+            queue(chat, obj("t" to "sticker", "id" to id, "img" to img.size, "at" to System.currentTimeMillis()), img + snd, id)
+        }
+        tell("t" to "update", "chat" to chat, "msg" to message(db.msg(id)!!))
     }
 
     private fun signup(m: JSONObject, answer: (JSONObject) -> Unit) {
-        val p = Profile(pub, m.getString("username"), m.getString("name").ifBlank { m.getString("username") }.take(30), Lan.color(m.getString("color")))
-        fun save(p: Profile, isOnline: Boolean) {
-            db.set("me", person(p).toString())
-            db.set("online", if (isOnline) "1" else "0")
-            me = p
-            connect()
-            answer(obj("ok" to true, "me" to person(p)))
-        }
-        if (!m.getBoolean("online")) return save(p, false)
         if (!startCloud()) return answer(obj("ok" to false, "error" to "connecting"))
-        server(obj("t" to "register", "username" to p.user, "name" to p.name, "color" to p.color, "proof" to obj("kind" to "device")), "welcome") { r ->
-            if (!r.optBoolean("ok")) return@server answer(r)
-            val a = r.getJSONObject("me")
-            save(Profile(pub, a.getString("username"), a.getString("name"), a.getString("color")), true)
+        passwordKeys(m) { k ->
+            val proof = obj("kind" to "email", "email" to m.getString("email"), "auth" to k.auth, "vault" to vault(k))
+            server(obj("t" to "register", "username" to m.getString("username"), "name" to m.getString("name"), "color" to Lan.color(m.getString("color")), "proof" to proof), "welcome") { r ->
+                if (!r.optBoolean("ok")) return@server answer(r)
+                db.set("online", "1")
+                db.set("email", r.str("login"))
+                saveMe(r.getJSONObject("me"))
+                connect()
+                m.str("photo")?.let { b -> newPhoto = Base64.decode(b, Base64.DEFAULT).also { cloud.photo(it) } }
+                answer(obj("ok" to true, "me" to person(me!!)))
+            }
         }
+    }
+
+    private fun saveMe(a: JSONObject) {
+        val p = Profile(pub, a.getString("username"), a.getString("name"), a.getString("color"), a.str("photo"))
+        me = p
+        db.set("me", person(p).toString())
     }
 
     // ---------- server ----------
@@ -192,7 +403,7 @@ class Engine(
         if (!online) present.clear()
         tell("t" to "cloud", "on" to online)
         contactsChanged()
-        if (online) { db.resendAll(); pump(); pull() }
+        if (online && !restoring) { db.resendAll(); pump(); pull() }
     }
 
     override fun cloudNew() {
@@ -203,9 +414,34 @@ class Engine(
 
     override fun cloudEvent(m: JSONObject) {
         when (val t = m.getString("t")) {
-            "welcome" -> { welcome(m); reply("welcome", m) }
-            "check", "found", "requested", "deleted" -> reply(t, m)
-            "error" -> replies.keys.firstOrNull()?.let { k -> replies[k]?.invoke(obj("ok" to false, "error" to m.getString("code"))) }
+            "welcome" -> {
+                if (restoring) { // the old chats go back first, then everything that arrived since
+                    saveMe(m.getJSONObject("me"))
+                    held = arrayListOf({ welcome(m) })
+                    parts = null
+                    cloud.command(obj("t" to "restore"))
+                } else { if (me != null) saveMe(m.getJSONObject("me")); welcome(m) }
+                m.str("login")?.let { db.set("email", it) }
+                reply("welcome", m)
+            }
+            "check", "found", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready" -> reply(t, m)
+            "my_profile" -> {
+                val u = m.getJSONObject("user")
+                newPhoto?.let { b -> u.str("photo")?.takeIf { PHOTO_ID.matches(it) }?.let { files.of("p_$it").writeBytes(b) } }
+                newPhoto = null
+                saveMe(u)
+                reply(t, m)
+                tell("t" to "me", "me" to person(me!!))
+            }
+            "profile" -> m.getJSONObject("user").let { u ->
+                db.byUid(u.getString("id"))?.let { c ->
+                    val n = c.copy(user = u.getString("username"), name = u.getString("name"), color = Lan.color(u.getString("color")), photo = u.str("photo")?.takeIf { PHOTO_ID.matches(it) })
+                    db.save(n)
+                    tell("t" to "contact", "contact" to contact(n, false))
+                }
+            }
+            "backup_saved" -> { backedUp = System.currentTimeMillis(); saving?.let { saving = null; it(true) } }
+            "error" -> if (restoring && m.getString("code") == "no_backup") restored(null) else replies.keys.firstOrNull()?.let { k -> replies[k]?.invoke(obj("ok" to false, "error" to m.getString("code"))) }
             "stored" -> { db.stored(m.getString("id")); status(m.getString("id"), Msg.SENT) }
             "delivered" -> delivered(m.getString("id"))
             "send_error" -> if (m.getString("code") != "mailbox_full") { db.done(m.getString("id")); db.failed(m.getString("id")); tell("t" to "status", "id" to m.getString("id"), "st" to Msg.FAILED) }
@@ -245,13 +481,14 @@ class Engine(
         if (u.optBoolean("on")) present += uid
         val known = db.byUid(uid) ?: db.byPub(p)
         if (known != null && known.pub != p) keyChanged(known, p)
-        befriend(known?.id, p, uid, u.getString("username"), u.getString("name"), u.getString("color"), isNew)
+        befriend(known?.id, p, uid, u.getString("username"), u.getString("name"), u.getString("color"), isNew, u.str("photo")?.takeIf { PHOTO_ID.matches(it) })
     }
 
-    private fun befriend(id: String?, p: String, uid: String?, user: String, name: String, color: String, isNew: Boolean) {
+    private fun befriend(id: String?, p: String, uid: String?, user: String, name: String, color: String, isNew: Boolean, photo: String? = null) {
         val before = id?.let { db.contact(it) }
-        val c = Contact(id ?: Crypto.idOf(Base64.decode(p, Base64.NO_WRAP)), p, uid ?: before?.uid, user, name, Lan.color(color), true)
+        val c = Contact(id ?: Crypto.idOf(Base64.decode(p, Base64.NO_WRAP)), p, uid ?: before?.uid, user, name, Lan.color(color), true, photo ?: before?.photo)
         db.save(c)
+        dirty = true
         db.dropRequest(p)
         if (before?.friend != true) note(c, "You and $name are friends now. Say hi!")
         tell("t" to "friend", "contact" to contact(c, true), "new" to (isNew && before?.friend != true))
@@ -323,7 +560,8 @@ class Engine(
     private fun file(m: Msg) {
         val f = files.of(m.id)
         val inline = m.size <= INLINE
-        val blob = if (inline) f.readBytes() else if (m.mime.startsWith("image/")) files.preview(f) else Packet.NONE
+        val blob = if (inline) f.readBytes() else if (m.mime.startsWith("image/")) files.preview(f) else if (m.mime.startsWith("video/")) files.videoPreview(f) else Packet.NONE
+        if (!inline && blob.isNotEmpty()) files.thumb(m.id).writeBytes(blob)
         val saved = m.copy(got = if (inline) m.size else 0)
         db.transaction {
             db.add(saved)
@@ -335,6 +573,7 @@ class Engine(
 
     private fun queue(chat: String, j: JSONObject, blob: ByteArray = Packet.NONE, id: String = UUID.randomUUID().toString()) {
         db.queue(id, chat, Packet(j, blob).bytes())
+        dirty = true
         loop.post { pump() }
     }
 
@@ -383,6 +622,7 @@ class Engine(
 
     // ---------- receiving ----------
     override fun cloudFrame(live: Boolean, from: String, id: String, at: Long, sealed: ByteArray) {
+        held?.let { if (!live) it += { cloudFrame(false, from, id, at, sealed) }; return }
         val c = db.byUid(from)
         val o = Crypto.open(key, sealed)
         // Confirm even what cannot be opened (sent to an older key); otherwise it would come back forever.
@@ -451,6 +691,16 @@ class Engine(
                     got = if (inline) size else 0, dur = j.optInt("dur"), levels = j.str("lv"), at = time, status = Msg.READ, unread = true))
                 if (!inline) want(id)
             }
+            "sticker" -> if (validId(id) && db.firstTime(id)) {
+                val n = j.optInt("img")
+                val own = n in 1..p.blob.size
+                val s = j.optString("s")
+                if (!own && !validId(s)) return
+                if (own) { files.of(id).writeBytes(p.blob.copyOf(n)); if (p.blob.size > n) files.thumb(id).writeBytes(p.blob.copyOfRange(n, p.blob.size)) }
+                arrived(c, Msg(id, c.id, false, "sticker", if (own) "" else s, name = if (own && p.blob.size > n) "sound" else "", size = n.toLong(), got = n.toLong(), mime = "image/webp",
+                    path = files.of(id).path, at = time, status = Msg.READ, unread = true))
+            }
+            "udp" -> if (tunnelChat == c.id) tunnel?.arrive(p.blob)
             "react" -> db.msg(id)?.takeIf { it.chat == c.id }?.let { db.reaction(id, j.str("r")?.take(16)); tell("t" to "react", "chat" to c.id, "id" to id, "r" to j.str("r")?.take(16)) }
             "remove" -> if (validId(id)) {
                 db.firstTime(id) // if the message itself is still on its way, it must not appear later
@@ -462,8 +712,12 @@ class Engine(
             "piece" -> piece(c, id, j.getLong("off"), p.blob)
             "call" -> {
                 val s = j.getJSONObject("s")
-                if (s.optString("k") == "ring" && !visible) alerts?.ring(c, s.optBoolean("video"))
-                if (s.optString("k") == "hang") alerts?.stopRinging()
+                if (s.optString("k") == "ring") {
+                    lastRing = s.optString("id")
+                    if (lastRing != quieted) alerts?.ring(c, s.optBoolean("video"), visible)
+                    if (screen == null && ringing.put(c.id, s.optBoolean("video")) == null) loop.later(50_000) { unseenCallEnded(c) }
+                }
+                if (s.optString("k") == "hang") { quieted = lastRing; alerts?.stopRinging(); unseenCallEnded(c) }
                 tell("t" to "signal", "chat" to c.id, "s" to s)
             }
         }
@@ -471,19 +725,19 @@ class Engine(
 
     private fun arrived(c: Contact, m: Msg) {
         db.add(m)
+        dirty = true
         tell("t" to "msg", "chat" to c.id, "msg" to message(m))
-        if (visible && openChat == c.id) read(c.id) else if (!visible || openChat != c.id) alerts?.message(c, db.unread(c.id))
+        if (visible && openChat == c.id) read(c.id) else if (visible) alerts?.tone() else alerts?.message(c, db.unread(c.id))
     }
 
     /** Sends the newest message to the screen again, after a reply from a notification. */
     fun refresh(chat: String) { db.messages(chat, n = 1).lastOrNull()?.let { tell("t" to "msg", "chat" to chat, "msg" to message(it)) } }
 
     fun read(chat: String) {
-        val ids = db.unread(chat).filter { it.kind != "note" }.map { it.id }
+        val ids = db.unread(chat).filter { !it.local }.map { it.id }
         alerts?.clear(chat)
-        if (ids.isEmpty()) return
         db.markRead(chat)
-        queue(chat, obj("t" to "read", "ids" to JSONArray(ids)))
+        if (ids.isNotEmpty()) queue(chat, obj("t" to "read", "ids" to JSONArray(ids)))
         tell("t" to "unread", "chat" to chat, "n" to 0)
     }
 
@@ -548,17 +802,20 @@ class Engine(
     }
 
     // ---------- what the screen gets ----------
-    private fun person(p: Profile) = obj("user" to p.user, "name" to p.name, "color" to p.color)
+    private fun person(p: Profile) = obj("user" to p.user, "name" to p.name, "color" to p.color, "photo" to p.photo)
     private fun request(r: Request) = obj("pub" to r.pub, "user" to r.user, "name" to r.name, "color" to r.color)
     private fun peersJson() = JSONArray(lan.peers().map { p -> person(p.profile).put("pub", p.profile.pub).put("chat", db.byPub(p.profile.pub)?.takeIf { it.friend }?.id) })
-    private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "on" to reachable(c), "near" to lan.sees(c.pub), "unread" to db.unread(c.id).count { it.kind != "note" },
+    private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "on" to reachable(c), "near" to lan.sees(c.pub), "unread" to db.unread(c.id).count { it.kind != "note" }, "photo" to c.photo,
         "safety" to Crypto.safetyNumber(key.pub, Base64.decode(c.pub, Base64.NO_WRAP)), "msgs" to if (msgs) JSONArray(db.messages(c.id).map { message(it) }) else null)
 
     private fun message(m: Msg) = obj("id" to m.id, "me" to m.mine, "k" to m.kind, "text" to m.text, "name" to m.name, "size" to m.size, "mime" to m.mime, "got" to m.got, "dur" to m.dur,
-        "lv" to m.levels?.let { JSONArray(it) }, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at, "st" to m.status, "r" to m.reaction, "thumb" to (m.media && !m.complete && files.thumb(m.id).exists()))
+        "lv" to m.levels?.let { JSONArray(it) }, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at, "st" to m.status, "r" to m.reaction, "thumb" to files.thumb(m.id).exists(), "here" to (m.kind != "photo" && m.kind != "file" && m.kind != "voice" || files.of(m.id).exists()))
 
     companion object {
         const val INLINE = 180 * 1024
+        private const val PART = 240 * 1024
+        const val QR = "buzz:1:"
+        private val PHOTO_ID = Regex("[0-9a-f]{32}")
         const val PIECE = 128 * 1024
         const val WINDOW = 8
     }

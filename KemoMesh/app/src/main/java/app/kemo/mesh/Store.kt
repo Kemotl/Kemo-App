@@ -21,6 +21,9 @@ class Secrets(ctx: Context, name: String) {
     private val prefs = ctx.getSharedPreferences("secrets_$name", Context.MODE_PRIVATE)
 
     val identity: Crypto.KeyPair by lazy { Crypto.fromPrivate(secret("identity") { Crypto.generateKeyPair().priv }) }
+
+    /** Signing in brings the account's own key; signing out leaves a fresh one. Both need a new Engine afterwards. */
+    fun become(priv: ByteArray) = check(prefs.edit().putString("identity", wrap(priv)).commit()) { "could not save the key" }
     val database: ByteArray by lazy { secret("database") { ByteArray(32).also { SecureRandom().nextBytes(it) } } }
 
     private fun secret(name: String, make: () -> ByteArray): ByteArray {

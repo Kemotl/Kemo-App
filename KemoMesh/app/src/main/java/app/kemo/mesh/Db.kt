@@ -7,7 +7,7 @@ import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 
 data class Contact(
-    val id: String, val pub: String, val uid: String?, val user: String, val name: String, val color: String, val friend: Boolean
+    val id: String, val pub: String, val uid: String?, val user: String, val name: String, val color: String, val friend: Boolean, val photo: String? = null
 )
 
 data class Request(val pub: String, val uid: String?, val user: String, val name: String, val color: String, val incoming: Boolean, val lan: Boolean)
@@ -18,7 +18,8 @@ data class Msg(
     val dur: Int = 0, val levels: String? = null, val quote: String? = null, val at: Long = System.currentTimeMillis(),
     val status: Int = WAITING, val reaction: String? = null, val unread: Boolean = false
 ) {
-    val media get() = kind != "text" && kind != "note"
+    val media get() = kind == "photo" || kind == "file" || kind == "voice"
+    val local get() = kind == "note" || kind == "call" // written by this phone, never sent
     val complete get() = !media || got >= size
 
     companion object {
@@ -33,13 +34,15 @@ data class Msg(
 class Outgoing(val id: String, val chat: String, val body: ByteArray, val stored: Boolean)
 
 /** Everything on the phone, encrypted with SQLCipher. Used only from the engine's thread. */
-class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$name.db", rawKey(key), null, 1, 1, null, null, false) {
+class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$name.db", rawKey(key), null, 2, 1, null, null, false) {
 
     override fun onCreate(db: SQLiteDatabase) {
         for (s in SCHEMA) db.execSQL(s)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) = error("no upgrade path from $from to $to")
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
+        if (from < 2) db.execSQL("ALTER TABLE contacts ADD COLUMN photo TEXT")
+    }
 
     private fun <T> list(sql: String, vararg a: Any?, f: (Cursor) -> T): List<T> =
         readableDatabase.rawQuery(sql, *a).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
@@ -66,16 +69,16 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     fun set(k: String, v: String?) = if (v == null) run("DELETE FROM kv WHERE k = ?", k) else run("INSERT OR REPLACE INTO kv VALUES (?, ?)", k, v)
 
     // ---- contacts ----
-    private fun contact(c: Cursor) = Contact(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getInt(6) == 1)
-    private val contactCols = "id, pub, uid, user, name, color, friend"
+    private fun contact(c: Cursor) = Contact(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getInt(6) == 1, c.getString(7))
+    private val contactCols = "id, pub, uid, user, name, color, friend, photo"
     fun contacts() = list("SELECT $contactCols FROM contacts ORDER BY created") { contact(it) }
     fun contact(id: String) = list("SELECT $contactCols FROM contacts WHERE id = ?", id) { contact(it) }.firstOrNull()
     fun byPub(pub: String) = list("SELECT $contactCols FROM contacts WHERE pub = ?", pub) { contact(it) }.firstOrNull()
     fun byUid(uid: String) = list("SELECT $contactCols FROM contacts WHERE uid = ?", uid) { contact(it) }.firstOrNull()
     fun save(c: Contact) = run(
-        "INSERT INTO contacts (id, pub, uid, user, name, color, friend, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
-            "ON CONFLICT(id) DO UPDATE SET pub = excluded.pub, uid = excluded.uid, user = excluded.user, name = excluded.name, color = excluded.color, friend = excluded.friend",
-        c.id, c.pub, c.uid, c.user, c.name, c.color, if (c.friend) 1 else 0, System.currentTimeMillis()
+        "INSERT INTO contacts (id, pub, uid, user, name, color, friend, photo, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+            "ON CONFLICT(id) DO UPDATE SET pub = excluded.pub, uid = excluded.uid, user = excluded.user, name = excluded.name, color = excluded.color, friend = excluded.friend, photo = excluded.photo",
+        c.id, c.pub, c.uid, c.user, c.name, c.color, if (c.friend) 1 else 0, c.photo, System.currentTimeMillis()
     )
 
     // ---- friend requests ----
@@ -99,7 +102,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     fun messages(chat: String, before: Long = Long.MAX_VALUE, n: Int = 60) =
         list("SELECT $msgCols FROM messages WHERE chat = ? AND at < ? ORDER BY at DESC, rowid DESC LIMIT ?", chat, before, n) { msg(it) }.reversed()
     fun unread(chat: String) = list("SELECT $msgCols FROM messages WHERE chat = ? AND unread = 1 ORDER BY at", chat) { msg(it) }
-    fun unfinished() = list("SELECT $msgCols FROM messages WHERE mine = 0 AND got < size AND kind NOT IN ('text', 'note') ORDER BY at") { msg(it) }
+    fun unfinished() = list("SELECT $msgCols FROM messages WHERE mine = 0 AND got < size AND kind IN ('photo', 'file', 'voice') ORDER BY at") { msg(it) }
     fun add(m: Msg) {
         val v = ContentValues()
         v.put("id", m.id); v.put("chat", m.chat); v.put("mine", if (m.mine) 1 else 0); v.put("kind", m.kind); v.put("text", m.text)
@@ -138,7 +141,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
 
         private val SCHEMA = listOf(
             "CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
-            "CREATE TABLE contacts (id TEXT PRIMARY KEY, pub TEXT NOT NULL UNIQUE, uid TEXT UNIQUE, user TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, friend INTEGER NOT NULL, created INTEGER NOT NULL)",
+            "CREATE TABLE contacts (id TEXT PRIMARY KEY, pub TEXT NOT NULL UNIQUE, uid TEXT UNIQUE, user TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, friend INTEGER NOT NULL, created INTEGER NOT NULL, photo TEXT)",
             "CREATE TABLE requests (pub TEXT PRIMARY KEY, uid TEXT, user TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, incoming INTEGER NOT NULL, lan INTEGER NOT NULL, at INTEGER NOT NULL)",
             "CREATE TABLE messages (id TEXT PRIMARY KEY, chat TEXT NOT NULL, mine INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT NOT NULL, " +
                 "path TEXT, got INTEGER NOT NULL, dur INTEGER NOT NULL, levels TEXT, quote TEXT, at INTEGER NOT NULL, status INTEGER NOT NULL, reaction TEXT, unread INTEGER NOT NULL)",

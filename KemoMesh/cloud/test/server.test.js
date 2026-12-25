@@ -31,12 +31,12 @@ test('nothing works before signing in', async () => {
   p.send({ t: 'find', username: 'anyone' });
   assert.equal((await p.next('error')).code, 'login_first');
 });
-test('a new phone registers a username, with spaces as underscores', async () => {
+test('a username keeps its capital letters, with spaces as underscores', async () => {
   const p = new Phone(server);
   assert.equal((await p.login()).t, 'new');
   p.send({ t: 'register', username: 'Ali Hassan', name: 'Ali', color: '#0f7f8c', proof: { kind: 'device' } });
   const { me } = await p.next('welcome');
-  assert.deepEqual([me.username, me.name, me.color], ['ali_hassan', 'Ali', '#0f7f8c']);
+  assert.deepEqual([me.username, me.name, me.color], ['Ali_Hassan', 'Ali', '#0f7f8c']);
 });
 test('a username belongs to one person, whatever the letter case', async () => {
   const u = name('omar');
@@ -105,6 +105,113 @@ test('a device account cannot be recovered by someone else', async () => {
   await p.login();
   p.send({ t: 'recover', proof: { kind: 'device' } });
   assert.equal((await p.next('error')).code, 'bad_proof');
+});
+
+// ---------- email login ----------
+const auth = (c) => c.repeat(64);
+const vault = Buffer.from('sealed key').toString('base64');
+const mail = () => `${name('mail')}@example.com`;
+test('an email account signs in on a new phone and gets its sealed key back', async () => {
+  const email = mail();
+  const a = await new Phone(server).register(name('Em'), { kind: 'email', email: email.toUpperCase(), auth: auth('a'), vault });
+  assert.equal(a.welcome.login, email);
+  const b = new Phone(server);
+  await b.login();
+  b.send({ t: 'login', email, auth: auth('b') });
+  assert.equal((await b.next('error')).code, 'bad_login');
+  b.send({ t: 'login', email: 'nobody@example.com', auth: auth('a') });
+  assert.equal((await b.next('error')).code, 'bad_login');
+  b.send({ t: 'login', email, auth: auth('a') });
+  assert.deepEqual(await b.next('vault'), { t: 'vault', vault });
+});
+test('one email belongs to one account, and a bad email or proof is refused', async () => {
+  const email = mail();
+  await new Phone(server).register(name('own'), { kind: 'email', email, auth: auth('a'), vault });
+  const p = new Phone(server);
+  await p.login();
+  const tryWith = async (proof) => { p.send({ t: 'register', username: name('two'), name: '', color: '#0f7f8c', proof }); return (await p.next('error')).code; };
+  assert.equal(await tryWith({ kind: 'email', email, auth: auth('c'), vault }), 'email_taken');
+  assert.equal(await tryWith({ kind: 'email', email: 'nope', auth: auth('c'), vault }), 'bad_email');
+  assert.equal(await tryWith({ kind: 'email', email: mail(), auth: 'short', vault }), 'bad_proof');
+  assert.equal(await tryWith({ kind: 'email', email: mail(), auth: auth('c'), vault: 'x'.repeat(5000) }), 'bad_proof');
+});
+test('an account from the first version can add an email, and change its password', async () => {
+  const email = mail();
+  const a = await new Phone(server).register(name('old'));
+  assert.equal(a.welcome.login, null);
+  a.send({ t: 'set_login', email, auth: auth('a'), vault });
+  assert.equal((await a.next('login_set')).email, email);
+  a.send({ t: 'set_login', email, auth: auth('d'), vault });
+  await a.next('login_set');
+  const b = new Phone(server);
+  await b.login();
+  b.send({ t: 'login', email, auth: auth('a') });
+  assert.equal((await b.next('error')).code, 'bad_login');
+  b.send({ t: 'login', email, auth: auth('d') });
+  await b.next('vault');
+  const c = await new Phone(server).register(name('thief'));
+  c.send({ t: 'set_login', email, auth: auth('e'), vault });
+  assert.equal((await c.next('error')).code, 'email_taken');
+});
+test('password guessing is stopped', async () => {
+  const email = mail();
+  await new Phone(server).register(name('safe'), { kind: 'email', email, auth: auth('a'), vault });
+  const b = new Phone(server);
+  await b.login();
+  for (let i = 0; i < 10; i++) { b.send({ t: 'login', email, auth: auth('b') }); assert.equal((await b.next('error')).code, 'bad_login'); }
+  b.send({ t: 'login', email, auth: auth('a') });
+  assert.equal((await b.next('error')).code, 'too_many_tries');
+});
+test('a QR handoff works once, and only with its id', async () => {
+  const a = await new Phone(server).register(name('qr'));
+  a.send({ t: 'handoff_put', id: 'h'.repeat(32), blob: vault });
+  await a.next('handoff_ready');
+  const b = new Phone(server);
+  await b.login();
+  b.send({ t: 'handoff_get', id: 'x'.repeat(32) });
+  assert.equal((await b.next('error')).code, 'not_found');
+  b.send({ t: 'handoff_get', id: 'h'.repeat(32) });
+  assert.equal((await b.next('handoff')).blob, vault);
+  b.send({ t: 'handoff_get', id: 'h'.repeat(32) });
+  assert.equal((await b.next('error')).code, 'not_found');
+});
+test('a chat backup is stored in parts, replaced as a whole, and private', async () => {
+  const a = await new Phone(server).register(name('back'));
+  const parts = [Buffer.alloc(200_000, 1), Buffer.alloc(200_000, 2), Buffer.from('end')];
+  parts.forEach((p, i) => a.frame(3, { i, n: 3 }, p));
+  assert.equal((await a.next('backup_saved')).size, 400_003);
+  a.send({ t: 'restore' });
+  for (let i = 0; i < 3; i++) { const p = await a.next('part'); assert.deepEqual([p.i, p.n, Buffer.compare(p.payload, parts[i])], [i, 3, 0]); }
+  a.frame(3, { i: 0, n: 1 }, Buffer.from('newer'));
+  await a.next('backup_saved');
+  a.send({ t: 'restore' });
+  assert.equal(String((await a.next('part')).payload), 'newer');
+  assert.ok(await a.nothing('part'));
+  const c = await new Phone(server).register(name('other'));
+  c.send({ t: 'restore' });
+  assert.equal((await c.next('error')).code, 'no_backup');
+  c.frame(3, { i: 40, n: 41 }, Buffer.from('x'));
+  assert.equal((await c.next('error')).code, 'too_big');
+});
+
+// ---------- profile ----------
+test('a profile photo reaches friends, and changes are announced', async () => {
+  const [a, b] = await pair();
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 7)]);
+  a.frame(4, {}, jpg);
+  const { user } = await b.next('profile');
+  assert.equal(user.id, a.me.id);
+  const got = await fetch(`http://127.0.0.1:${server.port}/photo/${user.photo}`);
+  assert.deepEqual([got.status, got.headers.get('content-type'), Buffer.compare(Buffer.from(await got.arrayBuffer()), jpg)], [200, 'image/jpeg', 0]);
+  assert.equal((await fetch(`http://127.0.0.1:${server.port}/photo/${'0'.repeat(32)}`)).status, 404);
+  a.frame(4, {}, Buffer.from('<svg onload=alert(1)>'));
+  assert.equal((await a.next('error')).code, 'bad_photo');
+  a.frame(4, {}, Buffer.concat([jpg, Buffer.alloc(100_000)]));
+  assert.equal((await a.next('error')).code, 'bad_photo');
+  a.send({ t: 'set_profile', name: 'New Name', color: '#a4561c' });
+  assert.equal((await b.next('profile')).user.name, 'New Name');
+  a.send({ t: 'set_profile', name: 'x'.repeat(31), color: '#a4561c' });
+  assert.equal((await a.next('error')).code, 'bad_name');
 });
 
 // ---------- friends ----------
@@ -383,7 +490,7 @@ test('accounts without Google can be switched off', async () => {
   const p = new Phone(server, newKey());
   await p.login();
   p.send({ t: 'register', username: name('late'), name: '', color: '#0f7f8c', proof: { kind: 'device' } });
-  assert.equal((await p.next('error')).code, 'google_required');
+  assert.equal((await p.next('error')).code, 'login_required');
 });
 test('one network cannot create endless accounts', async () => {
   const p = new Phone(server, newKey());

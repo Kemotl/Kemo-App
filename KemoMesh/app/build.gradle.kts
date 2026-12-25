@@ -50,6 +50,7 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.crypto.tink:tink-android:1.13.0") // X25519 only; the rest is the standard Android crypto
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0") // QR codes, works without Google services
     implementation("net.zetetic:sqlcipher-android:4.6.1@aar")
     implementation("androidx.sqlite:sqlite:2.4.0")
 

@@ -9,6 +9,8 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.RemoteInput
@@ -17,15 +19,19 @@ import androidx.core.content.ContextCompat
 import java.util.UUID
 
 class App : Application() {
+    lateinit var sounds: Sounds; private set
     lateinit var alerts: Notifier; private set
+    var onNewEngine: (() -> Unit)? = null // the open screen, which must follow the new engine
+    private val main = Handler(Looper.getMainLooper())
     var engine: Engine? = null; private set
     var problem: String? = null; private set // shown instead of the app; nothing is deleted
 
     override fun onCreate() {
         super.onCreate()
-        alerts = Notifier(this)
+        sounds = Sounds(this)
+        alerts = Notifier(this, sounds)
         try {
-            engine = Engine(this, alerts = alerts).also { it.start() }
+            startEngine()
         } catch (e: LockedOut) {
             Log.e("buzz", "keys are locked", e)
             problem = "This phone could not unlock your saved chats. Restart the phone and open Buzz again."
@@ -34,6 +40,15 @@ class App : Application() {
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { engine?.networkChanged() }
         })
+    }
+
+    private fun startEngine() { engine = Engine(this, alerts = alerts, restart = { main.post { restart() } }).also { it.start() } }
+
+    /** Signing in or out changes the phone's key, and everything hangs on that key. */
+    private fun restart() {
+        engine?.stop()
+        startEngine()
+        onNewEngine?.invoke()
     }
 
     companion object { fun of(c: Context) = c.applicationContext as App }
@@ -60,6 +75,30 @@ class KeepAlive : Service() {
     }
 }
 
+/** Android silences the microphone of an app that leaves the screen, unless a visible service says a call is running. */
+class CallService : Service() {
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val chat = intent?.getStringExtra("chat")
+        if (chat == null) { stopSelf(); return START_NOT_STICKY }
+        var type = 0
+        if (Build.VERSION.SDK_INT >= 30) {
+            fun has(p: String) = ContextCompat.checkSelfPermission(this, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (has(android.Manifest.permission.RECORD_AUDIO)) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            if (intent.getBooleanExtra("video", false) && has(android.Manifest.permission.CAMERA)) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        }
+        ServiceCompat.startForeground(this, Notifier.ONGOING, App.of(this).alerts.ongoing(chat, intent.getStringExtra("name") ?: ""), type)
+        return START_NOT_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        fun start(c: Context, chat: String, name: String, video: Boolean) =
+            ContextCompat.startForegroundService(c, Intent(c, CallService::class.java).putExtra("chat", chat).putExtra("name", name).putExtra("video", video))
+        fun stop(c: Context) { c.stopService(Intent(c, CallService::class.java)) }
+    }
+}
+
 class OnBoot : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) KeepAlive.start(c)
@@ -77,6 +116,7 @@ class NotificationAction : BroadcastReceiver() {
                 if (!text.isNullOrEmpty()) e.loop.post { e.read(chat); e.send(chat, UUID.randomUUID().toString(), text, null); e.refresh(chat) }
             }
             "read" -> e.loop.post { e.read(chat) }
+            "hangup" -> e.loop.post { e.screen?.invoke(obj("t" to "hangup")) }
             "decline" -> { e.command(obj("c" to "signal", "chat" to chat, "s" to obj("k" to "hang", "why" to "Call declined"))) {}; App.of(c).alerts.stopRinging() }
         }
     }
