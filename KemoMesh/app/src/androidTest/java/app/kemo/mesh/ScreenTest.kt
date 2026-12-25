@@ -100,7 +100,7 @@ class ScreenTest {
         Thread.sleep(1500)
         shot("07-recording")
         js("recStop(true)")
-        until("the voice message to arrive", 20) { friend.read { db -> db.messages(friend.chat("kemo_$n")).any { it.kind == "voice" && it.complete && it.size > 500 } } }
+        until("the voice message to arrive", 20) { friend.messages("kemo_$n").any { it.kind == "voice" && it.complete && it.size > 500 } }
 
         js("openRx($('.msgs [data-id=photo1]'))"); shot("08-reactions"); js("$('#rx .em button').click()")
         until("my reaction to arrive") { friend.read { it.msg("photo1") }?.reaction == "❤️" }

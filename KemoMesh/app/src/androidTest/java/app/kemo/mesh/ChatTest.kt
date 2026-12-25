@@ -83,7 +83,8 @@ class ChatTest {
         until("messages both ways") { "from host" in b.texts(a.space) && "from guest" in a.texts(b.space) }
         until("ticks both ways") { a.status(x) == Msg.DELIVERED && b.status(y) == Msg.DELIVERED }
         for (bad in listOf(obj("t" to "text", "id" to "bad"), obj("t" to "media", "id" to "../../x"), obj("t" to "read"), obj("t" to "want", "id" to x))) {
-            b.read { it.queue("bad${bad.hashCode()}", b.chat(a.space), Packet(bad).bytes()) }
+            val chat = b.chat(a.space)
+            b.read { it.queue("bad${bad.hashCode()}", chat, Packet(bad).bytes()) }
         }
         b.say(a.space, "still fine")
         until("a message after broken ones") { "still fine" in a.texts(b.space) }

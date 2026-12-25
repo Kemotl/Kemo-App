@@ -28,7 +28,8 @@ class Person(val space: String, private val port: Int, private val targets: List
     fun <T> read(f: (Db) -> T): T = engine.loop.ask { f(engine.db) }.get(10, TimeUnit.SECONDS)
     fun friend(name: String) = read { db -> db.contacts().firstOrNull { it.user == name && it.friend } }
     fun chat(name: String) = friend(name)!!.id
-    fun texts(name: String) = read { it.messages(chat(name)) }.filter { it.kind == "text" }.map { it.text }
+    fun messages(name: String) = chat(name).let { c -> read { it.messages(c) } } // look the chat up first: read() must not wait on itself
+    fun texts(name: String) = messages(name).filter { it.kind == "text" }.map { it.text }
     fun say(to: String, text: String) = UUID.randomUUID().toString().also { ok("c" to "send", "chat" to chat(to), "id" to it, "text" to text) }
     fun status(id: String) = read { it.msg(id)?.status }
     fun stop() = engine.stop()

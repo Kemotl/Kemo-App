@@ -150,7 +150,8 @@ class Lan(
                 val n = i.readInt()
                 if (n !in 1..MAX_FRAME) return
                 val frame = ByteArray(n).also { i.readFully(it) }
-                s.getOutputStream().write(if (onFrame(frame, s.inetAddress, port)) 1 else 0)
+                val ok = try { onFrame(frame, s.inetAddress, port) } catch (e: Exception) { if (running) Log.w("buzz", "could not take a frame", e); false }
+                s.getOutputStream().write(if (ok) 1 else 0) // on 0 the sender keeps it and tries again
             }
         } catch (e: java.io.IOException) {
             // the sender left or timed out; it keeps the message and tries again

@@ -33,7 +33,7 @@ data class Msg(
 class Outgoing(val id: String, val chat: String, val body: ByteArray, val stored: Boolean)
 
 /** Everything on the phone, encrypted with SQLCipher. Used only from the engine's thread. */
-class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$name.db", key, null, 1, 1, null, null, true) {
+class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$name.db", rawKey(key), null, 1, 1, null, null, false) {
 
     override fun onCreate(db: SQLiteDatabase) {
         for (s in SCHEMA) db.execSQL(s)
@@ -132,6 +132,9 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
 
     companion object {
         init { System.loadLibrary("sqlcipher") }
+
+        /** The key is already 32 random bytes, so SQLCipher is told to use it as is instead of stretching it like a password. */
+        private fun rawKey(k: ByteArray) = ("x'" + Crypto.hex(k) + "'").toByteArray()
 
         private val SCHEMA = listOf(
             "CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
