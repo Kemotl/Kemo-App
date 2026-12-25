@@ -25,9 +25,6 @@ changed, and attach the APK. The app offers it to everyone with a lower version.
 
 ## Limits
 
-- No forward secrecy: someone who steals a phone's private key can read messages that were sent to it.
-- The server sees who writes to whom and when, never the contents.
-- Large files need both phones to be reachable at the same time. They continue where they stopped.
-- Calls connect directly between phones, which some mobile networks do not allow.
-- Accounts are tied to the phone until Google sign-in is added.
-- Fonts in `assets/fonts` are from Google Fonts under the SIL Open Font License.
+See "Not done yet" in [HANDOFF.md](../HANDOFF.md). The server sees who writes to whom and when, and profile photos, but never
+messages, files or calls. Fonts in `assets/fonts` are from Google Fonts under the SIL Open Font License. Stickers and sounds
+were made for this project.

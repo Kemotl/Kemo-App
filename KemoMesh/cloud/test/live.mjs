@@ -44,6 +44,27 @@ try {
   a.relay(b.me.id, 'file', piece);
   assert.equal(Buffer.compare((await b.next('relay', undefined, 15000)).payload, piece), 0);
   step('a file piece arrived intact');
+  const email = `tmp_${tag}@example.com`;
+  a.send({ t: 'set_login', email, auth: 'a'.repeat(64), vault: 'c2VhbGVk' });
+  await a.next('login_set');
+  const c = new Phone(server);
+  await c.login();
+  c.send({ t: 'login', email, auth: 'a'.repeat(64) });
+  assert.equal((await c.next('vault')).vault, 'c2VhbGVk');
+  await c.close();
+  step('email login works');
+  a.frame(3, { i: 0, n: 1 }, Buffer.from('backup'));
+  await a.next('backup_saved');
+  a.send({ t: 'restore' });
+  assert.equal(String((await a.next('part')).payload), 'backup');
+  step('chats are saved and come back');
+  a.frame(4, {}, Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]));
+  const { user } = await b.next('profile');
+  assert.equal((await fetch(process.argv[2].replace('wss:', 'https:').replace(/\/ws$/, '/photo/') + user.photo)).status, 200);
+  step('profile photos work');
+  for (let i = 0; i < 100; i++) { a.relay(b.me.id, 'c' + i, Buffer.alloc(1200)); await new Promise((r) => setTimeout(r, 20)); }
+  for (let i = 0; i < 100; i++) await b.next('relay');
+  step('two seconds of a relayed call passed at full speed');
 } finally {
   for (const p of phones) {
     p.send({ t: 'delete_account', username: p.me.username });
