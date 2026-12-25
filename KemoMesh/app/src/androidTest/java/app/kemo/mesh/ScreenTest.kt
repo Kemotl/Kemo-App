@@ -114,9 +114,10 @@ class ScreenTest {
         shell("input keyevent KEYCODE_HOME")
         until("the app to leave the screen") { !App.of(ctx).engine!!.visible }
         friend.say("kemo_$n", "Are you there?")
-        until("the message notification") { notes().any { it.notification.extras.getCharSequence("android.text")?.contains("Are you there?") == true } }
+        fun note() = notes().firstOrNull { it.notification.extras.getCharSequence("android.text")?.contains("Are you there?") == true }
+        until("the message notification") { note() != null }
+        assertEquals(listOf("Reply", "Mark as read"), note()!!.notification.actions.map { it.title.toString() })
         shell("cmd statusbar expand-notifications"); shot("12-notification"); shell("cmd statusbar collapse")
-        assertEquals(listOf("Reply", "Mark as read"), notes().first { it.tag != "call" }.notification.actions.map { it.title.toString() })
 
         friend.ok("c" to "signal", "chat" to friend.chat("kemo_$n"), "s" to obj("k" to "ring", "id" to "call1", "video" to false))
         until("the call notification") { notes().any { it.tag == "call" } }
