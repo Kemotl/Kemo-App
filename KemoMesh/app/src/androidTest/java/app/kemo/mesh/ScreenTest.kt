@@ -55,13 +55,14 @@ class ScreenTest {
         val n = (100_000..999_999).random()
         open()
         until("the sign-in screen", 40) { isTrue("document.documentElement.classList.contains('native')&&here==='sign'") }
+        js("set({motion:'low',move:false})") // the virtual phone draws without a graphics chip
         shot("01-sign-in")
         js("$('#sg').click()")
         js("$('#un').value='kemo_$n';$('#dn').value='Kemo';syncUser()")
         until("a free username", 40) { isTrue("!$('#uc').disabled") }
         shot("02-username")
         js("$('#uc').click()")
-        until("the tour", 20) { isTrue("here==='chats'&&!$('#tour').hidden&&$('#tour .cardt').style.visibility===''") }
+        until("the tour") { isTrue("here==='chats'&&!$('#tour').hidden&&$('#tour .cardt').style.visibility===''") }
         shot("03-tour")
         js("$('#tour [data-x]').click()")
         until("the notification question") { isTrue("!$('#modal').hidden") }
@@ -96,11 +97,11 @@ class ScreenTest {
 
         // voice, through the phone's real microphone path
         js("recStart()")
-        until("the recording to start", 15) { isTrue("rec.on") }
+        until("the recording to start") { isTrue("rec.on") }
         Thread.sleep(1500)
         shot("07-recording")
         js("recStop(true)")
-        until("the voice message to arrive", 20) { friend.messages("kemo_$n").any { it.kind == "voice" && it.complete && it.size > 500 } }
+        until("the voice message to arrive") { friend.messages("kemo_$n").any { it.kind == "voice" && it.complete && it.size > 500 } }
 
         js("openRx($('.msgs [data-id=photo1]'))"); shot("08-reactions"); js("$('#rx .em button').click()")
         until("my reaction to arrive") { friend.read { it.msg("photo1") }?.reaction == "❤️" }

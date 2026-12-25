@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
     private val work = Executors.newSingleThreadExecutor()
     private val updates by lazy { Updates(this) }
     private var release: Updates.Release? = null
+    private var insets = "" // kept, because the first measurement comes before the page has loaded
     private val engine get() = App.of(this).engine
 
     private var onPermission: ((Boolean) -> Unit)? = null
@@ -75,7 +76,8 @@ class MainActivity : ComponentActivity() {
             val ime = i.getInsets(WindowInsetsCompat.Type.ime()).bottom
             v.setPadding(0, 0, 0, ime)
             val d = resources.displayMetrics.density
-            js("setInsets(${bars.top / d},${if (ime > 0) 0 else (bars.bottom / d).toInt()})")
+            insets = "window.setInsets&&setInsets(${bars.top / d},${if (ime > 0) 0 else (bars.bottom / d).toInt()})"
+            js(insets)
             WindowInsetsCompat.CONSUMED
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -111,6 +113,7 @@ class MainActivity : ComponentActivity() {
                 if (r.url.host != HOST) return WebResourceResponse("text/plain", null, 403, "Blocked", emptyMap(), "".byteInputStream())
                 return if (r.url.path?.startsWith("/media/") == true) media(r) else assets.shouldInterceptRequest(r.url)
             }
+            override fun onPageFinished(v: WebView, url: String) = js(insets)
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 if (r.url.host == HOST) return false
                 if (r.url.scheme in setOf("http", "https")) startActivity(Intent(Intent.ACTION_VIEW, r.url))

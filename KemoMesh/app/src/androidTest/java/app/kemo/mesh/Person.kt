@@ -35,7 +35,7 @@ class Person(val space: String, private val port: Int, private val targets: List
     fun stop() = engine.stop()
 }
 
-fun until(what: String, seconds: Int = 25, f: () -> Boolean) {
+fun until(what: String, seconds: Int = 45, f: () -> Boolean) {
     val end = System.currentTimeMillis() + seconds * 1000
     while (!f()) {
         check(System.currentTimeMillis() < end) { "waited $seconds s for: $what" }
