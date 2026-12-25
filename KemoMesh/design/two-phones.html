@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two phones, one chat</title>
+<style>
+body{margin:0;background:#17151f;color:#f4f2ff;font:600 16px/1.4 system-ui,sans-serif;min-height:100vh;height:100vh;overflow:hidden;display:grid;place-items:center;place-content:center}
+main{display:flex;gap:36px;padding:16px;transform-origin:center;flex-wrap:nowrap}
+figure{margin:0}figcaption{padding:0 0 10px;text-align:center}
+iframe{width:390px;height:844px;border:8px solid #000;border-radius:48px;display:block;background:#0b0818}
+</style>
+</head>
+<body>
+<main>
+<figure><figcaption>Phone A</figcaption><iframe title="Phone A" src="prototype.html?p=A" allow="clipboard-write"></iframe></figure>
+<figure><figcaption>Phone B</figcaption><iframe title="Phone B" src="prototype.html?p=B" allow="clipboard-write"></iframe></figure>
+</main>
+<script>
+const [a,b]=document.querySelectorAll('iframe');
+addEventListener('message',e=>{if(!e.data||!e.data.glint)return;const to=e.source===a.contentWindow?b:e.source===b.contentWindow?a:null;if(to)to.contentWindow.postMessage(e.data,'*')});
+const fit=()=>{const m=document.querySelector('main'),k=Math.min(1,innerWidth/(m.offsetWidth+8),innerHeight/(m.offsetHeight+8));m.style.transform='scale('+k+')'};
+addEventListener('resize',fit);fit();
+</script>
+</body>
+</html>

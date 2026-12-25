@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chat-cloud",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  "vars": {
+    // Public OAuth client id. Google sign-in is refused while this is empty.
+    "GOOGLE_CLIENT_ID": "",
+    "GOOGLE_JWKS_URL": "https://www.googleapis.com/oauth2/v3/certs",
+    // Accounts without Google cannot be recovered on a new phone. Set to "false" to require Google.
+    "ALLOW_DEVICE_ACCOUNTS": "true",
+    // Mobile networks share addresses between many people, so this is generous.
+    "MAX_ACCOUNTS_PER_IP_PER_DAY": "50"
+  }
+}

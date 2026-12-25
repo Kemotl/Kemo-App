@@ -1,0 +1,26 @@
+name: Test server
+
+on:
+  push:
+    paths: ["KemoMesh/cloud/**", ".github/workflows/server.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: KemoMesh/cloud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: KemoMesh/cloud/package-lock.json
+      - run: npm ci
+      - run: npm test

@@ -1,0 +1,142 @@
+/* icons swap while pressed; the button must stay the click target */
+button svg{pointer-events:none}
+
+/* ---- chat layout ---- */
+/* clip, not hidden: hidden boxes can still be scrolled by focus */
+#app,#chat,#call{overflow:clip}
+.pins>*{min-width:0}
+.msgs{justify-content:flex-start;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+.msgs::before{content:'';flex:1 0 0}
+.msgs>*{flex-shrink:0}
+.bub{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:opacity .25s,filter .25s;overflow-wrap:anywhere}
+.bub.has{margin-bottom:15px}
+.bub img.pic{object-fit:cover}
+.bub .q{display:block;border-left:3px solid currentColor;padding:2px 9px;margin:1px 0 5px;font-size:.88em;opacity:.9;border-radius:3px}
+.note{align-self:center;text-align:center;font-size:13.5px;border-radius:99px;padding:7px 15px;background:rgba(var(--tint),.72);max-width:88%}
+.re{font-size:16px;line-height:1.3;padding:2px 8px;border-radius:99px}
+.meta .st{display:inline-flex}.meta .st.read{color:var(--pop)}
+.bub.me .meta .st.read{filter:drop-shadow(0 0 1px rgba(0,0,0,.55))}
+.msgs.focus>*:not(.lift){opacity:.22;filter:blur(2px)}
+.msgs.focus>.lift{z-index:2}
+.empty{text-align:center;padding:34px 22px;border-radius:30px}
+.empty .mark{width:74px;height:74px;margin-bottom:12px}
+.big.a{background:linear-gradient(160deg,color-mix(in srgb,var(--a) 40%,var(--a2)),var(--a2));color:var(--on-a)}
+.big:disabled{opacity:.5;cursor:default}
+.big.q{background:color-mix(in srgb,var(--fg) 12%,transparent)}
+
+/* ---- composer: record, attach, reply ---- */
+#rec{position:absolute;inset:0 62px 0 0;border-radius:27px;display:flex;align-items:center;gap:10px;padding:0 8px 0 6px;clip-path:circle(0 at 100% 50%);visibility:hidden;overflow:hidden}
+.comp.rec #rec{visibility:visible;clip-path:circle(150% at 100% 50%);transition:clip-path .5s cubic-bezier(.2,.8,.2,1)}
+.comp.rec .f{visibility:hidden}
+#rec .lv2{flex:1;height:34px;display:flex;align-items:center;justify-content:flex-end;gap:2.5px;overflow:hidden}
+#rec .lv2 i{flex:none;width:3px;border-radius:3px;background:var(--pop)}
+#rec time{font-variant-numeric:tabular-nums;font-weight:700;min-width:42px}
+#rec .hint{position:absolute;left:54px;font-size:13px;color:var(--mute);pointer-events:none}
+.micw{position:relative;width:54px;height:54px;flex:none}
+.micw>button{position:relative;z-index:1;touch-action:none}
+.halo{position:absolute;inset:-46px;filter:url(#goo);pointer-events:none;opacity:0;transition:opacity .2s}
+.halo i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:var(--pop)}
+.comp.rec .halo{opacity:.62}
+#att{position:absolute;left:0;bottom:0;width:0;height:0;z-index:6}
+#att .goo2{position:absolute;left:-30px;top:-190px;width:390px;height:210px;filter:url(#goo);pointer-events:none}
+#att .goo2 i,#att button{position:absolute;width:66px;height:66px;border-radius:50%}
+#att .goo2 i{background:linear-gradient(170deg,var(--a),var(--a2))}
+#att button{color:var(--on-a);display:grid;place-items:center;align-content:center;gap:1px;font-size:12px;font-weight:700}
+#att[hidden]{display:none}
+#tray{position:absolute;left:12px;right:12px;bottom:80px;z-index:5;border-radius:24px;padding:10px;display:flex;gap:10px;align-items:center}
+#tray[hidden]{display:none}
+#tray .th{width:58px;height:58px;border-radius:15px;object-fit:cover;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--fg) 13%,transparent)}
+#tray .stack{display:flex}#tray .stack .th+.th{margin-left:-34px;box-shadow:-3px 0 10px rgba(0,0,0,.4)}
+
+/* ---- reactions ---- */
+#rx{position:absolute;inset:0;z-index:9}
+#rx[hidden]{display:none}
+#rx .bar2{position:absolute;height:58px;width:318px}
+#rx .cap{position:absolute;inset:-14px;filter:url(#goo);pointer-events:none}
+#rx .cap i{position:absolute;top:14px;height:58px;border-radius:29px;background:color-mix(in srgb,var(--a) 20%,rgb(var(--tint)))}
+#rx .em{position:absolute;inset:0;display:flex;padding:0 6px;align-items:center}
+#rx .em button{flex:1;height:52px;font-size:29px;line-height:1;transition:scale .3s var(--spring),translate .3s var(--spring)}
+#rx .em button.hot{scale:1.55;translate:0 -16px}
+#rx .act2{position:absolute;border-radius:20px;overflow:hidden;width:176px;background:color-mix(in srgb,var(--a) 14%,rgb(var(--tint)))}
+#rx .act2 button{display:flex;gap:11px;align-items:center;width:100%;min-height:48px;padding:0 15px;font-weight:600}
+#rx .act2 button+button{border-top:1px solid color-mix(in srgb,var(--fg) 13%,transparent)}
+.fly{position:absolute;z-index:60;pointer-events:none;font-size:30px;line-height:1}
+
+/* ---- calls ---- */
+#call .av{transition:scale .5s var(--spring)}
+#call .cbg{position:absolute;left:50%;top:210px;width:168px;height:168px;margin-left:-84px;border-radius:50%;background:var(--a2);opacity:.38;z-index:-1;pointer-events:none;scale:0}
+#call[data-st=calling] .lw,#call[data-st=ringing] .lw{visibility:hidden}
+#call[data-st=on] .av::before,#call[data-st=on] .av::after{animation:none!important}
+html:not([data-motion=low]) #call[data-st=ringing] .av{animation:shake 1.4s ease-in-out infinite}
+@keyframes shake{0%,55%,100%{rotate:0deg}8%,24%,40%{rotate:-7deg}16%,32%,48%{rotate:7deg}}
+#call .ctl button[aria-pressed=true]{background:var(--fg);color:rgb(var(--tint))}
+#call .ctl .end[aria-pressed]{background:#e5304f;color:#fff}
+.ans{margin-top:auto;display:flex;justify-content:space-around;width:100%;padding-bottom:12px;font-weight:600}
+.ans button{display:grid;justify-items:center;gap:8px}
+.ans button span{width:76px;height:76px;border-radius:50%;display:grid;place-items:center}
+#call:not([data-st=ringing]) .ans,#call[data-st=ringing] .ctl{display:none}
+.self{position:absolute;right:16px;top:58px;width:88px;height:120px;border-radius:20px;display:grid;place-items:center;font-size:13px;text-align:center;padding:10px}
+.self[hidden]{display:none}
+.dots::after{content:'...';display:inline-block;width:1.2em;text-align:left}
+html:not([data-motion=low]) .dots::after{animation:dts 1.4s steps(4,jump-none) infinite;clip-path:inset(0 100% 0 0)}
+@keyframes dts{to{clip-path:inset(0 0 0 0)}}
+
+/* ---- sheets, toast, requests ---- */
+#modal{position:absolute;inset:0;z-index:30}
+#modal[hidden]{display:none}
+#modal .dim{position:absolute;inset:0;background:rgba(5,3,14,.55);width:100%;height:100%;border-radius:0}
+#modal .dim:active{scale:1}
+#modal .ms{position:absolute;left:8px;right:8px;bottom:10px;border-radius:32px;padding:28px 18px 18px;max-height:78%;overflow:auto;scrollbar-width:none;background:color-mix(in srgb,var(--a) 9%,rgb(var(--tint)))}
+#modal h2{font-size:23px;line-height:1.2;margin-bottom:12px}
+.field{display:flex;align-items:center;height:54px;border-radius:27px;padding:0 18px;gap:4px;background:color-mix(in srgb,var(--fg) 10%,transparent);border:1.5px solid color-mix(in srgb,var(--fg) 32%,transparent)}
+.field:focus-within{border-color:var(--pop)}
+.field input{flex:1;min-width:0;border:0;background:none;outline:0}
+.hint2{min-height:24px;margin:7px 4px 10px;font-size:14.5px}
+.bad{color:#ffb3bd}.lightui .bad{color:#a5142f}.ok{font-weight:700}
+.found{display:flex;gap:12px;align-items:center;padding:12px;border-radius:22px;background:color-mix(in srgb,var(--fg) 9%,transparent);margin-bottom:10px}
+.found .m{flex:1;min-width:0}
+.pill{min-height:44px;padding:0 17px;border-radius:22px;font-weight:700;background:var(--pop);color:var(--on-pop);flex:none;overflow:hidden;position:relative}
+.pill.q{background:color-mix(in srgb,var(--fg) 14%,transparent);color:var(--fg)}
+.pill:disabled{cursor:default}
+.req{border-radius:26px;padding:13px;margin-bottom:12px;display:grid;grid-template-columns:50px 1fr;gap:4px 12px;align-items:center}
+.req .b{grid-column:1/-1;display:flex;gap:8px;margin-top:7px}.req .b button{flex:1}
+.pick{display:flex;width:100%;align-items:center;gap:12px;text-align:left;min-height:62px}
+.pick .m{flex:1}.pick .ck{width:28px;height:28px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center}
+.pick[aria-checked=true] .ck{background:var(--pop);border-color:var(--pop);color:var(--on-pop)}.pick .ck svg{width:16px;stroke-width:3;opacity:0}.pick[aria-checked=true] .ck svg{opacity:1}
+#toast{position:absolute;z-index:70;top:14px;left:50%;translate:-50% 0;border-radius:99px;padding:12px 20px;font-weight:700;background:var(--fg);color:rgb(var(--tint));width:max-content;max-width:88%;text-align:center;visibility:hidden}
+#toast.on{visibility:visible}
+
+/* ---- sign-up ---- */
+.form{padding:64px 24px 30px}
+.form.on{display:flex;flex-direction:column}
+.form>*{flex-shrink:0}
+.form h1{flex:none;font-size:38px;margin:20px 0 8px}
+.form .back{align-self:flex-start}
+.cells{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:24px 0 12px}
+.cells i{height:62px;border-radius:18px;display:grid;place-items:center;font-style:normal;font-size:27px;font-weight:700}
+.cells i.cur{border-color:var(--pop)}
+.cells input{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px}
+#user .av{width:104px;height:104px;font-size:43px;margin:14px auto 16px}
+.cols{display:flex;justify-content:center;gap:12px;margin-bottom:20px}
+.cols button{width:44px;height:44px;border-radius:50%;border:3px solid transparent;background:var(--c) padding-box}
+.cols button.on{border-color:var(--fg)}
+.lbl{font-weight:700;margin:0 4px 6px}
+
+/* ---- tour ---- */
+#tour{position:absolute;inset:0;z-index:40;pointer-events:none}
+#tour[hidden]{display:none}
+#tour svg.sh{position:absolute;inset:0;width:100%;height:100%}
+#tour .shade{fill:rgba(5,3,14,.72);pointer-events:fill;fill-rule:evenodd}
+#tour .hole{fill:none;stroke:var(--pop);stroke-width:2.5}
+#tour .cardt{position:absolute;left:16px;right:16px;border-radius:28px;padding:18px;pointer-events:auto;background:color-mix(in srgb,var(--a) 12%,rgb(var(--tint)))}
+#tour h2{font-size:22px;line-height:1.2;margin-bottom:5px}
+#tour .bt{display:flex;gap:8px;align-items:center;margin-top:14px}
+#tour .bt .n{flex:1;font-size:14px;color:var(--mute)}
+#tour .fin{position:absolute;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(255,255,255,.34);border:3px solid #fff}
+#tour.thru{opacity:0;visibility:hidden}
+
+/* ---- nearby ---- */
+button.dev{color:var(--fg)}
+html:not([data-motion=low]) button.dev{animation:bob 4.4s ease-in-out infinite alternate}
+.radar .none{position:absolute;left:0;right:0;bottom:4px;text-align:center}
+@media(prefers-reduced-motion:reduce){.bub,#rx .em button,.halo{transition:none}}
