@@ -42,7 +42,7 @@ function fromEngine(e){EV[e.t]?.(e)}
 function netLine(){const n=$('#net');n.hidden=cloudOn||!hasOnline||!ME.ready;n.textContent=devs.length?'No internet. Nearby chat works.':'Connecting...'}
 
 /* ---- chat ---- */
-net=o=>{const c=CH[openId];if(!c||c.guide)return;if(o.t==='react')nat({c:'react',chat:openId,id:o.id,r:o.r||undefined});if(o.t==='remove')nat({c:'remove',id:o.id});if(o.t==='hang'&&call.c)rtc.send(call.c.id,{k:'hang',why:o.why})};
+net=o=>{if(o.t==='hang'){if(call.c)rtc.send(call.c.id,{k:'hang',why:o.why});return}const c=CH[openId];if(!c||c.guide)return;if(o.t==='react')nat({c:'react',chat:openId,id:o.id,r:o.r||undefined});if(o.t==='remove')nat({c:'remove',id:o.id});};
 const demoPost=post,plainOpen=openChat,plainGo=go,plainDrop=dropMsg;
 post=(i,m)=>{if(CH[i].guide)return demoPost(i,m);if(m.k==='text')nat({c:'send',chat:i,id:m.id,text:m.txt,q:m.q||undefined}).then(r=>{if(!r.ok)toast(why(r.error))})};
 openChat=i=>{if(!CH[i])return;plainOpen(i);nat({c:'open',chat:CH[i].guide?null:i});};

@@ -42,7 +42,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) = error("no upgrade path from $from to $to")
 
     private fun <T> list(sql: String, vararg a: Any?, f: (Cursor) -> T): List<T> =
-        readableDatabase.rawQuery(sql, a).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
+        readableDatabase.rawQuery(sql, *a).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
 
     private fun run(sql: String, vararg a: Any?) = writableDatabase.execSQL(sql, a)
 

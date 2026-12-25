@@ -2,6 +2,7 @@ package app.kemo.mesh
 
 import android.content.Context
 import android.util.Base64
+import android.util.Log
 import java.io.RandomAccessFile
 import java.net.InetAddress
 import java.util.UUID
@@ -385,7 +386,7 @@ class Engine(
         val c = db.byUid(from)
         val o = Crypto.open(key, sealed)
         // Confirm even what cannot be opened (sent to an older key); otherwise it would come back forever.
-        if (c != null && c.friend && o != null && Base64.encodeToString(o.senderPub, Base64.NO_WRAP) == c.pub) Packet.read(o.plaintext)?.let { received(c, it, at) }
+        if (c != null && c.friend && o != null && Base64.encodeToString(o.senderPub, Base64.NO_WRAP) == c.pub) Packet.read(o.plaintext)?.let { safely(c, it, at) }
         if (live) return
         val batch = acks.getOrPut(from) { ArrayList() }
         batch += id
@@ -393,6 +394,11 @@ class Engine(
     }
 
     private fun flushAcks(from: String) { acks.remove(from)?.let { cloud.command(obj("t" to "ack", "from" to from, "ids" to JSONArray(it))) } }
+
+    /** A broken packet (another version, or a bad sender) is dropped. It must not crash the app or block the ones after it. */
+    private fun safely(c: Contact, p: Packet, at: Long) {
+        try { received(c, p, at) } catch (e: Exception) { Log.w("buzz", "dropped a broken ${p.type} packet", e) }
+    }
 
     private fun lanFrame(sealed: ByteArray, ip: InetAddress, port: Int): Boolean {
         val o = Crypto.open(key, sealed) ?: return false
@@ -402,7 +408,7 @@ class Engine(
             val c = db.byPub(from)?.takeIf { it.friend }
             val who = c?.let { Profile(from, it.user, it.name, it.color) } ?: p.json.optJSONObject("me")?.let { Profile(from, it.optString("user").take(20), it.optString("name").take(30), Lan.color(it.optString("color"))) }
             if (who != null) lan.learn(who, ip, port)
-            if (c != null) { received(c, p, System.currentTimeMillis()); true } else stranger(who, p)
+            if (c != null) { safely(c, p, System.currentTimeMillis()); true } else stranger(who, p)
         }.get(12, TimeUnit.SECONDS)
     }
 
