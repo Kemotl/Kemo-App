@@ -19,6 +19,7 @@ class Sounds(private val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("sounds", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
+    val ringing: Boolean get() = player?.let { runCatching { it.isPlaying && it.isLooping }.getOrDefault(false) } ?: false
     private val vibrator = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(VibratorManager::class.java).defaultVibrator else @Suppress("DEPRECATION") ctx.getSystemService(Vibrator::class.java)
     private val audio = ctx.getSystemService(AudioManager::class.java)
 

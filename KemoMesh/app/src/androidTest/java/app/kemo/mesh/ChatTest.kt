@@ -16,7 +16,8 @@ class ChatTest {
     private val people = ArrayList<Person>()
     private val tag = Random.nextInt(100_000, 999_999)
     private fun person(name: String, port: Int, targets: List<Int> = emptyList()) = Person("${name}_$tag", port, targets).also { people += it }
-    private fun Person.restart(targets: List<Int> = emptyList(), port: Int): Person { stop(); people -= this; return Person(space, port, targets).also { people += it } }
+    private fun away(name: String, port: Int, targets: List<Int> = emptyList()) = Person.offline("${name}_$tag", port, targets).also { people += it }
+    private fun Person.restart(targets: List<Int> = emptyList(), port: Int): Person { stop(); people -= this; return Person(space, port, targets, "ws://127.0.0.1:9/ws").also { people += it } }
 
     @After fun close() = people.forEach { it.stop() }
 
@@ -32,8 +33,8 @@ class ChatTest {
     }
 
     @Test fun online() {
-        val a = person("ann", 47001).signUp(true)
-        var b = person("ben", 47002).signUp(true)
+        val a = person("ann", 47001).signUp()
+        var b = person("ben", 47002).signUp()
         a.ok("c" to "request", "username" to b.space)
         until("the request") { b.read { it.requests() }.any { it.user == a.space } }
         assertNull(a.friend(b.space))
@@ -71,8 +72,8 @@ class ChatTest {
 
     /** No server. Announcements reach only one phone, which is what broke the old app. */
     @Test fun hotspotWithOneWayDiscovery() {
-        val a = person("host", 47101, listOf(47102)).signUp(false)
-        var b = person("guest", 47102).signUp(false) // announces to nobody
+        val a = away("host", 47101, listOf(47102))
+        var b = away("guest", 47102) // announces to nobody
         until("both to see each other") { a.engine.near(b.engine.pub) && b.engine.near(a.engine.pub) }
         b.ok("c" to "request", "pub" to a.engine.pub)
         until("the request") { a.read { it.requests() }.any { it.user == b.space } }
@@ -93,13 +94,13 @@ class ChatTest {
         b.stop(); people -= b
         a.say(b.space, "are you there?")
         Thread.sleep(1500)
-        b = Person(b.space, 47102).also { people += it }
+        b = Person(b.space, 47102, server = "ws://127.0.0.1:9/ws").also { people += it }
         until("a message sent while the friend was away", 40) { "are you there?" in b.texts(a.space) }
     }
 
     @Test fun strangersNearbyCannotMessage() {
-        val a = person("me", 47201, listOf(47202)).signUp(false)
-        val s = person("stranger", 47202).signUp(false)
+        val a = away("me", 47201, listOf(47202))
+        val s = away("stranger", 47202)
         until("both to see each other") { a.engine.near(s.engine.pub) && s.engine.near(a.engine.pub) }
         // the stranger pretends the friendship exists
         s.read { it.save(Contact("fake", a.engine.pub, null, a.space, "me", "#000000", true)) }
@@ -109,8 +110,8 @@ class ChatTest {
     }
 
     @Test fun storageIsEncryptedAndSurvivesRestart() {
-        var a = person("disk", 47301, listOf(47302)).signUp(false)
-        val b = person("disc", 47302).signUp(false)
+        var a = away("disk", 47301, listOf(47302))
+        val b = away("disc", 47302)
         until("both to see each other") { a.engine.near(b.engine.pub) && b.engine.near(a.engine.pub) }
         a.ok("c" to "request", "pub" to b.engine.pub)
         until("the request") { b.read { it.requests() }.isNotEmpty() }
@@ -126,6 +127,104 @@ class ChatTest {
         assertTrue(raw.isNotEmpty())
         assertEquals(false, "SECRET-WORDS" in raw)
         assertEquals(false, raw.startsWith("SQLite format 3"))
+    }
+
+    private fun friends(x: String, y: String, port: Int): Pair<Person, Person> {
+        val a = person(x, port).signUp()
+        val b = person(y, port + 1).signUp()
+        a.ok("c" to "request", "username" to b.space.uppercase())
+        until("the request") { b.read { it.requests() }.any { it.user == a.space } }
+        b.ok("c" to "accept", "pub" to a.engine.pub)
+        until("both to be friends") { a.friend(b.space) != null && b.friend(a.space) != null }
+        return a to b
+    }
+
+    @Test fun loggingInOnAnotherPhoneBringsTheChatsBack() {
+        val (a, b) = friends("Mona", "Tarek", 47401)
+        a.say(b.space, "before I log out")
+        b.say(a.space, "answer")
+        b.ok("c" to "sticker", "chat" to b.chat(a.space), "id" to "stk1", "s" to "yalla")
+        val img = Random.nextBytes(20_000)
+        val snd = Random.nextBytes(5_000)
+        b.ok("c" to "sticker_own", "chat" to b.chat(a.space), "id" to "stk2", "img" to android.util.Base64.encodeToString(img, 2), "snd" to android.util.Base64.encodeToString(snd, 2))
+        until("everything to arrive") { a.messages(b.space).map { it.kind }.containsAll(listOf("text", "sticker")) && a.read { it.msg("stk2") } != null && "answer" in a.texts(b.space) }
+        assertEquals(img.toList(), a.engine.files.of("stk2").readBytes().toList())
+        assertEquals(snd.toList(), a.engine.files.thumb("stk2").readBytes().toList())
+        a.ok("c" to "call_log", "chat" to a.chat(b.space), "video" to true, "out" to true, "secs" to 65, "missed" to false)
+
+        a.ok("c" to "logout")
+        a.restarted()
+        assertTrue(a.read { it.contacts() }.isEmpty())
+        assertEquals(false, a.engine.files.of("stk2").exists())
+        b.say(a.space, "sent while logged out")
+
+        val phone2 = Person("phone2_$tag", 47410).also { people += it }.connect()
+        assertEquals("bad_login", phone2.ask("c" to "login", "email" to a.email, "password" to "wrong password").getString("error"))
+        phone2.ok("c" to "login", "email" to a.email.uppercase(), "password" to Person.PASSWORD)
+        phone2.restarted()
+        until("the chats to come back") { phone2.has("signed_in") }
+        until("old and new messages") { phone2.friend(b.space) != null && phone2.texts(b.space).containsAll(listOf("before I log out", "answer", "sent while logged out")) }
+        assertEquals(img.toList(), phone2.engine.files.of("stk2").readBytes().toList())
+        assertTrue(phone2.messages(b.space).any { it.kind == "call" })
+        phone2.say(b.space, "hello from my new phone")
+        until("the friend to notice nothing") { "hello from my new phone" in b.texts(a.space) }
+        assertEquals(false, b.messages(a.space).any { it.text.contains("encryption key changed") })
+    }
+
+    @Test fun qrCodeMovesTheAccount() {
+        val (a, b) = friends("Qamar", "Rami", 47501)
+        a.say(b.space, "moving soon")
+        until("delivery") { "moving soon" in b.texts(a.space) }
+        val qr = a.ok("c" to "qr_show").getString("qr")
+        val new = Person("newphone_$tag", 47510).also { people += it }.connect()
+        assertEquals(false, new.ask("c" to "qr_use", "qr" to "https://example.com").getBoolean("ok"))
+        new.ok("c" to "qr_use", "qr" to qr)
+        new.restarted()
+        until("the chats on the new phone") { new.has("signed_in") && "moving soon" in new.texts(b.space) }
+        until("the old phone to stop") { a.has("replaced") }
+        assertEquals(false, b.ask("c" to "qr_use", "qr" to qr).getBoolean("ok")) // works once
+    }
+
+    @Test fun profilePhotoAndCallsBetweenNetworks() {
+        val (a, b) = friends("Pic", "Eye", 47601)
+        val jpg = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        a.ok("c" to "set_photo", "data" to android.util.Base64.encodeToString(jpg, 2))
+        until("the photo id") { b.friend(a.space)?.photo != null }
+        assertEquals(jpg.toList(), b.engine.photo(b.friend(a.space)!!.photo!!)!!.readBytes().toList())
+
+        // two sockets play the call engine; the packets can only travel through the chat server
+        until("both online") { a.has("presence") && b.has("presence") }
+        val ta = a.ok("c" to "tunnel", "chat" to a.chat(b.space))
+        val tb = b.ok("c" to "tunnel", "chat" to b.chat(a.space))
+        val sa = java.net.DatagramSocket(0, java.net.InetAddress.getByName(ta.getString("host")))
+        val sb = java.net.DatagramSocket(0, java.net.InetAddress.getByName(tb.getString("host")))
+        fun java.net.DatagramSocket.to(t: org.json.JSONObject, x: ByteArray) = send(java.net.DatagramPacket(x, x.size, java.net.InetAddress.getByName(t.getString("host")), t.getInt("port")))
+        fun java.net.DatagramSocket.next(): ByteArray { soTimeout = 8000; val p = java.net.DatagramPacket(ByteArray(2000), 2000); receive(p); return p.data.copyOf(p.length) }
+        sb.to(tb, byteArrayOf(0)); Thread.sleep(400)
+        val sent = List(30) { Random.nextBytes(900) }
+        for (x in sent) { sa.to(ta, x); Thread.sleep(5) }
+        val got = List(30) { sb.next().toList() }
+        assertEquals(sent.map { it.toList() }.toSet(), got.toSet())
+        sb.to(tb, "back".toByteArray())
+        assertTrue((1..2).any { String(sa.next()) == "back" })
+        a.ok("c" to "tunnel_close"); b.ok("c" to "tunnel_close"); sa.close(); sb.close()
+    }
+
+    /** People who already have version 1 must keep their chats when they update. */
+    @Test fun oldDatabaseIsUpgraded() {
+        val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val key = ByteArray(32) { 7 }
+        val f = ctx.getDatabasePath("v1_$tag.db").apply { parentFile!!.mkdirs() }
+        net.zetetic.database.sqlcipher.SQLiteDatabase.openOrCreateDatabase(f, ("x'" + Crypto.hex(key) + "'").toByteArray(), null, null, null).use { db ->
+            for (q in listOf("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
+                "CREATE TABLE contacts (id TEXT PRIMARY KEY, pub TEXT NOT NULL UNIQUE, uid TEXT UNIQUE, user TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, friend INTEGER NOT NULL, created INTEGER NOT NULL)",
+                "INSERT INTO contacts VALUES ('c', 'p', 'u', 'old', 'Old Friend', '#000000', 1, 1)", "PRAGMA user_version = 1")) db.execSQL(q)
+        }
+        Db(ctx, "v1_$tag", key).use { db ->
+            assertEquals("Old Friend", db.contact("c")!!.name)
+            db.save(db.contact("c")!!.copy(photo = "0".repeat(32)))
+            assertEquals("0".repeat(32), db.contact("c")!!.photo)
+        }
     }
 
     @Test fun updatesAreOfferedOnlyWhenNewer() {

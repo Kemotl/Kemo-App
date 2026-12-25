@@ -55,10 +55,12 @@ class ScreenTest {
         val n = (100_000..999_999).random()
         open()
         until("the sign-in screen", 40) { isTrue("document.documentElement.classList.contains('native')&&here==='sign'") }
-        js("set({motion:'low',move:false})") // the virtual phone draws without a graphics chip
+        js("set({motion:'low',move:false});document.documentElement.dataset.gfx='low'") // the virtual phone draws without a graphics chip
         shot("01-sign-in")
-        js("$('#sg').click()")
-        js("$('#un').value='kemo_$n';$('#dn').value='Kemo';syncUser()")
+        js("$('#le').value='bad';$('#lp').value='x';$('#nw').click()")
+        until("a refusal") { isTrue("$('#lh').textContent.includes('email')") }
+        js("$('#le').value='kemo_$n@example.com';$('#lp').value='long password';$('#nw').click()")
+        js("$('#un').value='Kemo_$n';$('#dn').value='Kemo';syncUser()")
         until("a free username", 40) { isTrue("!$('#uc').disabled") }
         shot("02-username")
         js("$('#uc').click()")
@@ -69,16 +71,16 @@ class ScreenTest {
         shot("04-notifications-question")
         js("$('#al').click()")
 
-        val friend = Person("ziad_$n", 47401).signUp(true)
-        friend.ok("c" to "request", "username" to "kemo_$n")
+        val friend = Person("ziad_$n", 47401).signUp()
+        friend.ok("c" to "request", "username" to "KEMO_$n")
         until("the friend request") { isTrue("$('[data-yes]')") }
         shot("05-friend-request")
         js("$('[data-yes]').click()")
-        until("the new chat") { isTrue("$('[data-chat]')&&chatOf('ziad_$n')") && friend.friend("kemo_$n") != null }
+        until("the new chat") { isTrue("$('[data-chat]')&&chatOf('ziad_$n')") && friend.friend("Kemo_$n") != null }
         js("openChat(chatOf('ziad_$n'))")
         js("$('.comp .f input').value='Hello <b>Ziad</b>';micIcon();send()")
-        until("my message to arrive") { friend.texts("kemo_$n") == listOf("Hello <b>Ziad</b>") }
-        friend.say("kemo_$n", "Hey! It works 🎉")
+        until("my message to arrive") { friend.texts("Kemo_$n") == listOf("Hello <b>Ziad</b>") }
+        friend.say("Kemo_$n", "Hey! It works 🎉")
         until("the reply on screen") { isTrue("[...$$('.msgs .bub')].some(b=>b.textContent.includes('It works'))") }
         until("delivered ticks on screen") { isTrue("CH[openId].msgs.find(m=>m.me).st>=2") }
 
@@ -91,7 +93,7 @@ class ScreenTest {
         val size = f.length()
         check(size > Engine.INLINE)
         friend.engine.offer(Picked("ph", f, "Beach.png", "image/png"))
-        friend.ok("c" to "media", "chat" to friend.chat("kemo_$n"), "id" to "photo1", "token" to "ph")
+        friend.ok("c" to "media", "chat" to friend.chat("Kemo_$n"), "id" to "photo1", "token" to "ph")
         until("the full photo on screen", 60) { isTrue("(i=>i&&i.complete&&i.naturalWidth===1600)($('.msgs [data-id=photo1] img'))") }
         shot("06-chat")
 
@@ -101,7 +103,13 @@ class ScreenTest {
         Thread.sleep(1500)
         shot("07-recording")
         js("recStop(true)")
-        until("the voice message to arrive") { friend.messages("kemo_$n").any { it.kind == "voice" && it.complete && it.size > 500 } }
+        until("the voice message to arrive") { friend.messages("Kemo_$n").any { it.kind == "voice" && it.complete && it.size > 500 } }
+
+        js("$('.msgs [data-id=photo1] .pic').click()")
+        until("the photo to open inside the app") { isTrue("!$('#view').hidden&&$('#view img').naturalWidth===1600") }
+        shot("08-viewer"); js("closeView()")
+        js("$('#stkb').click()"); shot("08-stickers"); js("$('[data-stk=habibi]').click()")
+        until("my sticker to arrive") { friend.messages("Kemo_$n").any { it.kind == "sticker" && it.text == "habibi" } }
 
         js("openRx($('.msgs [data-id=photo1]'))"); shot("08-reactions"); js("$('#rx .em button').click()")
         until("my reaction to arrive") { friend.read { it.msg("photo1") }?.reaction == "❤️" }
@@ -110,23 +118,39 @@ class ScreenTest {
         js("useTheme('Zellige')"); js("go('nearby')"); shot("10-nearby")
         js("useTheme('Silk')"); js("go('me')"); shot("11-me")
 
+        val sounds = App.of(ctx).sounds
+        js("nat({c:'sounds',ring:'ring_oud',note:'note_pop'})")
+        until("the chosen sounds") { sounds.ring == "ring_oud" && sounds.note == "note_pop" }
+        val channel = ctx.getSystemService(NotificationManager::class.java).notificationChannels.single { it.name == "Messages" }
+        check(channel.sound.toString().endsWith("note_pop") && channel.importance == NotificationManager.IMPORTANCE_HIGH) { "message channel: $channel" }
+
         // app closed: the message must show as a notification
         shell("input keyevent KEYCODE_HOME")
         until("the app to leave the screen") { !App.of(ctx).engine!!.visible }
-        friend.say("kemo_$n", "Are you there?")
+        friend.say("Kemo_$n", "Are you there?")
         fun note() = notes().firstOrNull { it.notification.extras.getCharSequence("android.text")?.contains("Are you there?") == true }
         until("the message notification") { note() != null }
         assertEquals(listOf("Reply", "Mark as read"), note()!!.notification.actions.map { it.title.toString() })
         shell("cmd statusbar expand-notifications"); shot("12-notification"); shell("cmd statusbar collapse")
 
-        friend.ok("c" to "signal", "chat" to friend.chat("kemo_$n"), "s" to obj("k" to "ring", "id" to "call1", "video" to false))
+        friend.ok("c" to "signal", "chat" to friend.chat("Kemo_$n"), "s" to obj("k" to "ring", "id" to "call1", "video" to false))
         until("the call notification") { notes().any { it.tag == "call" } }
+        until("the ringtone") { sounds.ringing }
         shot("13-call-notification")
         open { putExtra("chat", App.of(ctx).engine!!.loop.ask { App.of(ctx).engine!!.db.contacts().first().id }.get()) }
         until("the ringing screen") { isTrue("here==='call'&&$('#call').dataset.st==='ringing'") }
         shot("14-ringing")
-        friend.ok("c" to "signal", "chat" to friend.chat("kemo_$n"), "s" to obj("k" to "hang", "why" to "Call ended"))
+        friend.ok("c" to "signal", "chat" to friend.chat("Kemo_$n"), "s" to obj("k" to "hang", "why" to "Call ended"))
+        until("the ringtone to stop") { !sounds.ringing }
         until("the call to end") { isTrue("here!=='call'") }
+        until("the missed call in the chat") { isTrue("Object.values(CH).some(c=>c.msgs.some(m=>m.k==='call'&&m.call.missed))") }
+        // while a call runs, Android must see a visible microphone service, or it mutes the app in the background
+        js("nat({c:'call_audio',on:true,speaker:false,chat:Object.keys(CH)[0],name:'Ziad',video:false})")
+        until("the call service") { notes().any { it.id == Notifier.ONGOING } }
+        val type = ctx.getSystemService(android.app.ActivityManager::class.java).let { am -> @Suppress("DEPRECATION") am.getRunningServices(50).firstOrNull { it.service.className.endsWith("CallService") } }
+        check(type?.foreground == true) { "the call service is not in the foreground" }
+        js("nat({c:'call_audio',on:false})")
+        until("the call service to end") { notes().none { it.id == Notifier.ONGOING } }
         until("notifications to clear after reading") { notes().none { it.tag == "call" } }
 
         friend.ok("c" to "delete_account", "username" to friend.space)

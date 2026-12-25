@@ -63,23 +63,34 @@ button svg{pointer-events:none}
 .fly{position:absolute;z-index:60;pointer-events:none;font-size:30px;line-height:1}
 
 /* ---- calls ---- */
-#call .av{transition:scale .5s var(--spring)}
-#call .cbg{position:absolute;left:50%;top:210px;width:168px;height:168px;margin-left:-84px;border-radius:50%;background:var(--a2);opacity:.38;z-index:-1;pointer-events:none;scale:0}
-#call[data-st=calling] .lw,#call[data-st=ringing] .lw{visibility:hidden}
-#call[data-st=on] .av::before,#call[data-st=on] .av::after{animation:none!important}
-html:not([data-motion=low]) #call[data-st=ringing] .av{animation:shake 1.4s ease-in-out infinite}
-@keyframes shake{0%,55%,100%{rotate:0deg}8%,24%,40%{rotate:-7deg}16%,32%,48%{rotate:7deg}}
-#call .ctl button[aria-pressed=true]{background:var(--fg);color:rgb(var(--tint))}
-#call .ctl .end[aria-pressed]{background:#e5304f;color:#fff}
-.ans{margin-top:auto;display:flex;justify-content:space-around;width:100%;padding-bottom:12px;font-weight:600}
+#call{padding:0}
+#call .cbg{position:absolute;left:50%;top:50%;width:168px;height:168px;margin:-84px;border-radius:50%;background:var(--a2);opacity:.38;z-index:-1;pointer-events:none;scale:0}
+#cback{position:absolute;inset:-40px;background:center/cover;filter:blur(38px) brightness(.5);z-index:-1}
+.vp{position:absolute;overflow:hidden;background:#0a0814}
+.vp video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.vp span{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-size:13px;padding:10px}
+.vp.full{inset:0;z-index:0}
+.vp.tile{left:0;top:0;width:112px;height:168px;border-radius:24px;z-index:3;touch-action:none;box-shadow:0 10px 28px rgba(0,0,0,.45),0 0 0 2px rgba(255,255,255,.4)}
+/* before the friend answers, my own camera fills the screen */
+#call.vid:not([data-st=on]) .self{inset:0;width:100%;height:100%;border-radius:0;translate:none!important;box-shadow:none;z-index:0}
+.front #mine{transform:scaleX(-1)}
+.chd{position:absolute;z-index:4;left:16px;right:16px;top:calc(var(--ti,28px) + 10px);display:flex;gap:12px;align-items:center;text-align:left;text-shadow:0 1px 8px rgba(0,0,0,.6);color:#fff;transition:opacity .25s;pointer-events:none}
+.chd .av{width:52px!important;height:52px!important;font-size:21px!important;margin:0!important;border:2px solid rgba(255,255,255,.75)!important;text-shadow:none}
+.chd h1{font-size:21px;flex:none}.chd p{font-size:15px;font-variant-numeric:tabular-nums}
+html:not([data-motion=low]) #call:not([data-st=on]) .chd .av{animation:ringav 1.300s ease-out infinite}
+#call .av::before,#call .av::after{display:none}
+@keyframes ringav{from{box-shadow:0 0 0 0 rgba(255,255,255,.7)}to{box-shadow:0 0 0 18px transparent}}
+#call .ctl{position:absolute;z-index:4;left:0;right:0;bottom:0;margin:0;border-radius:0;padding:46px 18px calc(24px + var(--nb,0px));display:flex;justify-content:space-between;background:linear-gradient(transparent,rgba(0,0,0,.5));transition:opacity .25s,translate .35s}
+#call .ctl button{width:58px;height:58px;background:rgba(255,255,255,.2);color:#fff;backdrop-filter:blur(12px)}
+#call .ctl button[aria-pressed=true]{background:#fff;color:#15102c}
+#call .ctl .end{background:#f0294d}
+#call:not(.vid) #flip{display:none}
+#call.bare .ctl{opacity:0;translate:0 60px;pointer-events:none}#call.bare .chd{opacity:0}
+.ans{position:absolute;z-index:4;left:0;right:0;bottom:calc(36px + var(--nb,0px));display:flex;justify-content:space-around;font-weight:600;color:#fff}
 .ans button{display:grid;justify-items:center;gap:8px}
-.ans button span{width:76px;height:76px;border-radius:50%;display:grid;place-items:center}
+.ans button span{width:78px;height:78px;border-radius:50%;display:grid;place-items:center}
 #call:not([data-st=ringing]) .ans,#call[data-st=ringing] .ctl{display:none}
-.self{position:absolute;right:16px;top:58px;width:88px;height:120px;border-radius:20px;display:grid;place-items:center;font-size:13px;text-align:center;padding:10px}
-.self[hidden]{display:none}
-.dots::after{content:'...';display:inline-block;width:1.2em;text-align:left}
-html:not([data-motion=low]) .dots::after{animation:dts 1.4s steps(4,jump-none) infinite;clip-path:inset(0 100% 0 0)}
-@keyframes dts{to{clip-path:inset(0 0 0 0)}}
+.dots::after{content:'...'}
 
 /* ---- sheets, toast, requests ---- */
 #modal{position:absolute;inset:0;z-index:30}
@@ -158,13 +169,70 @@ html.native .dock{bottom:calc(12px + var(--nb))}
 html.native .sheet{bottom:calc(90px + var(--nb))}
 html.native #modal .ms{bottom:calc(10px + var(--nb))}
 html.native #toast{top:calc(var(--ti) + 6px)}
-html.native #call{padding-bottom:calc(26px + var(--nb))}
-html.native .self{top:calc(var(--ti) + 12px)}
+html.native #call{padding:0}
 #net{margin:-8px 0 12px}
 .pic.wait{display:grid;place-items:center;background:color-mix(in srgb,currentColor 12%,transparent)}.pic.wait svg{width:42px;height:42px}
 .photo img.pic,.fl{cursor:pointer}
-#their{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
-.self{overflow:hidden}.self video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .chead .m{cursor:pointer}
 .safe{font-variant-numeric:tabular-nums;letter-spacing:.04em;white-space:pre-line;text-align:center;font-size:17px;line-height:1.7;margin:8px 0 14px}
 .big.risk{background:#c4264a;color:#fff}
+
+/* ---- profile photos, stickers, calls in the chat ---- */
+.av{overflow:visible}.av .pf{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+.av .on{z-index:1}
+#ua{margin-left:auto!important;margin-right:auto!important}
+.nat2{display:none}html.native .nat2{display:grid}
+.stickerb{padding:0;background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;width:158px;color:var(--fg)!important;cursor:pointer}
+.stk{width:158px;height:158px;display:block;object-fit:contain}
+.stickerb .who2{transform-origin:100px 130px;transform-box:view-box}
+.stickerb .meta{float:none;position:absolute;right:2px;bottom:-4px;background:rgba(var(--tint),.7);border-radius:99px;padding:1px 8px}
+.stickerb .spk{position:absolute;right:4px;top:4px}.stickerb .spk svg{width:18px;height:18px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
+.calln{display:inline-flex;gap:8px;align-items:center;font-weight:600;min-height:40px;color:var(--fg)}.calln svg{width:18px;height:18px}.calln.miss svg{color:#ff6f86}
+#stk{position:absolute;left:10px;right:10px;bottom:80px;height:320px;z-index:6;border-radius:28px;padding:12px;display:flex;flex-direction:column}
+#stk[hidden]{display:none}
+html.native #stk{bottom:calc(76px + var(--nb))}
+#stk .grid{flex:1;overflow:auto;scrollbar-width:none;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-content:start}
+#stk .grid button{aspect-ratio:1;position:relative}#stk .grid svg.stk,#stk .grid img{width:100%;height:100%;object-fit:contain}
+#stk .grid .spk{position:absolute;right:0;top:0}#stk .grid .spk svg{width:15px;height:15px}
+#stk .new{border:2px dashed var(--mute);border-radius:20px;display:grid;place-items:center;align-content:center;gap:4px;font-size:12px;font-weight:600}
+
+/* ---- photo and video viewer ---- */
+#view{position:absolute;inset:0;z-index:35;background:#000;color:#fff;touch-action:none}
+#view[hidden]{display:none}
+#view .stage{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden}
+#view img,#view video{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}
+#view .vtop{position:absolute;left:8px;right:8px;top:var(--ti,20px);display:flex;align-items:center;gap:4px;text-shadow:0 1px 6px #000}
+#view .vtop span{flex:1;font-weight:600}
+.pic.vidp{position:relative}.playv{position:absolute;left:50%;top:88px;translate:-50% -50%;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;pointer-events:none}.playv svg{fill:currentColor}
+
+/* ---- login ---- */
+#sign .field{margin-bottom:10px;background:rgba(var(--tint),.62)}
+#sign .eye{width:44px;height:44px;display:grid;place-items:center;margin-right:-12px}
+.qr{width:min(270px,70vw);display:block;margin:6px auto 14px;border-radius:20px;background:#fff;padding:14px}
+.choice{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;text-align:left;font-weight:600}
+.choice .dot{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);flex:none}.choice[aria-checked=true] .dot{border:7px solid var(--pop)}
+#cover{position:absolute;inset:0;z-index:45;display:grid;place-content:center;gap:12px;padding:30px;text-align:center;background:rgba(var(--tint),.94)}
+
+/* ---- the menu is glass, not paint ---- */
+.goo{opacity:.3}
+.goo i{background:color-mix(in srgb,var(--a) 28%,#fff)}
+#dk-pill{background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,.04) 45%,rgba(255,255,255,.12));box-shadow:inset 0 1.5px 1px rgba(255,255,255,.85),inset 0 -1.5px 2px rgba(255,255,255,.35),inset 0 0 12px rgba(255,255,255,.12),0 5px 16px rgba(0,0,0,.22);backdrop-filter:url(#lgl) saturate(180%) brightness(1.14)}
+#dk-tip{border-radius:50%;color:var(--fg);background:linear-gradient(160deg,rgba(255,255,255,.34),rgba(255,255,255,.06) 50%,rgba(255,255,255,.16)),rgba(var(--tint),.38);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.85),inset 0 -1.5px 2px rgba(255,255,255,.3),0 8px 22px rgba(0,0,0,.3);backdrop-filter:blur(7px) saturate(180%)}
+.dock button.in{color:var(--fg);font-weight:700}
+
+/* ---- as much beauty as this phone can draw smoothly: data-gfx is high, mid or low ---- */
+#wall img{width:100%;height:100%;display:block;object-fit:cover;will-change:transform}
+html:not([data-motion=low]) #wall img{animation:drift 24s ease-in-out infinite alternate var(--mv)}
+html[data-motion=high] #wall img{animation-duration:13s}
+html[data-gfx=mid] .bub,html[data-gfx=mid] .pin,html[data-gfx=mid] .req,html[data-gfx=mid] .note,html[data-gfx=mid] .search,html[data-gfx=mid] #rec{backdrop-filter:none}
+html[data-gfx=mid]{--blur:12px}
+html[data-gfx=low]{--sbf:none;--sbg:linear-gradient(150deg,rgba(var(--edge),.13),rgba(var(--edge),.03)),rgba(var(--tint),.86);--ssh:inset 0 1px 0 rgba(var(--edge),.3)}
+html[data-gfx=low] .glass,html[data-gfx=low] .dsurf,html[data-gfx=low] #dk-pill,html[data-gfx=low] #dk-tip,html[data-gfx=low] #call .ctl button{backdrop-filter:none!important}
+html[data-gfx=low] .goo,html[data-gfx=low] .halo,html[data-gfx=low] #att .goo2,html[data-gfx=low] #rx .cap,html[data-gfx=low] .drim{filter:none}
+html[data-gfx=low] .goo{opacity:.22}
+html[data-gfx=low] #wall img,html[data-gfx=low] .badge,html[data-gfx=low] .bar i{animation:none!important}
+html[data-gfx=low] .msgs.focus>*:not(.lift){filter:none}
+html[data-gfx=low] #cback{filter:none;opacity:.35}
+.vp span[hidden]{display:none}
+#modal .field+.field{margin-top:10px}
+.stickerb .re{right:auto;left:6px}
