@@ -67,6 +67,8 @@ class ChatTest {
         for (p in listOf(a, b)) {
             assertEquals(false, p.ask("c" to "delete_account", "username" to "wrong").getBoolean("ok"))
             p.ok("c" to "delete_account", "username" to p.space)
+            p.restarted()
+            assertTrue(p.read { it.contacts() }.isEmpty())
         }
     }
 
@@ -193,7 +195,7 @@ class ChatTest {
         assertEquals(jpg.toList(), b.engine.photo(b.friend(a.space)!!.photo!!)!!.readBytes().toList())
 
         // two sockets play the call engine; the packets can only travel through the chat server
-        until("both online") { a.has("presence") && b.has("presence") }
+        until("both online") { listOf(a, b).all { it.ok("c" to "boot").getJSONArray("contacts").getJSONObject(0).getBoolean("on") } }
         val ta = a.ok("c" to "tunnel", "chat" to a.chat(b.space))
         val tb = b.ok("c" to "tunnel", "chat" to b.chat(a.space))
         val sa = java.net.DatagramSocket(0, java.net.InetAddress.getByName(ta.getString("host")))
