@@ -954,7 +954,7 @@ let cloudOn=false,hasOnline=true,offlineSignup=false,devs=[];
 function setInsets(t,b){document.documentElement.style.setProperty('--ti',t+'px');document.documentElement.style.setProperty('--nb',b+'px')}
 
 /* messages from the engine -> the shape the chat screen draws */
-const when=at=>{const d=new Date(at),n=new Date();return d.toDateString()===n.toDateString()?d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):n-d<6*864e5?d.toLocaleDateString('en-US',{weekday:'short'}):d.toLocaleDateString('en-US',{month:'short',day:'numeric'})};
+const when=at=>{const d=new Date(at),n=new Date();return d.toDateString()===n.toDateString()?d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).replace(/ [AP]M/,''):n-d<6*864e5?d.toLocaleDateString('en-US',{weekday:'short'}):d.toLocaleDateString('en-US',{month:'short',day:'numeric'})};
 function msgOf(m){const o={id:m.id,k:m.k,me:m.me?1:0,at:m.at,t:when(m.at),st:Math.max(0,m.st),bad:m.st<0,r:m.r,rn:m.r?1:0,q:m.q};if(m.k==='text'||m.k==='note')o.txt=m.text;else{const done=m.got>=m.size;Object.assign(o,{name:m.name,size:m.size,dur:m.dur,lv:m.lv,vid:/^video\//.test(m.mime),p:done?null:m.got/m.size});const u=`/media/${m.id}?type=${encodeURIComponent(m.mime.split(';')[0])}`;if(m.k==='voice'||m.k==='photo')o.url=done||m.me?u:m.thumb?`/media/${m.id}?thumb=1&type=image/jpeg`:null;if(o.vid&&!done&&!m.me)o.url=null}return o}
 const contactOf=c=>({id:c.id,user:c.user,name:c.name,color:c.color,on:c.on,near:c.near,unread:c.unread||0,safety:c.safety});
 function putContact(c){const old=CH[c.id];CH[c.id]={msgs:[],...old,...contactOf(c)};if(c.msgs)CH[c.id].msgs=c.msgs.map(msgOf)}
