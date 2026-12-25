@@ -85,7 +85,7 @@ class ScreenTest {
         val bmp = Bitmap.createBitmap(1600, 1200, Bitmap.Config.ARGB_8888)
         val g = Canvas(bmp)
         val p = Paint()
-        for (y in 0 until 1200 step 4) for (x in 0 until 1600 step 4) { p.color = Color.rgb(x * 255 / 1600, y * 255 / 1200, (x * 7 + y * 13) % 256); g.drawRect(x.toFloat(), y.toFloat(), x + 4f, y + 4f, p) }
+        for (y in 0 until 1200 step 4) for (x in 0 until 1600 step 4) { p.color = Color.rgb(x * 200 / 1600 + (0..55).random(), y * 200 / 1200 + (0..55).random(), (80..200).random()); g.drawRect(x.toFloat(), y.toFloat(), x + 4f, y + 4f, p) }
         val f = friend.engine.files.of("photosource").apply { outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         val size = f.length()
         check(size > Engine.INLINE)

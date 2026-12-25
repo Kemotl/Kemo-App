@@ -35,6 +35,9 @@ jobs:
         env:
           BUZZ_KEY_PASSWORD: ${{ secrets.BUZZ_KEY_PASSWORD }}
         run: BUZZ_VERSION=$((100 + GITHUB_RUN_NUMBER)) gradle assembleRelease --no-daemon
+      - name: Check the signature
+        if: env.BUZZ_KEY_FILE != ''
+        run: $(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner verify --print-certs KemoMesh/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Buzz-APK

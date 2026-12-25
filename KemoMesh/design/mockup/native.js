@@ -128,4 +128,7 @@ async function startApp(){document.documentElement.classList.add('native');
  $('#sg').innerHTML='Create my account';$('#sign .or').remove();$('#sign .f').remove();$('#eh').remove();$('#skip').textContent='Use it nearby only, without internet';
  const b=await nat({c:'boot'});cloudOn=b.cloud;hasOnline=b.hasOnline;devs=b.peers||[];
  if(b.me){ME={...b.me,ready:true};b.contacts.forEach(putContact);inbox.push(...b.requests);b.sent.forEach(u=>sent[u]=1);calls=b.calls;showMe();renderChats();renderCalls();renderDevs();plainGo('chats');EV.intent();setTimeout(()=>updateCheck(false),4000)}else{renderDevs();plainGo('sign')}
- netLine();settings()}
+ netLine();settings();easeOff()}
+
+/* a phone that cannot draw smoothly gets the light animations by itself, once */
+async function easeOff(){if(localStorage.getItem('eased')||S.motion==='low')return;await wait(3500);if(document.hidden)return;const t=[];await new Promise(d=>{const f=n=>{t.push(n);t.length<50?requestAnimationFrame(f):d()};requestAnimationFrame(f)});const g=t.slice(1).map((x,i)=>x-t[i]).sort((a,b)=>a-b)[24];localStorage.setItem('eased','1');if(g>30){set({motion:'low',move:false},null,true);toast('Lighter animations chosen for this phone. Change it in Me.')}}
