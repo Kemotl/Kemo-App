@@ -309,7 +309,7 @@ html:not([data-motion=low]) #call:not([data-st=on]) .chd .av{animation:ringav 1.
 #call:not(.vid) #flip{display:none}
 #call.bare .ctl{opacity:0;translate:0 60px;pointer-events:none}#call.bare .chd{opacity:0}
 .ans{position:absolute;z-index:4;left:0;right:0;bottom:calc(36px + var(--nb,0px));display:flex;justify-content:space-around;font-weight:600;color:#fff}
-.ans button{display:grid;justify-items:center;gap:8px}
+.ans button{display:grid;justify-items:center;gap:8px;touch-action:none;text-align:center}
 .ans button span{width:78px;height:78px;border-radius:50%;display:grid;place-items:center}
 #call:not([data-st=ringing]) .ans,#call[data-st=ringing] .ctl{display:none}
 .dots::after{content:'...'}
@@ -555,7 +555,7 @@ html[data-gfx=low] #cback{filter:none;opacity:.35}
  <div class="vp full" id="vt" hidden><video id="their" autoplay playsinline></video></div>
  <div class="vp tile self" id="vm" hidden><video id="mine" autoplay playsinline muted></video><span>Your camera shows here</span></div>
  <header class="chd"><span class="av"></span><div><h1></h1><p id="call-s" role="status"></p></div></header>
- <div class="ans"><button id="dec"><span class="end" style="background:#e5304f;color:#fff" data-i="end"></span>Decline</button><button id="acc"><span class="pop" data-i="phone"></span>Accept</button></div>
+ <div class="ans"><button id="dec"><span class="end" style="background:#e5304f;color:#fff" data-i="end"></span>Swipe down<br>to decline</button><button id="acc"><span class="pop" data-i="phone"></span>Swipe up<br>to answer</button></div>
  <div class="ctl"><button aria-label="Flip camera" id="flip" data-i="flip"></button><button aria-label="Video" aria-pressed="false" data-c="vid" data-i="video"></button><button aria-label="Mute" aria-pressed="false" data-c="mute" data-i="mute"></button><button aria-label="Speaker" aria-pressed="false" data-c="spk" data-i="spk"></button><button class="end" aria-label="End call" data-i="end"></button></div>
 </section>
 
@@ -1004,6 +1004,12 @@ function connected(){if(!call.c||call.t0)return;clearTimeout(call.w);cs.dataset.
 function finish(why){const c=call.c;if(!c)return;clearTimeout(call.w);clearInterval(call.i);const s=call.t0?(Date.now()-call.t0)/1000:0,out=call.out;call.c=null;call.t0=0;$$('.ans button span').forEach(b=>b.getAnimations().forEach(z=>z.cancel()));if(NATIVE)rtc.end();calls.unshift([c.id,s?`${call.vid?'Video':'Voice'}, ${mmss(s)}`:out?'No answer':'Missed voice call',clock(),call.vid?'video':'phone']);renderCalls();if(NATIVE)saveCalls();$('#call-s').textContent=why;const e=at($('#call .ctl .end').offsetParent?$('#call .ctl .end'):$('.ans')),back=call.from&&call.from!=='call'?call.from:'calls';an(cs,[{clipPath:`circle(130% at ${e.cx}px ${e.cy}px)`},{clipPath:`circle(0% at ${e.cx}px ${e.cy}px)`}],{duration:460,easing:'cubic-bezier(.5,0,.8,.4)'}).then(()=>{go(back);cs.style.opacity=0;setTimeout(()=>cs.style.opacity='',260);toast(s?`Call ended, ${mmss(s)}`:why)})}
 $('#call .ctl .end').onclick=()=>{net({t:'hang',why:call.t0?'Call ended':call.out?'Missed call':'Call declined'});finish(call.t0?'Call ended':'Call cancelled')};
 $('#dec').onclick=()=>{net({t:'hang',why:'Call declined'});finish('Call declined')};$('#acc').onclick=()=>{net({t:'answer'});connected()};
+/* an incoming call can also be swiped: Accept up, Decline down; tapping still works */
+function swipeCall(b,dir){let y0=null,d=0,far=true;b.addEventListener('pointerdown',e=>{y0=e.clientY;d=0;far=true;b.setPointerCapture(e.pointerId)});
+ b.addEventListener('pointermove',e=>{if(y0==null)return;d=Math.max(0,Math.min(130,dir*(e.clientY-y0)));b.style.translate=`0 ${dir*d}px`});
+ const end=ok=>e=>{if(y0==null)return;y0=null;b.style.translate='';if(!ok||(d>10&&d<80))far=false;else if(d>=80&&navigator.vibrate)navigator.vibrate(30)};b.addEventListener('pointerup',end(true));b.addEventListener('pointercancel',end(false));
+ b.addEventListener('click',e=>{if(!far){far=true;e.stopImmediatePropagation()}},true)}
+swipeCall($('#acc'),-1);swipeCall($('#dec'),1);
 $$('#call .ctl [data-c]').forEach(b=>b.onclick=()=>{const o=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',o);an(b,[{scale:.7,rotate:'-14deg'},{scale:1,rotate:'0deg'}],{duration:480});if(b.dataset.c==='vid'){call.vid=o||call.vid;const v=$('.self');cs.classList.toggle('vid',o);if(o){v.hidden=false;an(v,[{scale:0,transformOrigin:'50% 400%'},{scale:1,transformOrigin:'50% 400%'}],{duration:640})}else an(v,[{scale:1},{scale:0}],{duration:200,easing:'ease-in'}).then(()=>v.hidden=true)}});
 $('#ch-call').onclick=()=>startCall(CH[openId],false,$('#ch-av'));$('#ch-vid').onclick=()=>startCall(CH[openId],true,$('#ch-av'));$('#newcall').onclick=()=>whoSheet('Call a friend',c=>startCall(c,false,$('#newcall')));
 $('#crow').onclick=e=>{const r=e.target.closest('[data-ring]');if(r)startCall(CH[r.dataset.ring],false,r.querySelector('.av'))};
@@ -1192,7 +1198,7 @@ let wantFace=null,faceData=null;
 async function squareFrom(url,side,type,q){const i=new Image();i.src=url;await i.decode();const k=Math.min(i.naturalWidth,i.naturalHeight),c=document.createElement('canvas');c.width=c.height=side;c.getContext('2d').drawImage(i,(i.naturalWidth-k)/2,(i.naturalHeight-k)/2,k,k,0,0,side,side);return c.toDataURL(type,q)}
 function chooseFace(done){wantFace=async f=>{try{done(await squareFrom(`/media/${f.token}?type=${encodeURIComponent(f.mime)}`,320,'image/jpeg',.82))}catch(e){toast('That photo could not be used')}};nat({c:'pick',kind:'avatar'})}
 $('#uah').hidden=false;$('#ua').onclick=()=>chooseFace(d=>{newFace=d;faceData=d.split(',')[1];syncUser();an($('#ua'),[{scale:.7},{scale:1}])});
-$('#me-a').onclick=()=>chooseFace(async d=>{const r=await nat({c:'set_photo',data:d.split(',')[1]});toast(r.ok?'New photo saved':why(r.error))});
+$('#me-a').onclick=()=>nat({c:'pick',kind:'avatar_me'});
 $('#uc').onclick=async()=>{if(!uok||!creds)return;const b=$('#uc');b.disabled=true;b.textContent='Creating...';const r=await nat({c:'signup',...creds,username:$('#un').value,name:$('#dn').value.trim(),color:col,photo:faceData||undefined});b.textContent='Create account';if(!r.ok){b.disabled=false;const h=$('#uh');h.className='hint2 bad';h.textContent=why(r.error);if(['email_taken','bad_email'].includes(r.error)){go('sign');loginNote(why(r.error))}return}ME={...r.me,ready:true};myEmail=creds.email;creds=null;hasOnline=true;joined();netLine();settings()};
 
 /* ---- login ---- */
@@ -1239,7 +1245,7 @@ msgs.addEventListener('pointerdown',()=>stkOpen(false));inp.addEventListener('fo
 function makeSticker(){wantFace=async f=>{let img;try{img=await squareFrom(`/media/${f.token}?type=${encodeURIComponent(f.mime)}`,320,'image/webp',.8)}catch(e){return toast('That picture could not be used')}let snd=null,src=null;const s=sheet('New sticker',`<img src="${img}" alt="" style="width:170px;height:170px;border-radius:32px;display:block;margin:0 auto 14px;object-fit:cover"><button class="big q" id="sr">${ic('mic')} Add a sound</button><button class="big a" id="sk" style="margin-top:8px">Save sticker</button><p class="sm mut" style="margin-top:10px">Use pictures you made or may share.</p>`),b=s.querySelector('#sr');const stop=async()=>{if(!src)return;const x=src;src=null;const blob=await x.stop();snd=await new Promise(d=>{const r=new FileReader();r.onload=()=>d(r.result);r.readAsDataURL(blob)});b.innerHTML=ic('play')+' Sound added. Tap to change'};b.onclick=async()=>{if(src)return stop();src=await openMic();if(!src)return;b.innerHTML=ic('mic')+' Recording... tap to stop';setTimeout(stop,4000)};s.querySelector('#sk').onclick=async()=>{await stop();const l=mine();l.unshift({i:img,s:snd});try{localStorage.setItem('mystk',JSON.stringify(l.slice(0,24)))}catch(e){return toast('No space for more stickers. Hold one to remove it.')}closeSheet();stkTab='my';stkOpen(true);stkDraw()}};nat({c:'pick',kind:'avatar'})}
 
 /* ---- photos and videos open inside the app ---- */
-function openView(m){const v=$('#view'),st=v.querySelector('.stage'),src=m.full||m.url;v.hidden=false;$('#vn').textContent=m.name||'';st.innerHTML=m.vid?`<video src="${src}" controls autoplay playsinline ${m.poster?`poster="${m.poster}"`:''}></video>`:`<img src="${src}" alt="${esc(m.name||'Photo')}" draggable="false">`;an(v,[{opacity:0},{opacity:1}],{duration:160,easing:'ease-out'});an(st.firstChild,[{scale:.86},{scale:1}],{duration:480});
+function openView(m){const v=$('#view'),st=v.querySelector('.stage'),src=m.full||m.url;v.hidden=false;$('#vn').textContent=m.name||'';st.innerHTML=m.vid?`<video src="${src}" controls autoplay playsinline ${m.poster?`poster="${m.poster}"`:''}></video>`:`<img src="${src}" alt="${esc(m.name||'Photo')}" draggable="false">`;const vv=st.querySelector('video');if(vv)vv.onerror=async()=>{toast('Opening in your video player');const r=await nat({c:'file_open',id:m.id});if(!r.ok)toast(why(r.error))};an(v,[{opacity:0},{opacity:1}],{duration:160,easing:'ease-out'});an(st.firstChild,[{scale:.86},{scale:1}],{duration:480});
  $('#vx').onclick=closeView;$('#vs').onclick=async()=>{const r=await nat({c:'file_save',id:m.id});toast(r.ok?'Saved to Downloads/Buzz':why(r.error))};$('#vsh').onclick=()=>nat({c:'file_share',id:m.id});
  const el=st.firstChild,pts=new Map();let k=1,x=0,y=0,base=null,last=0;const put=(ease)=>{el.style.transition=ease?'transform .25s ease-out':'none';el.style.transform=`translate(${x}px,${y}px) scale(${k})`};
  const list=CH[openId].msgs.filter(q=>q.k==='photo'&&(q.full||q.url)),near=d=>list[list.findIndex(q=>q.id===m.id)+d];

@@ -212,17 +212,9 @@ class MainActivity : ComponentActivity() {
         val from = range.groupValues[1].toLong()
         val to = range.groupValues[2].toLongOrNull()?.coerceAtMost(size - 1) ?: (size - 1)
         if (from > to) return gone
-        val s = f.inputStream().apply { channel.position(from) }
-        return WebResourceResponse(type, null, 206, "Partial Content", mapOf("Accept-Ranges" to "bytes", "Content-Range" to "bytes $from-$to/$size", "Content-Length" to "${to - from + 1}"), Limited(s, to - from + 1))
-    }
-
-    private class Limited(private val s: InputStream, private var left: Long) : InputStream() {
-        override fun read(): Int = if (left <= 0) -1 else s.read().also { if (it >= 0) left-- }
-        override fun read(b: ByteArray, o: Int, n: Int): Int {
-            if (left <= 0) return -1
-            return s.read(b, o, minOf(n.toLong(), left).toInt()).also { if (it > 0) left -= it }
-        }
-        override fun close() = s.close()
+        // The WebView skips to the first byte of the range by itself. A stream that is already moved there, or one that
+        // cannot say how long it is, leaves a video loading forever. So it gets the whole file from the start.
+        return WebResourceResponse(type, null, 206, "Partial Content", mapOf("Accept-Ranges" to "bytes", "Content-Range" to "bytes $from-$to/$size", "Content-Length" to "${to - from + 1}"), f.inputStream())
     }
 
     // ---------- requests from the page ----------
@@ -315,7 +307,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pick(kind: String) {
+        ownPhoto = false
         when (kind) {
+            "avatar_me" -> { ownPhoto = true; one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             "avatar" -> one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             "photo" -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             "file" -> documents.launch(arrayOf("*/*"))
@@ -329,6 +323,23 @@ class MainActivity : ComponentActivity() {
 
     private fun take(uris: List<Uri>) {
         if (uris.isEmpty()) return
+        // My own profile photo is finished here, not in the page: Android may reload the page while the gallery is open.
+        if (ownPhoto) {
+            ownPhoto = false
+            fun say(t: String) = runOnUiThread { if (!isDestroyed) js("window.fromEngine&&fromEngine(${obj("t" to "toast", "text" to t)})") }
+            say("Saving your photo...")
+            work.execute {
+                try {
+                    val e = engine!!
+                    val p = e.files.import(uris.first())
+                    e.offer(p)
+                    e.command(obj("c" to "set_photo", "token" to p.token)) { r ->
+                        say(if (r.optBoolean("ok")) "New photo saved" else when (r.optString("error")) { "offline" -> "You are offline. Try again."; "bad_photo" -> "That photo could not be used"; else -> "The photo was not saved. Try again." })
+                    }
+                } catch (x: Exception) { Log.w("buzz", "could not read the photo", x); say("That photo could not be read") }
+            }
+            return
+        }
         js("fromEngine({t:'toast',text:'Preparing...'})")
         work.execute {
             val list = JSONArray()
@@ -396,5 +407,6 @@ class MainActivity : ComponentActivity() {
         const val HOST = "appassets.androidplatform.net"
         var unlocked = false // kept while the app's process lives, so turning the phone does not ask again
         var leftAt = 0L
+        var ownPhoto = false // the gallery was opened to change my profile photo
     }
 }

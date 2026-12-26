@@ -173,9 +173,13 @@ class Engine(
             "use_here" -> { db.set("replaced", null); ok(); restart() }
             "set_profile" -> { server(obj("t" to "set_profile", "name" to m.getString("name"), "color" to m.getString("color")), "my_profile", answer) }
             "set_photo" -> {
-                val b = Base64.decode(m.getString("data"), Base64.DEFAULT)
-                newPhoto = b
-                if (cloud.photo(b)) ok() else no("offline")
+                val own = m.str("token")?.let { picked.remove(it) ?: return@post no("bad_photo") }
+                if (own == null) setPhoto(Base64.decode(m.getString("data"), Base64.DEFAULT), answer)
+                else work.execute {
+                    val jpg = files.avatar(own.file)
+                    own.file.delete()
+                    loop.post { if (jpg == null) no("bad_photo") else setPhoto(jpg, answer) }
+                }
             }
             "sticker" -> { sticker(chat!!, m.getString("id"), m.getString("s")); ok() }
             "sticker_own" -> { ownSticker(chat!!, m.getString("id"), Base64.decode(m.getString("img"), Base64.DEFAULT), m.str("snd")?.let { Base64.decode(it, Base64.DEFAULT) } ?: Packet.NONE); ok() }
@@ -428,6 +432,15 @@ class Engine(
                 answer(obj("ok" to true, "me" to person(me!!)))
             }
         }
+    }
+
+    /** Answers only after the server has really saved it. */
+    private fun setPhoto(jpg: ByteArray, answer: (JSONObject) -> Unit) {
+        newPhoto = jpg
+        val done = { r: JSONObject -> replies.remove("my_profile"); answer(r) }
+        replies["my_profile"] = done
+        if (!cloud.photo(jpg)) return done(obj("ok" to false, "error" to "offline"))
+        loop.later(20_000) { if (replies["my_profile"] === done) done(obj("ok" to false, "error" to "offline")) }
     }
 
     private fun saveMe(a: JSONObject) {

@@ -58,6 +58,23 @@ class Files(private val ctx: Context, space: String) {
         return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 55, it) }.toByteArray()
     }
 
+    /** A square 320 pixel copy of a picture for the profile, turned the right way up and small enough for the server. */
+    fun avatar(f: File): ByteArray? = try {
+        val b = if (Build.VERSION.SDK_INT >= 28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f)) { d, info, _ ->
+            d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            d.setTargetSampleSize(maxOf(1, minOf(info.size.width, info.size.height) / 320))
+        } else {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.path, o)
+            BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = maxOf(1, minOf(o.outWidth, o.outHeight) / 320) })!!
+        }
+        val side = minOf(b.width, b.height)
+        val small = Bitmap.createScaledBitmap(Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side), 320, 320, true)
+        listOf(82, 68, 52, 36).firstNotNullOfOrNull { q -> ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray().takeIf { it.size <= 55 * 1024 } }
+    } catch (e: Exception) {
+        null // not a picture this phone can read
+    }
+
     private fun export(m: Msg): File {
         val safe = m.name.replace(Regex("[\\\\/:*?\"<>|\\p{Cc}]"), "_").trim('.', ' ').takeLast(100).ifEmpty { "file" }
         return File(shared, m.id).apply { mkdirs() }.let { File(it, safe) }.also { of(m.id).copyTo(it, overwrite = true) }

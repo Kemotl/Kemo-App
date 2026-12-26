@@ -88,7 +88,7 @@ html:not([data-motion=low]) #call:not([data-st=on]) .chd .av{animation:ringav 1.
 #call:not(.vid) #flip{display:none}
 #call.bare .ctl{opacity:0;translate:0 60px;pointer-events:none}#call.bare .chd{opacity:0}
 .ans{position:absolute;z-index:4;left:0;right:0;bottom:calc(36px + var(--nb,0px));display:flex;justify-content:space-around;font-weight:600;color:#fff}
-.ans button{display:grid;justify-items:center;gap:8px}
+.ans button{display:grid;justify-items:center;gap:8px;touch-action:none;text-align:center}
 .ans button span{width:78px;height:78px;border-radius:50%;display:grid;place-items:center}
 #call:not([data-st=ringing]) .ans,#call[data-st=ringing] .ctl{display:none}
 .dots::after{content:'...'}

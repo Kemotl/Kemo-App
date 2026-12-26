@@ -223,6 +223,15 @@ class ChatTest {
         until("the photo id") { b.friend(a.space)?.photo != null }
         assertEquals(jpg.toList(), b.engine.photo(b.friend(a.space)!!.photo!!)!!.readBytes().toList())
 
+        // a new photo from the gallery: large, and cut down on the phone
+        val big = a.engine.files.of("bigphoto").apply { outputStream().use { android.graphics.Bitmap.createBitmap(3000, 2000, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(-65536) }.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        val first = b.friend(a.space)!!.photo
+        a.engine.offer(Picked("av", big, "me.png", "image/png"))
+        a.ok("c" to "set_photo", "token" to "av")
+        until("the new photo id") { b.friend(a.space)?.photo.let { it != null && it != first } }
+        val got = b.engine.photo(b.friend(a.space)!!.photo!!)!!.readBytes()
+        assertEquals(320, android.graphics.BitmapFactory.decodeByteArray(got, 0, got.size).width)
+
         // two sockets play the call engine; the packets can only travel through the chat server
         until("both online") { listOf(a, b).all { it.ok("c" to "boot").getJSONArray("contacts").getJSONObject(0).getBoolean("on") } }
         val ta = a.ok("c" to "tunnel", "chat" to a.chat(b.space))
