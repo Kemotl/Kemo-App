@@ -115,10 +115,13 @@ class ScreenTest {
         friend.ok("c" to "media", "chat" to friend.chat("Kemo_$n"), "id" to "video1", "token" to "vd")
         until("the video to arrive", 60) { isTrue("CH[openId].msgs.some(m=>m.id==='video1'&&m.full)") }
         js("$('.msgs [data-id=video1] .pic').click()")
-        until("the video to play", 30) { isTrue("(v=>v&&v.currentTime>1.5)($('#view video'))") }
-        js("$('#view video').currentTime=6.5")
-        until("the video to play after a jump", 30) { isTrue("(v=>v.currentTime>7&&!v.error)($('#view video'))") }
-        shot("08-video"); js("closeView()")
+        fun <T> ui(f: () -> T): T { var r: T? = null; ins.runOnMainSync { r = f() }; @Suppress("UNCHECKED_CAST") return r as T }
+        until("the video to play", 30) { ui { (activity.player?.currentPosition ?: 0) > 1500 } }
+        ui { activity.player!!.seekTo(6500) }
+        until("the video to play after a jump", 30) { ui { (activity.player?.currentPosition ?: 0) > 7000 } }
+        shot("08-video")
+        shell("input keyevent KEYCODE_BACK")
+        until("the video to close") { ui { activity.player == null } }
         js("$('#stkb').click()"); shot("08-stickers"); js("$('[data-stk=habibi]').click()")
         until("my sticker to arrive") { friend.messages("Kemo_$n").any { it.kind == "sticker" && it.text == "habibi" } }
 

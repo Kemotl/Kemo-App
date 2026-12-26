@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
         (!unlocked || (leftAt > 0 && android.os.SystemClock.elapsedRealtime() - leftAt > 30_000))
 
     private fun lockScreen() {
+        closeVideo()
         unlocked = false
         if (cover == null) cover = TextView(this).apply {
             text = "Buzz is locked.\nTap to unlock."; textSize = 20f; gravity = Gravity.CENTER
@@ -124,7 +125,7 @@ class MainActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (cover != null) moveTaskToBack(true) else web.evaluateJavascript("goBack()") { if (it != "true") moveTaskToBack(true) }
+                if (cover != null) moveTaskToBack(true) else if (playerCover != null) closeVideo() else web.evaluateJavascript("goBack()") { if (it != "true") moveTaskToBack(true) }
             }
         })
         attach()
@@ -212,9 +213,53 @@ class MainActivity : ComponentActivity() {
         val from = range.groupValues[1].toLong()
         val to = range.groupValues[2].toLongOrNull()?.coerceAtMost(size - 1) ?: (size - 1)
         if (from > to) return gone
-        // The WebView skips to the first byte of the range by itself. A stream that is already moved there, or one that
-        // cannot say how long it is, leaves a video loading forever. So it gets the whole file from the start.
-        return WebResourceResponse(type, null, 206, "Partial Content", mapOf("Accept-Ranges" to "bytes", "Content-Range" to "bytes $from-$to/$size", "Content-Length" to "${to - from + 1}"), f.inputStream())
+        val s = f.inputStream().apply { channel.position(from) }
+        return WebResourceResponse(type, null, 206, "Partial Content", mapOf("Accept-Ranges" to "bytes", "Content-Range" to "bytes $from-$to/$size", "Content-Length" to "${to - from + 1}"), Limited(s, to - from + 1))
+    }
+
+    private class Limited(private val s: InputStream, private var left: Long) : InputStream() {
+        override fun read(): Int = if (left <= 0) -1 else s.read().also { if (it >= 0) left-- }
+        override fun read(b: ByteArray, o: Int, n: Int): Int {
+            if (left <= 0) return -1
+            return s.read(b, o, minOf(n.toLong(), left).toInt()).also { if (it > 0) left -= it }
+        }
+        override fun close() = s.close()
+    }
+
+    // ---------- videos play in the phone's own player, over the chat: it reads every format the gallery reads ----------
+    var player: android.widget.VideoView? = null; private set
+    private var playerCover: android.view.View? = null
+
+    private fun play(msg: Msg) {
+        closeVideo()
+        val e = engine ?: return
+        val box = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); isClickable = true }
+        val v = android.widget.VideoView(this)
+        box.addView(v, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        v.setMediaController(android.widget.MediaController(this).apply { setAnchorView(v) })
+        val bar = android.widget.LinearLayout(this).apply { gravity = Gravity.END }
+        fun button(t: String, f: () -> Unit) = bar.addView(android.widget.Button(this).apply { text = t; setOnClickListener { f() } })
+        fun act(f: () -> Unit) = try { f() } catch (x: Exception) { Log.w("buzz", "video action failed", x); toast("No app on this phone could do that") }
+        button("Save") { act { e.files.save(msg); toast("Saved to Downloads/Buzz") } }
+        button("Share") { act { startActivity(e.files.share(msg)) } }
+        button("Close") { closeVideo() }
+        box.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = (48 * resources.displayMetrics.density).toInt() })
+        v.setOnPreparedListener { v.start() }
+        v.setOnErrorListener { _, _, _ -> closeVideo(); act { startActivity(e.files.open(msg)) }; true }
+        v.setVideoPath(e.files.of(msg.id).path)
+        addContentView(box, FrameLayout.LayoutParams(-1, -1))
+        player = v
+        playerCover = box
+        v.requestFocus()
+    }
+
+    private fun toast(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show()
+
+    private fun closeVideo() {
+        player?.stopPlayback()
+        (playerCover?.parent as? android.view.ViewGroup)?.removeView(playerCover)
+        player = null
+        playerCover = null
     }
 
     // ---------- requests from the page ----------
@@ -225,6 +270,7 @@ class MainActivity : ComponentActivity() {
         when (m.optString("c")) {
             "intent" -> { answer(obj("ok" to true, "go" to goto)); goto = null }
             "pick" -> { answer(obj("ok" to true)); pick(m.getString("kind")) }
+            "video_play" -> file(m, ::answer) { msg -> runOnUiThread { if (!isDestroyed) play(msg) } }
             "file_open" -> file(m, ::answer) { startActivity(e.files.open(it)) }
             "file_share" -> file(m, ::answer) { startActivity(e.files.share(it)) }
             "file_save" -> file(m, ::answer) { e.files.save(it) }
