@@ -189,6 +189,19 @@ class ChatTest {
         assertEquals(false, b.messages(a.space).any { it.text.contains("encryption key changed") })
     }
 
+    @Test fun recoveryCodeBringsTheAccountBack() {
+        val (a, b) = friends("Salwa", "Hady", 47601)
+        a.say(b.space, "keep this")
+        until("delivery") { "keep this" in b.texts(a.space) }
+        val code = a.ok("c" to "recovery_show").getString("code")
+        assertNull(Recovery.key(code.dropLast(1) + if (code.last() == '0') "1" else "0"))
+        val new = Person("recovered_$tag", 47610).also { people += it }.connect()
+        assertFalse(new.ask("c" to "recovery_use", "code" to "1234").getBoolean("ok"))
+        new.ok("c" to "recovery_use", "code" to " ${code.uppercase()} ")
+        new.restarted()
+        until("the chats to come back") { new.has("signed_in") && new.friend(b.space) != null && "keep this" in new.texts(b.space) }
+    }
+
     @Test fun qrCodeMovesTheAccount() {
         val (a, b) = friends("Qamar", "Rami", 47501)
         a.say(b.space, "moving soon")

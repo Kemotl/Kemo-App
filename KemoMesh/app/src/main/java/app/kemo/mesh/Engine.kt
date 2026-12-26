@@ -143,6 +143,16 @@ class Engine(
                     answer(if (r.optBoolean("ok")) r.put("qr", QR + id + ":" + Crypto.hex(secret)) else r)
                 }
             }
+            // The recovery code is the account's key itself, so it works even when the password is forgotten.
+            "recovery_show" -> if (db.get("email") == null) no("Add an email and password first") else backup { saved ->
+                if (!saved) no("Connect to the internet first, so your chats are saved") else ok("code" to Recovery.code(key.priv))
+            }
+            "recovery_use" -> {
+                val priv = Recovery.key(m.getString("code"))
+                if (me != null) no("Log out first")
+                else if (priv == null) no("That code is not complete or has a typing mistake")
+                else { ok(); become(priv, null) }
+            }
             "qr_use" -> {
                 val q = m.getString("qr").removePrefix(QR).split(":")
                 if (!m.getString("qr").startsWith(QR) || q.size != 2 || !Regex("[0-9a-f]{64}").matches(q[1])) return@post no("That is not a Buzz login code")
@@ -446,6 +456,10 @@ class Engine(
     override fun cloudNew() {
         // This phone has a profile, but the server does not know its key: the account was deleted there.
         if (me != null && db.get("online") == "1") tell("t" to "account_gone")
+        if (restoring) { // a recovery code of an account that no longer exists
+            tell("t" to "toast", "text" to "No account matches that code.")
+            loop.later(2500) { leave() }
+        }
         tell("t" to "proven")
     }
 

@@ -65,6 +65,43 @@ class MainActivity : ComponentActivity() {
     private val scan = registerForActivityResult(ScanContract()) { r -> r.contents?.let { js("fromEngine(${obj("t" to "scanned", "qr" to it)})") } }
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> take(if (ok) listOfNotNull(shot) else emptyList()) }
 
+    // ---------- app lock: the phone's own fingerprint, face or PIN ----------
+    private val prefs get() = getSharedPreferences("lock", Context.MODE_PRIVATE)
+    private val keyguard get() = getSystemService(android.app.KeyguardManager::class.java)
+    private var cover: android.view.View? = null
+    private var asking = false
+    private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        asking = false
+        if (r.resultCode == RESULT_OK) {
+            unlocked = true
+            (cover?.parent as? android.view.ViewGroup)?.removeView(cover)
+            cover = null
+            engine?.visible = true
+        }
+    }
+
+    private fun needsUnlock() = prefs.getBoolean("on", false) && keyguard.isDeviceSecure &&
+        (!unlocked || (leftAt > 0 && android.os.SystemClock.elapsedRealtime() - leftAt > 30_000))
+
+    private fun lockScreen() {
+        unlocked = false
+        if (cover == null) cover = TextView(this).apply {
+            text = "Buzz is locked.\nTap to unlock."; textSize = 20f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setBackgroundColor(0xFF0B0818.toInt())
+            setOnClickListener { askUnlock() }
+        }.also { addContentView(it, FrameLayout.LayoutParams(-1, -1)) }
+        engine?.visible = false
+        askUnlock()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun askUnlock() {
+        if (asking) return
+        val i = keyguard.createConfirmDeviceCredentialIntent("Unlock Buzz", null) ?: return
+        asking = true
+        unlock.launch(i)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
@@ -86,7 +123,9 @@ class MainActivity : ComponentActivity() {
             WindowInsetsCompat.CONSUMED
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = web.evaluateJavascript("goBack()") { if (it != "true") moveTaskToBack(true) }
+            override fun handleOnBackPressed() {
+                if (cover != null) moveTaskToBack(true) else web.evaluateJavascript("goBack()") { if (it != "true") moveTaskToBack(true) }
+            }
         })
         attach()
         App.of(this).onNewEngine = { attach(); web.reload() }
@@ -197,6 +236,14 @@ class MainActivity : ComponentActivity() {
             "file_open" -> file(m, ::answer) { startActivity(e.files.open(it)) }
             "file_share" -> file(m, ::answer) { startActivity(e.files.share(it)) }
             "file_save" -> file(m, ::answer) { e.files.save(it) }
+            "lock" -> {
+                if (m.has("on")) {
+                    if (m.getBoolean("on") && !keyguard.isDeviceSecure) return answer(obj("ok" to false, "error" to "Set a screen lock on this phone first"))
+                    prefs.edit().putBoolean("on", m.getBoolean("on")).apply()
+                    unlocked = true
+                }
+                answer(obj("ok" to true, "on" to prefs.getBoolean("on", false)))
+            }
             "scan" -> { answer(obj("ok" to true)); scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Point at the code on your other phone").setBeepEnabled(false).setOrientationLocked(true).setCaptureActivity(ScanScreen::class.java)) }
             "qr" -> answer(obj("ok" to true, "rows" to qr(m.getString("text"))))
             "sounds" -> {
@@ -329,13 +376,25 @@ class MainActivity : ComponentActivity() {
     private var goto: JSONObject? = null
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (::web.isInitialized) route(intent) }
-    override fun onStart() { super.onStart(); engine?.visible = true }
-    override fun onStop() { super.onStop(); engine?.visible = false }
+    override fun onStart() {
+        super.onStart()
+        if (::web.isInitialized && (cover != null || needsUnlock())) { if (!asking) lockScreen() } else engine?.visible = true
+        leftAt = 0
+    }
+    override fun onStop() {
+        super.onStop()
+        if (!asking && unlocked) leftAt = android.os.SystemClock.elapsedRealtime()
+        engine?.visible = false
+    }
     override fun onDestroy() {
         super.onDestroy()
         if (::web.isInitialized) { App.of(this).onNewEngine = null; CallService.stop(this); engine?.screen = null; web.destroy() }
         work.shutdown()
     }
 
-    private companion object { const val HOST = "appassets.androidplatform.net" }
+    private companion object {
+        const val HOST = "appassets.androidplatform.net"
+        var unlocked = false // kept while the app's process lives, so turning the phone does not ask again
+        var leftAt = 0L
+    }
 }

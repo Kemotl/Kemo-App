@@ -89,3 +89,22 @@ jobs:
             KemoMesh/test.log
             KemoMesh/device.log
             ${{ runner.temp }}/server.log
+
+  # Pushing to the "release" branch publishes the build, only after every test has passed. Phones then offer it.
+  release:
+    if: github.ref == 'refs/heads/release'
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Buzz-APK }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv *.apk Buzz.apk
+          code=$((100 + GITHUB_RUN_NUMBER))
+          gh release create "v$code" Buzz.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Buzz 1.0.$code" \
+            --notes "Edit and forward messages. Search a chat and see its photos, files and links. Recovery code for a forgotten password. App lock."
