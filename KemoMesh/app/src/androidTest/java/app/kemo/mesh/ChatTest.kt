@@ -229,8 +229,8 @@ class ChatTest {
         a.engine.offer(Picked("av", big, "me.png", "image/png"))
         a.ok("c" to "set_photo", "token" to "av")
         until("the new photo id") { b.friend(a.space)?.photo.let { it != null && it != first } }
-        val got = b.engine.photo(b.friend(a.space)!!.photo!!)!!.readBytes()
-        assertEquals(320, android.graphics.BitmapFactory.decodeByteArray(got, 0, got.size).width)
+        val saved = b.engine.photo(b.friend(a.space)!!.photo!!)!!.readBytes()
+        assertEquals(320, android.graphics.BitmapFactory.decodeByteArray(saved, 0, saved.size).width)
 
         // two sockets play the call engine; the packets can only travel through the chat server
         until("both online") { listOf(a, b).all { it.ok("c" to "boot").getJSONArray("contacts").getJSONObject(0).getBoolean("on") } }
