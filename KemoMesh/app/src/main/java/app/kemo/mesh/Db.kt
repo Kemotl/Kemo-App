@@ -16,7 +16,8 @@ data class Msg(
     val id: String, val chat: String, val mine: Boolean, val kind: String, val text: String = "",
     val name: String = "", val size: Long = 0, val mime: String = "", val path: String? = null, val got: Long = 0,
     val dur: Int = 0, val levels: String? = null, val quote: String? = null, val at: Long = System.currentTimeMillis(),
-    val status: Int = WAITING, val reaction: String? = null, val unread: Boolean = false, val edited: Boolean = false
+    val status: Int = WAITING, val reaction: String? = null, val unread: Boolean = false, val edited: Boolean = false,
+    val sender: String? = null // in a group: whose message it is (their public key)
 ) {
     val media get() = kind == "photo" || kind == "file" || kind == "voice"
     val local get() = kind == "note" || kind == "call" // written by this phone, never sent
@@ -34,7 +35,7 @@ data class Msg(
 class Outgoing(val id: String, val chat: String, val body: ByteArray, val stored: Boolean)
 
 /** Everything on the phone, encrypted with SQLCipher. Used only from the engine's thread. */
-class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$name.db", rawKey(key), null, 3, 1, null, null, false) {
+class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$name.db", rawKey(key), null, 4, 1, null, null, false) {
 
     override fun onCreate(db: SQLiteDatabase) {
         for (s in SCHEMA) db.execSQL(s)
@@ -43,6 +44,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
         if (from < 2) db.execSQL("ALTER TABLE contacts ADD COLUMN photo TEXT")
         if (from < 3) db.execSQL("ALTER TABLE messages ADD COLUMN edited INTEGER NOT NULL DEFAULT 0")
+        if (from < 4) db.execSQL("ALTER TABLE messages ADD COLUMN sender TEXT")
     }
 
     private fun <T> list(sql: String, vararg a: Any?, f: (Cursor) -> T): List<T> =
@@ -69,6 +71,11 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     fun get(k: String): String? = list("SELECT v FROM kv WHERE k = ?", k) { it.getString(0) }.firstOrNull()
     fun set(k: String, v: String?) = if (v == null) run("DELETE FROM kv WHERE k = ?", k) else run("INSERT OR REPLACE INTO kv VALUES (?, ?)", k, v)
 
+    fun groups() = list("SELECT v FROM kv WHERE k LIKE 'group:%' ORDER BY k") { Group.read(org.json.JSONObject(it.getString(0))) }.filterNotNull()
+    fun group(id: String) = get("group:$id")?.let { Group.read(org.json.JSONObject(it)) }
+    fun save(g: Group) = set("group:${g.id}", g.json().toString())
+    fun dropGroup(id: String) = transaction { set("group:$id", null); run("DELETE FROM messages WHERE chat = ?", id) }
+
     // ---- contacts ----
     private fun contact(c: Cursor) = Contact(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getInt(6) == 1, c.getString(7))
     private val contactCols = "id, pub, uid, user, name, color, friend, photo"
@@ -94,10 +101,10 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     fun dropOnlineRequests() = run("DELETE FROM requests WHERE lan = 0 AND incoming = 1")
 
     // ---- messages ----
-    private val msgCols = "id, chat, mine, kind, text, name, size, mime, path, got, dur, levels, quote, at, status, reaction, unread, edited"
+    private val msgCols = "id, chat, mine, kind, text, name, size, mime, path, got, dur, levels, quote, at, status, reaction, unread, edited, sender"
     private fun msg(c: Cursor) = Msg(
         c.getString(0), c.getString(1), c.getInt(2) == 1, c.getString(3), c.getString(4), c.getString(5), c.getLong(6), c.getString(7),
-        c.getString(8), c.getLong(9), c.getInt(10), c.getString(11), c.getString(12), c.getLong(13), c.getInt(14), c.getString(15), c.getInt(16) == 1, c.getInt(17) == 1
+        c.getString(8), c.getLong(9), c.getInt(10), c.getString(11), c.getString(12), c.getLong(13), c.getInt(14), c.getString(15), c.getInt(16) == 1, c.getInt(17) == 1, c.getString(18)
     )
     fun msg(id: String) = list("SELECT $msgCols FROM messages WHERE id = ?", id) { msg(it) }.firstOrNull()
     fun messages(chat: String, before: Long = Long.MAX_VALUE, n: Int = 60) =
@@ -109,7 +116,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
         v.put("id", m.id); v.put("chat", m.chat); v.put("mine", if (m.mine) 1 else 0); v.put("kind", m.kind); v.put("text", m.text)
         v.put("name", m.name); v.put("size", m.size); v.put("mime", m.mime); v.put("path", m.path); v.put("got", m.got); v.put("dur", m.dur)
         v.put("levels", m.levels); v.put("quote", m.quote); v.put("at", m.at); v.put("status", m.status); v.put("reaction", m.reaction)
-        v.put("unread", if (m.unread) 1 else 0); v.put("edited", if (m.edited) 1 else 0)
+        v.put("unread", if (m.unread) 1 else 0); v.put("edited", if (m.edited) 1 else 0); v.put("sender", m.sender)
         writableDatabase.insertOrThrow("messages", null, v)
     }
     fun status(id: String, st: Int) = changed("UPDATE messages SET status = ? WHERE id = ? AND status < ?", st, id, st)
@@ -133,11 +140,15 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     // ---- waiting to be delivered ----
     fun queue(id: String, chat: String, body: ByteArray) =
         run("INSERT OR IGNORE INTO outbox (id, chat, body, at, stored) VALUES (?, ?, ?, ?, 0)", id, chat, body, System.currentTimeMillis())
-    fun outbox() = list("SELECT id, chat, body, stored FROM outbox ORDER BY at, rowid LIMIT 200") { Outgoing(it.getString(0), it.getString(1), it.getBlob(2), it.getInt(3) == 1) }
+    fun outbox() = list("SELECT id, chat, body, stored FROM outbox WHERE chat IN (SELECT id FROM contacts WHERE friend = 1) ORDER BY at, rowid LIMIT 200") { Outgoing(it.getString(0), it.getString(1), it.getBlob(2), it.getInt(3) == 1) }
     fun stored(id: String) = run("UPDATE outbox SET stored = 1 WHERE id = ?", id)
     fun resendAll() = run("UPDATE outbox SET stored = 0")
     fun resend(chat: String) = run("UPDATE outbox SET stored = 0 WHERE chat = ?", chat)
     fun done(id: String) = changed("DELETE FROM outbox WHERE id = ?", id)
+
+    // a group message has one entry per member: "<id>_g<n>"
+    fun pending(id: String) = list("SELECT 1 FROM outbox WHERE id LIKE ? ESCAPE '!' LIMIT 1", id.replace("_", "!_") + "!_g%") { 1 }.isNotEmpty()
+    fun cancel(id: String) = run("DELETE FROM outbox WHERE id = ? OR id LIKE ? ESCAPE '!'", id, id.replace("_", "!_") + "!_g%")
 
     fun wipe() = transaction { for (t in listOf("kv", "contacts", "requests", "messages", "seen", "outbox")) run("DELETE FROM $t") }
 
@@ -152,7 +163,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
             "CREATE TABLE contacts (id TEXT PRIMARY KEY, pub TEXT NOT NULL UNIQUE, uid TEXT UNIQUE, user TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, friend INTEGER NOT NULL, created INTEGER NOT NULL, photo TEXT)",
             "CREATE TABLE requests (pub TEXT PRIMARY KEY, uid TEXT, user TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, incoming INTEGER NOT NULL, lan INTEGER NOT NULL, at INTEGER NOT NULL)",
             "CREATE TABLE messages (id TEXT PRIMARY KEY, chat TEXT NOT NULL, mine INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT NOT NULL, " +
-                "path TEXT, got INTEGER NOT NULL, dur INTEGER NOT NULL, levels TEXT, quote TEXT, at INTEGER NOT NULL, status INTEGER NOT NULL, reaction TEXT, unread INTEGER NOT NULL, edited INTEGER NOT NULL DEFAULT 0)",
+                "path TEXT, got INTEGER NOT NULL, dur INTEGER NOT NULL, levels TEXT, quote TEXT, at INTEGER NOT NULL, status INTEGER NOT NULL, reaction TEXT, unread INTEGER NOT NULL, edited INTEGER NOT NULL DEFAULT 0, sender TEXT)",
             "CREATE INDEX messages_chat ON messages(chat, at)",
             "CREATE INDEX messages_unread ON messages(chat) WHERE unread = 1",
             "CREATE TABLE seen (id TEXT PRIMARY KEY, at INTEGER NOT NULL)",

@@ -252,6 +252,41 @@ class ChatTest {
         a.ok("c" to "tunnel_close"); b.ok("c" to "tunnel_close"); sa.close(); sb.close()
     }
 
+    /** The admin only adds friends. The members' phones add each other, and deleting leaves nothing behind. */
+    @Test fun groups() {
+        val (a, b) = friends("Gina", "Gamal", 47701)
+        val c = person("Gehad", 47703).signUp()
+        a.ok("c" to "request", "username" to c.space)
+        until("the request") { c.read { it.requests() }.any { it.user == a.space } }
+        c.ok("c" to "accept", "pub" to a.engine.pub)
+        until("both to be friends") { a.friend(c.space) != null && c.friend(a.space) != null }
+        assertNull(b.friend(c.space))
+
+        val g = a.ok("c" to "group_create", "name" to "Trip", "chats" to org.json.JSONArray(listOf(a.chat(b.space), a.chat(c.space)))).getString("id")
+        fun Person.group() = read { it.group(g) }
+        fun Person.said() = read { db -> db.messages(g).filter { it.kind == "text" }.map { it.text } }
+        fun Person.post(text: String) = java.util.UUID.randomUUID().toString().also { ok("c" to "send", "chat" to g, "id" to it, "text" to text) }
+        until("the group to arrive") { b.group() != null && c.group() != null }
+        until("the members to be friends") { b.friend(c.space) != null && c.friend(b.space) != null }
+
+        val x = b.post("hi all")
+        until("everyone to get it") { "hi all" in a.said() && "hi all" in c.said() }
+        until("delivered to all") { b.status(x) == Msg.DELIVERED }
+        assertEquals(b.engine.pub, c.read { it.msg(x)!!.sender })
+        assertFalse(c.ask("c" to "group_remove", "chat" to g, "pub" to b.engine.pub).getBoolean("ok"))
+
+        a.ok("c" to "remove", "id" to x) // the admin deletes someone else's message
+        until("it to be gone everywhere") { b.read { it.msg(x) } == null && c.read { it.msg(x) } == null }
+
+        a.ok("c" to "group_admin", "chat" to g, "pub" to b.engine.pub, "on" to true)
+        until("a second admin") { b.engine.pub in b.group()!!.admins && b.engine.pub in c.group()!!.admins }
+        b.ok("c" to "group_remove", "chat" to g, "pub" to c.engine.pub)
+        until("removed") { c.group() == null && a.group()?.members?.size == 2 }
+
+        a.ok("c" to "group_leave", "chat" to g)
+        until("the other admin to remain") { b.group()?.members?.size == 1 && b.engine.pub in b.group()!!.admins }
+    }
+
     /** People who already have version 1 must keep their chats when they update. */
     @Test fun oldDatabaseIsUpgraded() {
         val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
@@ -267,6 +302,7 @@ class ChatTest {
         Db(ctx, "v1_$tag", key).use { db ->
             assertEquals("Old Friend", db.contact("c")!!.name)
             assertEquals("kept", db.msg("m")!!.text)
+            assertNull(db.msg("m")!!.sender)
             db.edit("m", "changed")
             assertTrue(db.msg("m")!!.edited)
             db.save(db.contact("c")!!.copy(photo = "0".repeat(32)))
