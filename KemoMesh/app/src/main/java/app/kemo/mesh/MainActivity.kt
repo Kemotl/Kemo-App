@@ -244,8 +244,8 @@ class MainActivity : ComponentActivity() {
         button("Share") { act { startActivity(e.files.share(msg)) } }
         button("Close") { closeVideo() }
         box.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = (48 * resources.displayMetrics.density).toInt() })
-        v.setOnPreparedListener { v.start() }
-        v.setOnErrorListener { _, _, _ -> closeVideo(); act { startActivity(e.files.open(msg)) }; true }
+        v.setOnPreparedListener { Log.i("buzz", "video ready, ${it.duration} ms"); v.start() }
+        v.setOnErrorListener { _, what, extra -> Log.w("buzz", "video error $what $extra"); closeVideo(); act { startActivity(e.files.open(msg)) }; true }
         v.setVideoPath(e.files.of(msg.id).path)
         addContentView(box, FrameLayout.LayoutParams(-1, -1))
         player = v
