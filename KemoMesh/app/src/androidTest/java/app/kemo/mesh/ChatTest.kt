@@ -85,6 +85,8 @@ class ChatTest {
         val found = b.ok("c" to "search", "chat" to b.chat(a.space), "q" to "100%")
         assertEquals(1, found.getJSONArray("msgs").length())
         assertEquals(0, b.ok("c" to "search", "chat" to b.chat(a.space), "q" to "1_0").getJSONArray("msgs").length())
+        b.ok("c" to "mute", "chat" to b.chat(a.space), "on" to true)
+        assertTrue(b.ok("c" to "boot").getJSONArray("contacts").getJSONObject(0).getBoolean("muted"))
         b.ok("c" to "forward", "id" to id, "chat" to b.chat(a.space))
         until("the forwarded copy") { a.texts(b.space).count { it == "see you at 6, 100% sure" } == 2 }
     }

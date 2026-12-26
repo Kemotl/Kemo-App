@@ -243,6 +243,7 @@ class Engine(
             "search" -> ok("msgs" to JSONArray(db.search(chat!!, m.getString("q").trim()).map { message(it) }))
             "shared" -> ok("msgs" to JSONArray(db.shared(chat!!).map { message(it) }))
             "open" -> { openChat = chat; if (chat != null) read(chat); ok() }
+            "mute" -> { db.set("mute:${chat!!}", if (m.getBoolean("on")) "1" else null); ok() }
             "older" -> ok("msgs" to JSONArray(db.messages(chat!!, m.getLong("before")).map { message(it) }))
             "typing" -> { live(chat!!, Packet(obj("t" to "typing", "on" to m.getBoolean("on")))); ok() }
             "signal" -> { live(chat!!, Packet(obj("t" to "call", "s" to m.getJSONObject("s")))); ok() }
@@ -795,7 +796,7 @@ class Engine(
         db.add(m)
         dirty = true
         tell("t" to "msg", "chat" to c.id, "msg" to message(m))
-        if (visible && openChat == c.id) read(c.id) else if (visible) alerts?.tone() else alerts?.message(c, db.unread(c.id))
+        if (visible && openChat == c.id) read(c.id) else if (db.get("mute:${c.id}") != null) return else if (visible) alerts?.tone() else alerts?.message(c, db.unread(c.id))
     }
 
     /** Sends the newest message to the screen again, after a reply from a notification. */
@@ -873,7 +874,7 @@ class Engine(
     private fun person(p: Profile) = obj("user" to p.user, "name" to p.name, "color" to p.color, "photo" to p.photo)
     private fun request(r: Request) = obj("pub" to r.pub, "user" to r.user, "name" to r.name, "color" to r.color)
     private fun peersJson() = JSONArray(lan.peers().map { p -> person(p.profile).put("pub", p.profile.pub).put("chat", db.byPub(p.profile.pub)?.takeIf { it.friend }?.id) })
-    private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "on" to reachable(c), "near" to lan.sees(c.pub), "unread" to db.unread(c.id).count { it.kind != "note" }, "photo" to c.photo,
+    private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "on" to reachable(c), "near" to lan.sees(c.pub), "muted" to (db.get("mute:${c.id}") != null), "unread" to db.unread(c.id).count { it.kind != "note" }, "photo" to c.photo,
         "safety" to Crypto.safetyNumber(key.pub, Base64.decode(c.pub, Base64.NO_WRAP)), "msgs" to if (msgs) JSONArray(db.messages(c.id).map { message(it) }) else null)
 
     private fun message(m: Msg) = obj("id" to m.id, "me" to m.mine, "k" to m.kind, "text" to m.text, "name" to m.name, "size" to m.size, "mime" to m.mime, "got" to m.got, "dur" to m.dur,
