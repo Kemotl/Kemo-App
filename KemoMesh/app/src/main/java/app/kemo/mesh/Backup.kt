@@ -20,7 +20,7 @@ class Backup(private val db: Db, private val files: Files, private val key: Byte
             val j = obj("v" to 1, "contacts" to JSONArray(chats.map { obj("id" to it.id, "pub" to it.pub, "uid" to it.uid, "user" to it.user, "name" to it.name, "color" to it.color, "friend" to it.friend, "photo" to it.photo) }),
                 "msgs" to JSONArray(msgs.map { m ->
                     obj("id" to m.id, "chat" to m.chat, "mine" to m.mine, "kind" to m.kind, "text" to m.text, "name" to m.name, "size" to m.size, "mime" to m.mime, "dur" to m.dur,
-                        "levels" to m.levels, "quote" to m.quote, "at" to m.at, "status" to m.status, "reaction" to m.reaction, "unread" to m.unread)
+                        "levels" to m.levels, "quote" to m.quote, "at" to m.at, "status" to m.status, "reaction" to m.reaction, "unread" to m.unread, "edited" to m.edited)
                 }), "calls" to db.get("calls")).toString().toByteArray()
             d.writeInt(j.size)
             d.write(j)
@@ -62,7 +62,7 @@ class Backup(private val db: Db, private val files: Files, private val key: Byte
                     if (db.msg(id) != null) return@let
                     val size = m.getLong("size")
                     db.add(Msg(id, m.getString("chat"), m.getBoolean("mine"), m.getString("kind"), m.getString("text"), m.getString("name"), size, m.getString("mime"), files.of(id).path,
-                        if (files.of(id).exists()) size else 0, m.getInt("dur"), m.str("levels"), m.str("quote"), m.getLong("at"), m.getInt("status"), m.str("reaction"), m.getBoolean("unread")))
+                        if (files.of(id).exists()) size else 0, m.getInt("dur"), m.str("levels"), m.str("quote"), m.getLong("at"), m.getInt("status"), m.str("reaction"), m.getBoolean("unread"), m.optBoolean("edited")))
                     db.firstTime(id)
                 }
                 if (db.get("calls") == null) db.set("calls", j.str("calls"))

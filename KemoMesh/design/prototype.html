@@ -281,6 +281,7 @@ button svg{pointer-events:none}
 #rx .em button.hot{scale:1.55;translate:0 -16px}
 #rx .act2{position:absolute;border-radius:20px;overflow:hidden;width:176px;background:color-mix(in srgb,var(--a) 14%,rgb(var(--tint)))}
 #rx .act2 button{display:flex;gap:11px;align-items:center;width:100%;min-height:48px;padding:0 15px;font-weight:600}
+#rx .act2 button[hidden]{display:none}
 #rx .act2 button+button{border-top:1px solid color-mix(in srgb,var(--fg) 13%,transparent)}
 .fly{position:absolute;z-index:60;pointer-events:none;font-size:30px;line-height:1}
 
@@ -480,7 +481,7 @@ html[data-gfx=low] #cback{filter:none;opacity:.35}
  <div class="comp"><div id="att" hidden></div><div class="f glass"><button class="ic" id="attb" aria-label="Attach" aria-expanded="false" data-i="plus"></button><input placeholder="Message" aria-label="Message" autocomplete="off"><button class="ic nat2" id="stkb" aria-label="Stickers" data-i="smile"></button><button class="ic" id="camb" aria-label="Camera" data-i="camera"></button></div>
   <div id="rec" class="glass"><button class="ic" aria-label="Delete recording" data-i="trash"></button><div class="lv2"></div><time>0:00</time></div>
   <div class="micw"><div class="halo"><i></i><i></i><i></i></div><button class="rb pop" id="micb"></button></div></div>
- <div id="rx" hidden role="menu"><div class="bar2"><div class="cap"><i></i><i></i></div><div class="em"></div></div><div class="act2"><button><span data-i="reply"></span>Reply</button><button><span data-i="copy"></span>Copy</button><button><span data-i="trash"></span>Delete</button></div></div>
+ <div id="rx" hidden role="menu"><div class="bar2"><div class="cap"><i></i><i></i></div><div class="em"></div></div><div class="act2"><button><span data-i="reply"></span>Reply</button><button><span data-i="copy"></span>Copy</button><button><span data-i="trash"></span>Delete</button><button id="rx-fw" hidden><span data-i="send"></span>Forward</button><button id="rx-ed" hidden><span data-i="reply"></span>Edit</button></div></div>
  <input class="hid" id="fp" type="file" accept="image/*,video/*" multiple hidden><input class="hid" id="fc" type="file" accept="image/*" capture="environment" hidden><input class="hid" id="ff" type="file" multiple hidden>
 </section>
 
@@ -968,7 +969,7 @@ async function progress(i,m){const t0=performance.now(),d=1700;while(m.p<1){awai
 /* ---------------- reactions: hold a message, or double-tap for a heart ---------------- */
 const EMO=['❤️','😂','👍','🔥','😮','😢'];let rx=null;
 $('#rx .em').innerHTML=EMO.map(e=>`<button aria-label="React ${e}">${e}</button>`).join('');
-function openRx(n){const m=CH[openId].msgs.find(x=>x.id===n.dataset.id);if(!m||m.k==='note'||m.k==='call')return;attach(false);rx={n,m};n.classList.add('lift');msgs.classList.add('focus');const a=at(n),H=$('#app').offsetHeight,W=$('#app').offsetWidth,o=$('#rx'),bar=o.querySelector('.bar2'),ac=o.querySelector('.act2');o.hidden=false;if(NATIVE)menuFor(m);const bw=Math.min(318,W-24);bar.style.width=bw+'px';const x=Math.max(12,Math.min(W-bw-12,m.me?a.x+a.w-bw:a.x)),y=Math.max(112,Math.min(H-300,a.y-68));bar.style.left=x+'px';bar.style.top=y+'px';ac.style.left=(m.me?Math.max(12,a.x+a.w-176):Math.max(12,a.x))+'px';ac.style.top=Math.min(H-165,Math.max(y+70,a.y+a.h+(m.r?22:10)))+'px';
+function openRx(n){const m=CH[openId].msgs.find(x=>x.id===n.dataset.id);if(!m||m.k==='note'||m.k==='call')return;attach(false);rx={n,m};n.classList.add('lift');msgs.classList.add('focus');const a=at(n),H=$('#app').offsetHeight,W=$('#app').offsetWidth,o=$('#rx'),bar=o.querySelector('.bar2'),ac=o.querySelector('.act2');o.hidden=false;if(NATIVE)menuFor(m);const bw=Math.min(318,W-24);bar.style.width=bw+'px';const x=Math.max(12,Math.min(W-bw-12,m.me?a.x+a.w-bw:a.x)),y=Math.max(112,Math.min(H-300,a.y-68));bar.style.left=x+'px';bar.style.top=y+'px';ac.style.left=(m.me?Math.max(12,a.x+a.w-176):Math.max(12,a.x))+'px';ac.style.top=Math.min(H-(NATIVE?270:165),Math.max(y+70,a.y+a.h+(m.r?22:10)))+'px';
  const px=m.me?bw-58:0,[c0,c1]=o.querySelectorAll('.cap i');c0.style.left='14px';c0.style.width=bw+'px';c1.style.cssText=`left:${14+px}px;width:58px`;an(c0,[{clipPath:`inset(0 ${m.me?0:bw-58}px 0 ${m.me?bw-58:0}px round 29px)`},{clipPath:'inset(0 0 0 0 round 29px)'}],{duration:480,easing:'cubic-bezier(.2,.9,.25,1)'});an(c1,[{translate:'0 34px',scale:.2},{translate:'0 0',scale:1}],{duration:520});
  const em=[...o.querySelectorAll('.em button')];em.forEach((b,i)=>{b.classList.remove('hot');an(b,[{translate:'0 42px',scale:0,rotate:'-40deg'},{translate:'0 0',scale:1,rotate:'0deg'}],{duration:640,delay:70+(m.me?5-i:i)*45,fill:'backwards'})});an(ac,[{scale:.5,opacity:0,transformOrigin:m.me?'100% 0':'0 0'},{scale:1,opacity:1,transformOrigin:m.me?'100% 0':'0 0'}],{duration:480,delay:90,fill:'backwards'});an(n,[{scale:1},{scale:.95,offset:.25},{scale:1.03},{scale:1}],{duration:480});if(navigator.vibrate)navigator.vibrate(10);emit('rx:open')}
 function closeRx(){if(!rx)return;rx.n.classList.remove('lift');msgs.classList.remove('focus');rx=null;emit('rx:close');const o=$('#rx');an(o,[{opacity:1},{opacity:0}],{duration:140,easing:'ease-in'}).then(()=>{if(!rx)o.hidden=true})}

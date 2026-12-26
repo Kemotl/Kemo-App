@@ -13,11 +13,14 @@ import org.json.JSONObject
 class Person(val space: String, private val port: Int, private val targets: List<Int> = emptyList(), private val server: String = BuildConfig.SERVER) {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
     val events = ConcurrentLinkedQueue<JSONObject>()
+    private var closed = false // stop() and the restart after signing in or out must not stop one engine twice
     @Volatile var engine = make(); private set
 
     // signing in and out replaces the engine, as App does
-    private fun make(): Engine = Engine(ctx, space, server, restart = { thread { engine.stop(); engine = make(); events += obj("t" to "new_engine") } }, lanPort = port, lanTargets = targets.map { InetSocketAddress("127.0.0.1", it) })
+    private fun make(): Engine = Engine(ctx, space, server, restart = { thread { replace() } }, lanPort = port, lanTargets = targets.map { InetSocketAddress("127.0.0.1", it) })
         .also { e -> e.screen = { events += it }; e.start() }
+
+    private fun replace() = synchronized(this) { if (!closed) { engine.stop(); engine = make(); events += obj("t" to "new_engine") } }
 
     fun has(t: String) = events.any { it.optString("t") == t }
     fun restarted() { until("a new engine for $space") { has("new_engine") }; events.clear() }
@@ -52,7 +55,7 @@ class Person(val space: String, private val port: Int, private val targets: List
     fun texts(name: String) = messages(name).filter { it.kind == "text" }.map { it.text }
     fun say(to: String, text: String) = UUID.randomUUID().toString().also { ok("c" to "send", "chat" to chat(to), "id" to it, "text" to text) }
     fun status(id: String) = read { it.msg(id)?.status }
-    fun stop() = engine.stop()
+    fun stop() = synchronized(this) { if (!closed) { closed = true; engine.stop() } }
 }
 
 fun until(what: String, seconds: Int = 45, f: () -> Boolean) {

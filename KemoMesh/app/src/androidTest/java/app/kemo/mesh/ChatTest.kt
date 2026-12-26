@@ -6,6 +6,7 @@ import java.security.MessageDigest
 import kotlin.random.Random
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,6 +74,21 @@ class ChatTest {
     }
 
     /** No server. Announcements reach only one phone, which is what broke the old app. */
+    @Test fun editForwardAndSearch() {
+        val (a, b) = friends("ed", "it", 47310)
+        val id = a.say(b.space, "see you at 5")
+        until("the message") { "see you at 5" in b.texts(a.space) }
+        a.ok("c" to "edit", "id" to id, "text" to "see you at 6, 100% sure")
+        until("the edit") { "see you at 6, 100% sure" in b.texts(a.space) }
+        assertTrue(b.read { it.msg(id)!!.edited })
+        assertFalse(b.ask("c" to "edit", "id" to id, "text" to "not mine").getBoolean("ok"))
+        val found = b.ok("c" to "search", "chat" to b.chat(a.space), "q" to "100%")
+        assertEquals(1, found.getJSONArray("msgs").length())
+        assertEquals(0, b.ok("c" to "search", "chat" to b.chat(a.space), "q" to "1_0").getJSONArray("msgs").length())
+        b.ok("c" to "forward", "id" to id, "chat" to b.chat(a.space))
+        until("the forwarded copy") { a.texts(b.space).count { it == "see you at 6, 100% sure" } == 2 }
+    }
+
     @Test fun hotspotWithOneWayDiscovery() {
         val a = away("host", 47101, listOf(47102))
         var b = away("guest", 47102) // announces to nobody
@@ -220,10 +236,15 @@ class ChatTest {
         net.zetetic.database.sqlcipher.SQLiteDatabase.openOrCreateDatabase(f, ("x'" + Crypto.hex(key) + "'").toByteArray(), null, null, null).use { db ->
             for (q in listOf("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
                 "CREATE TABLE contacts (id TEXT PRIMARY KEY, pub TEXT NOT NULL UNIQUE, uid TEXT UNIQUE, user TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, friend INTEGER NOT NULL, created INTEGER NOT NULL)",
+                "CREATE TABLE messages (id TEXT PRIMARY KEY, chat TEXT NOT NULL, mine INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT NOT NULL, path TEXT, got INTEGER NOT NULL, dur INTEGER NOT NULL, levels TEXT, quote TEXT, at INTEGER NOT NULL, status INTEGER NOT NULL, reaction TEXT, unread INTEGER NOT NULL)",
+                "INSERT INTO messages VALUES ('m', 'c', 1, 'text', 'kept', '', 0, '', NULL, 0, 0, NULL, NULL, 1, 2, NULL, 0)",
                 "INSERT INTO contacts VALUES ('c', 'p', 'u', 'old', 'Old Friend', '#000000', 1, 1)", "PRAGMA user_version = 1")) db.execSQL(q)
         }
         Db(ctx, "v1_$tag", key).use { db ->
             assertEquals("Old Friend", db.contact("c")!!.name)
+            assertEquals("kept", db.msg("m")!!.text)
+            db.edit("m", "changed")
+            assertTrue(db.msg("m")!!.edited)
             db.save(db.contact("c")!!.copy(photo = "0".repeat(32)))
             assertEquals("0".repeat(32), db.contact("c")!!.photo)
         }

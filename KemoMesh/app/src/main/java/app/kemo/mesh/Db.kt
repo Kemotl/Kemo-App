@@ -16,7 +16,7 @@ data class Msg(
     val id: String, val chat: String, val mine: Boolean, val kind: String, val text: String = "",
     val name: String = "", val size: Long = 0, val mime: String = "", val path: String? = null, val got: Long = 0,
     val dur: Int = 0, val levels: String? = null, val quote: String? = null, val at: Long = System.currentTimeMillis(),
-    val status: Int = WAITING, val reaction: String? = null, val unread: Boolean = false
+    val status: Int = WAITING, val reaction: String? = null, val unread: Boolean = false, val edited: Boolean = false
 ) {
     val media get() = kind == "photo" || kind == "file" || kind == "voice"
     val local get() = kind == "note" || kind == "call" // written by this phone, never sent
@@ -34,7 +34,7 @@ data class Msg(
 class Outgoing(val id: String, val chat: String, val body: ByteArray, val stored: Boolean)
 
 /** Everything on the phone, encrypted with SQLCipher. Used only from the engine's thread. */
-class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$name.db", rawKey(key), null, 2, 1, null, null, false) {
+class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$name.db", rawKey(key), null, 3, 1, null, null, false) {
 
     override fun onCreate(db: SQLiteDatabase) {
         for (s in SCHEMA) db.execSQL(s)
@@ -42,6 +42,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
         if (from < 2) db.execSQL("ALTER TABLE contacts ADD COLUMN photo TEXT")
+        if (from < 3) db.execSQL("ALTER TABLE messages ADD COLUMN edited INTEGER NOT NULL DEFAULT 0")
     }
 
     private fun <T> list(sql: String, vararg a: Any?, f: (Cursor) -> T): List<T> =
@@ -93,10 +94,10 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     fun dropOnlineRequests() = run("DELETE FROM requests WHERE lan = 0 AND incoming = 1")
 
     // ---- messages ----
-    private val msgCols = "id, chat, mine, kind, text, name, size, mime, path, got, dur, levels, quote, at, status, reaction, unread"
+    private val msgCols = "id, chat, mine, kind, text, name, size, mime, path, got, dur, levels, quote, at, status, reaction, unread, edited"
     private fun msg(c: Cursor) = Msg(
         c.getString(0), c.getString(1), c.getInt(2) == 1, c.getString(3), c.getString(4), c.getString(5), c.getLong(6), c.getString(7),
-        c.getString(8), c.getLong(9), c.getInt(10), c.getString(11), c.getString(12), c.getLong(13), c.getInt(14), c.getString(15), c.getInt(16) == 1
+        c.getString(8), c.getLong(9), c.getInt(10), c.getString(11), c.getString(12), c.getLong(13), c.getInt(14), c.getString(15), c.getInt(16) == 1, c.getInt(17) == 1
     )
     fun msg(id: String) = list("SELECT $msgCols FROM messages WHERE id = ?", id) { msg(it) }.firstOrNull()
     fun messages(chat: String, before: Long = Long.MAX_VALUE, n: Int = 60) =
@@ -108,12 +109,19 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
         v.put("id", m.id); v.put("chat", m.chat); v.put("mine", if (m.mine) 1 else 0); v.put("kind", m.kind); v.put("text", m.text)
         v.put("name", m.name); v.put("size", m.size); v.put("mime", m.mime); v.put("path", m.path); v.put("got", m.got); v.put("dur", m.dur)
         v.put("levels", m.levels); v.put("quote", m.quote); v.put("at", m.at); v.put("status", m.status); v.put("reaction", m.reaction)
-        v.put("unread", if (m.unread) 1 else 0)
+        v.put("unread", if (m.unread) 1 else 0); v.put("edited", if (m.edited) 1 else 0)
         writableDatabase.insertOrThrow("messages", null, v)
     }
     fun status(id: String, st: Int) = changed("UPDATE messages SET status = ? WHERE id = ? AND status < ?", st, id, st)
     fun failed(id: String) = run("UPDATE messages SET status = ${Msg.FAILED} WHERE id = ?", id)
     fun reaction(id: String, r: String?) = run("UPDATE messages SET reaction = ? WHERE id = ?", r, id)
+    fun edit(id: String, text: String) = run("UPDATE messages SET text = ?, edited = 1 WHERE id = ?", text, id)
+    /** Words in messages and file names. % and _ are searched as ordinary letters. */
+    fun search(chat: String, q: String): List<Msg> {
+        val like = "%" + q.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        return list("SELECT $msgCols FROM messages WHERE chat = ? AND ((kind = 'text' AND text LIKE ? ESCAPE '!') OR (kind IN ('file', 'photo') AND name LIKE ? ESCAPE '!')) ORDER BY at DESC LIMIT 100", chat, like, like) { msg(it) }
+    }
+    fun shared(chat: String) = list("SELECT $msgCols FROM messages WHERE chat = ? AND (kind IN ('photo', 'file') OR (kind = 'text' AND (text LIKE '%http://%' OR text LIKE '%https://%'))) ORDER BY at DESC LIMIT 300", chat) { msg(it) }
     fun got(id: String, n: Long) = run("UPDATE messages SET got = ? WHERE id = ?", n, id)
     fun markRead(chat: String) = run("UPDATE messages SET unread = 0 WHERE chat = ? AND unread = 1", chat)
     fun delete(id: String) = run("DELETE FROM messages WHERE id = ?", id)
@@ -144,7 +152,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
             "CREATE TABLE contacts (id TEXT PRIMARY KEY, pub TEXT NOT NULL UNIQUE, uid TEXT UNIQUE, user TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, friend INTEGER NOT NULL, created INTEGER NOT NULL, photo TEXT)",
             "CREATE TABLE requests (pub TEXT PRIMARY KEY, uid TEXT, user TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, incoming INTEGER NOT NULL, lan INTEGER NOT NULL, at INTEGER NOT NULL)",
             "CREATE TABLE messages (id TEXT PRIMARY KEY, chat TEXT NOT NULL, mine INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT NOT NULL, " +
-                "path TEXT, got INTEGER NOT NULL, dur INTEGER NOT NULL, levels TEXT, quote TEXT, at INTEGER NOT NULL, status INTEGER NOT NULL, reaction TEXT, unread INTEGER NOT NULL)",
+                "path TEXT, got INTEGER NOT NULL, dur INTEGER NOT NULL, levels TEXT, quote TEXT, at INTEGER NOT NULL, status INTEGER NOT NULL, reaction TEXT, unread INTEGER NOT NULL, edited INTEGER NOT NULL DEFAULT 0)",
             "CREATE INDEX messages_chat ON messages(chat, at)",
             "CREATE INDEX messages_unread ON messages(chat) WHERE unread = 1",
             "CREATE TABLE seen (id TEXT PRIMARY KEY, at INTEGER NOT NULL)",

@@ -216,6 +216,18 @@ class Engine(
                 }
                 ok()
             }
+            "edit" -> {
+                val old = db.msg(m.getString("id"))
+                val text = m.getString("text").trim().take(20_000)
+                if (old == null || !old.mine || old.kind != "text" || text.isEmpty()) no("That message cannot be edited")
+                else {
+                    db.transaction { db.edit(old.id, text); queue(old.chat, obj("t" to "edit", "id" to old.id, "text" to text)) }
+                    ok("msg" to message(db.msg(old.id)!!))
+                }
+            }
+            "forward" -> forward(m.getString("id"), chat!!)?.let { no(it) } ?: ok()
+            "search" -> ok("msgs" to JSONArray(db.search(chat!!, m.getString("q").trim()).map { message(it) }))
+            "shared" -> ok("msgs" to JSONArray(db.shared(chat!!).map { message(it) }))
             "open" -> { openChat = chat; if (chat != null) read(chat); ok() }
             "older" -> ok("msgs" to JSONArray(db.messages(chat!!, m.getLong("before")).map { message(it) }))
             "typing" -> { live(chat!!, Packet(obj("t" to "typing", "on" to m.getBoolean("on")))); ok() }
@@ -365,6 +377,31 @@ class Engine(
             queue(chat, obj("t" to "sticker", "id" to id, "img" to img.size, "at" to System.currentTimeMillis()), img + snd, id)
         }
         tell("t" to "update", "chat" to chat, "msg" to message(db.msg(id)!!))
+    }
+
+    /** Sends a copy of a message to another friend. Returns why not, or null when it is on its way. */
+    private fun forward(from: String, chat: String): String? {
+        val old = db.msg(from) ?: return "That message is gone"
+        if (db.contact(chat)?.friend != true) return "You are not friends"
+        val id = UUID.randomUUID().toString()
+        when {
+            old.kind == "text" -> {
+                send(chat, id, old.text, null)
+                tell("t" to "msg", "chat" to chat, "msg" to message(db.msg(id)!!))
+            }
+            old.kind == "sticker" && old.text.isNotEmpty() -> sticker(chat, id, old.text)
+            old.local -> return "This cannot be forwarded"
+            else -> {
+                val src = files.of(old.id)
+                if (!src.exists() || !(old.mine || old.complete)) return "The file is not on this phone yet"
+                if (old.kind == "sticker") ownSticker(chat, id, src.readBytes(), files.thumb(old.id).takeIf { it.exists() }?.readBytes() ?: Packet.NONE)
+                else {
+                    val copy = src.copyTo(files.of(id))
+                    file(Msg(id, chat, true, old.kind, name = old.name, size = copy.length(), mime = old.mime, path = copy.path, dur = old.dur, levels = old.levels))
+                }
+            }
+        }
+        return null
     }
 
     private fun signup(m: JSONObject, answer: (JSONObject) -> Unit) {
@@ -700,6 +737,10 @@ class Engine(
                 arrived(c, Msg(id, c.id, false, "sticker", if (own) "" else s, name = if (own && p.blob.size > n) "sound" else "", size = n.toLong(), got = n.toLong(), mime = "image/webp",
                     path = files.of(id).path, at = time, status = Msg.READ, unread = true))
             }
+            "edit" -> db.msg(id)?.takeIf { it.chat == c.id && !it.mine && it.kind == "text" }?.let {
+                val text = j.getString("text").take(20_000)
+                if (text.isNotBlank()) { db.edit(id, text); dirty = true; tell("t" to "update", "chat" to c.id, "msg" to message(db.msg(id)!!)) }
+            }
             "udp" -> if (tunnelChat == c.id) tunnel?.arrive(p.blob)
             "react" -> db.msg(id)?.takeIf { it.chat == c.id }?.let { db.reaction(id, j.str("r")?.take(16)); tell("t" to "react", "chat" to c.id, "id" to id, "r" to j.str("r")?.take(16)) }
             "remove" -> if (validId(id)) {
@@ -809,7 +850,7 @@ class Engine(
         "safety" to Crypto.safetyNumber(key.pub, Base64.decode(c.pub, Base64.NO_WRAP)), "msgs" to if (msgs) JSONArray(db.messages(c.id).map { message(it) }) else null)
 
     private fun message(m: Msg) = obj("id" to m.id, "me" to m.mine, "k" to m.kind, "text" to m.text, "name" to m.name, "size" to m.size, "mime" to m.mime, "got" to m.got, "dur" to m.dur,
-        "lv" to m.levels?.let { JSONArray(it) }, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at, "st" to m.status, "r" to m.reaction, "thumb" to files.thumb(m.id).exists(), "here" to (m.kind != "photo" && m.kind != "file" && m.kind != "voice" || files.of(m.id).exists()))
+        "lv" to m.levels?.let { JSONArray(it) }, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at, "ed" to m.edited, "st" to m.status, "r" to m.reaction, "thumb" to files.thumb(m.id).exists(), "here" to (m.kind != "photo" && m.kind != "file" && m.kind != "voice" || files.of(m.id).exists()))
 
     companion object {
         const val INLINE = 180 * 1024
