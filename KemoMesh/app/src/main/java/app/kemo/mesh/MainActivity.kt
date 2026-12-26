@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
     private fun play(msg: Msg) {
         closeVideo()
         val e = engine ?: return
+        Log.i("buzz", "video open ${msg.id} ${e.files.of(msg.id).length()} bytes")
         val box = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); isClickable = true }
         val v = android.widget.VideoView(this)
         box.addView(v, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))

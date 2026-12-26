@@ -116,7 +116,10 @@ class ScreenTest {
         until("the video to arrive", 60) { isTrue("CH[openId].msgs.some(m=>m.id==='video1'&&m.full)") }
         js("$('.msgs [data-id=video1] .pic').click()")
         fun <T> ui(f: () -> T): T { var r: T? = null; ins.runOnMainSync { r = f() }; @Suppress("UNCHECKED_CAST") return r as T }
-        until("the video to play", 30) { ui { (activity.player?.currentPosition ?: 0) > 1500 } }
+        runCatching { until("the video to play", 30) { ui { (activity.player?.currentPosition ?: 0) > 1500 } } }.onFailure {
+            android.util.Log.w("buzz", "video state: " + ui { activity.player?.let { v -> "playing=${v.isPlaying} at=${v.currentPosition} of=${v.duration} size=${v.width}x${v.height} shown=${v.isShown} surface=${v.holder.surface?.isValid}" } ?: "no player" } + " view hidden=" + js("$('#view').hidden") + " toast=" + js("$('#toast').textContent"))
+            shot("08-video-failed"); throw it
+        }
         ui { activity.player!!.seekTo(6500) }
         until("the video to play after a jump", 30) { ui { (activity.player?.currentPosition ?: 0) > 7000 } }
         shot("08-video")
