@@ -108,6 +108,17 @@ class ScreenTest {
         js("$('.msgs [data-id=photo1] .pic').click()")
         until("the photo to open inside the app") { isTrue("!$('#view').hidden&&$('#view img').naturalWidth===1600") }
         shot("08-viewer"); js("closeView()")
+        // a video from the friend must play inside the app and jump to its end
+        val clip = friend.engine.files.of("clipsource").apply { outputStream().use { o -> ins.context.assets.open("clip.mp4").use { it.copyTo(o) } } }
+        check(clip.length() > Engine.INLINE)
+        friend.engine.offer(Picked("vd", clip, "Clip.mp4", "video/mp4"))
+        friend.ok("c" to "media", "chat" to friend.chat("Kemo_$n"), "id" to "video1", "token" to "vd")
+        until("the video to arrive", 60) { isTrue("CH[openId].msgs.some(m=>m.id==='video1'&&m.full)") }
+        js("$('.msgs [data-id=video1] .pic').click()")
+        until("the video to play", 30) { isTrue("(v=>v&&v.currentTime>1.5)($('#view video'))") }
+        js("$('#view video').currentTime=6.5")
+        until("the video to play after a jump", 30) { isTrue("(v=>v.currentTime>7&&!v.error)($('#view video'))") }
+        shot("08-video"); js("closeView()")
         js("$('#stkb').click()"); shot("08-stickers"); js("$('[data-stk=habibi]').click()")
         until("my sticker to arrive") { friend.messages("Kemo_$n").any { it.kind == "sticker" && it.text == "habibi" } }
 
