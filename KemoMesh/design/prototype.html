@@ -515,12 +515,19 @@ html:not([data-motion=low]) #dec:not(.held) span{animation:nudge-down 1.2s ease-
 
 /* liquid glass, switched on in Me */
 html.lg{--lq:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,.06) 38%,rgba(255,255,255,.02) 62%,rgba(255,255,255,.17));--lqs:inset 0 1.5px 1px rgba(255,255,255,.7),inset 0 -1.5px 1px rgba(255,255,255,.28),inset 0 0 18px rgba(255,255,255,.08),0 10px 28px rgba(0,0,0,.26)}
-html.lg :is(.glass,.big:not([style]):not(.a),.rb:not(.pop),.note,#modal .ms,#tour .cardt,#toast,#rx .act2,#cmin,#gcmin,#call .ctl){background:var(--lq),rgba(var(--tint),.3);backdrop-filter:blur(14px) saturate(190%);border:1px solid rgba(255,255,255,.3);box-shadow:var(--lqs)}
+html.lg :is(.glass,.big:not([style*=background]):not(.a):not(.risk),.rb:not(.pop),.note,#modal .ms,#tour .cardt,#toast,#rx .act2,#cmin,#gcmin,#call .ctl){background:var(--lq),rgba(var(--tint),.3);backdrop-filter:blur(14px) saturate(190%);border:1px solid rgba(255,255,255,.3);box-shadow:var(--lqs)}
 html.lg #toast{color:var(--fg)}
 html.lg :is(.bub.me,.big.a,.rb.pop,#callpill){box-shadow:var(--lqs);border:1px solid rgba(255,255,255,.4)}
 html.lg :is(.bub.me,.big.a){background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 62%,transparent),color-mix(in srgb,var(--a2) 72%,transparent));backdrop-filter:blur(14px) saturate(190%)}
 html.lg :is(#call .ctl button:not(.end):not([aria-pressed=true]),#gc .gcbar button:not(.end):not(.no):not(.yes):not([aria-pressed=true])){background:var(--lq);box-shadow:var(--lqs)}
 html.lg[data-gfx=low] *{backdrop-filter:none!important}
+
+/* a person's photo, full screen */
+#bigface{position:absolute;inset:0;z-index:60;width:100%;height:100%;border-radius:0;background:rgba(0,0,0,.92);display:grid;place-items:center}
+#bigface img{width:100%;aspect-ratio:1;object-fit:cover}
+#ch-set svg,#ch-set{flex:none}
+.chead .ic{width:36px}
+#bf{border-radius:50%}
 
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
@@ -536,7 +543,7 @@ html.lg[data-gfx=low] *{backdrop-filter:none!important}
 </section>
 
 <section class="scr" id="chat">
- <header class="chead glass"><button class="ic" data-go="chats" aria-label="Back" data-i="back"></button><span class="av" id="ch-av"></span><div class="m"><b id="ch-name"></b><div class="sm mut ell" id="ch-sub"></div></div><button class="ic" id="ch-call" aria-label="Voice call" data-i="phone"></button><button class="ic" id="ch-vid" aria-label="Video call" data-i="video"></button></header>
+ <header class="chead glass"><button class="ic" data-go="chats" aria-label="Back" data-i="back"></button><span class="av" id="ch-av"></span><div class="m"><b id="ch-name"></b><div class="sm mut ell" id="ch-sub"></div></div><button class="ic" id="ch-call" aria-label="Voice call" data-i="phone"></button><button class="ic" id="ch-vid" aria-label="Video call" data-i="video"></button><button class="ic" id="ch-set" aria-label="Chat settings"></button></header>
  <div class="msgs"></div>
  <div id="tray" class="glass" hidden></div>
  <div id="stk" class="glass" hidden></div>
