@@ -116,10 +116,22 @@ class Engine(
         fun no(why: String) = answer(obj("ok" to false, "error" to why))
         val chat = m.str("chat")
         when (m.optString("c")) {
-            "boot" -> ok("me" to me?.let { person(it) }, "restoring" to restoring, "replaced" to (db.get("replaced") != null), "email" to db.get("email"), "cloud" to online, "hasOnline" to (db.get("online") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) } + db.groups().map { groupJson(it, true) }),
+            "boot" -> ok("me" to me?.let { person(it) }, "restoring" to restoring, "replaced" to (db.get("replaced") != null), "email" to db.get("email"), "cloud" to online, "hasOnline" to (db.get("online") == "1"), "local" to (db.get("local") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) } + db.groups().map { groupJson(it, true) }),
                 "requests" to JSONArray(db.requests().filter { it.incoming }.map { request(it) }), "sent" to JSONArray(db.requests().filter { !it.incoming }.map { it.user }), "peers" to peersJson(), "calls" to JSONArray(db.get("calls") ?: "[]"))
             "check" -> if (startCloud()) server(obj("t" to "check", "username" to m.getString("username")), "check", answer) else no("connecting")
             "signup" -> signup(m, answer)
+            // no account and no internet: a name on this phone, for chatting with people nearby
+            "local" -> {
+                val name = m.optString("name").trim().take(30)
+                if (me != null || name.isEmpty()) no("bad_name")
+                else {
+                    val user = name.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }.take(12).ifEmpty { "buzz" } + (1000..9999).random()
+                    saveMe(obj("username" to user, "name" to name, "color" to Lan.color(m.optString("color"))))
+                    db.set("local", "1")
+                    connect()
+                    ok("me" to person(me!!))
+                }
+            }
             "login" -> passwordKeys(m) { k ->
                 server(obj("t" to "login", "email" to m.getString("email"), "auth" to k.auth), "vault") { r ->
                     if (!r.optBoolean("ok")) return@server answer(r)

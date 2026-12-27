@@ -528,6 +528,9 @@ html.lg[data-gfx=low] *{backdrop-filter:none!important}
 .chead .ic{width:36px}
 #bf{border-radius:50%}
 
+/* small and out of the way, under the other choices */
+#noacc{align-self:flex-end;margin-top:10px;padding:6px 10px;font-size:13px;opacity:.6;text-decoration:underline;color:inherit}
+
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
 </head>
@@ -1343,7 +1346,10 @@ function signScreen(){const g=$('#sign');g.innerHTML=`<svg class="mark" viewBox=
  $('#fg').onclick=recoverSheet;
  $('#lg').onclick=async()=>{const email=$('#le').value.trim(),password=$('#lp').value,w=pair(email,password);if(w)return loginNote(w);const b=$('#lg');b.disabled=true;b.textContent='Logging in...';loginNote('');const r=await tryOnline(()=>nat({c:'login',email,password}));b.disabled=false;b.textContent='Log in';if(!r.ok)loginNote(why(r.error))};
  $('#nw').onclick=()=>{const email=$('#le').value.trim(),password=$('#lp').value,w=pair(email,password);if(w)return loginNote(w+' Then tap Create again.');creds={email,password};loginNote('');go('user');syncUser()};
- $('#qrs').onclick=()=>nat({c:'scan'})}
+ $('#qrs').onclick=()=>nat({c:'scan'});
+ const q=mk('button','','Use without account');q.id='noacc';g.append(q);q.onclick=localSheet}
+function localSheet(){const s=sheet('Without an account','<p class="mut" style="margin-bottom:12px">Works with no internet, only with people near you on the same Wi-Fi or hotspot. You can add an email later.</p><div class="field"><input id="ln2" maxlength="30" placeholder="Your name" aria-label="Your name"></div><div style="height:10px"></div><button class="big a" id="lgo">Start</button>');
+ s.querySelector('#lgo').onclick=async()=>{const name=s.querySelector('#ln2').value.trim();if(!name)return toast('Type your name first');const r=await nat({c:'local',name,color:col});if(!r.ok)return toast(why(r.error));ME={...r.me,ready:true};closeSheet();joined();netLine();settings()}}
 /* the first connection takes a moment on a slow line */
 async function tryOnline(f){for(let i=0;;i++){const r=await f();if(r.ok||!['connecting','offline'].includes(r.error)||i>7)return r;await wait(900)}}
 async function useCode(qr){toast('Logging in...');const r=await tryOnline(()=>nat({c:'qr_use',qr}));if(!r.ok)toast(why(r.error))}
@@ -1439,7 +1445,7 @@ async function startApp(){document.documentElement.classList.add('native');
  const b=await nat({c:'boot'});cloudOn=b.cloud;hasOnline=b.hasOnline;myEmail=b.email||null;await tune();
  if(b.restoring){plainGo('sign');$('#sign').innerHTML='';cover('<h2>Getting your chats</h2><div class="bar" style="width:240px;margin:8px auto"><i id="rp" style="width:4%"></i></div><p class="mut">Keep Buzz open for a moment.</p>');return}
  if(b.replaced&&b.me)away();devs=b.peers||[];
- if(b.me){ME={...b.me,ready:true};b.contacts.forEach(putContact);inbox.push(...b.requests);b.sent.forEach(u=>sent[low(u)]=1);calls=b.calls;showMe();renderChats();renderCalls();renderDevs();plainGo('chats');EV.intent();setTimeout(async()=>{if(!myEmail)needLogin(true);else updateCheck(false)},b.replaced?1e9:1800)}else{renderDevs();plainGo('sign')}
+ if(b.me){ME={...b.me,ready:true};b.contacts.forEach(putContact);inbox.push(...b.requests);b.sent.forEach(u=>sent[low(u)]=1);calls=b.calls;showMe();renderChats();renderCalls();renderDevs();plainGo('chats');EV.intent();setTimeout(async()=>{if(!myEmail&&!b.local)needLogin(true);else updateCheck(false)},b.replaced?1e9:1800)}else{renderDevs();plainGo('sign')}
  netLine();settings()}
 
 /* ---- the look that this phone can draw smoothly ----
