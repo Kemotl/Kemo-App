@@ -788,6 +788,11 @@ class Engine(
         loop.post { pump() }
     }
 
+    /** The wallpaper of a chat is the same on both sides, so tell the others. */
+    fun shareWall(chat: String, preset: String, jpg: ByteArray = Packet.NONE) {
+        loop.post { if (db.group(chat) != null || db.contact(chat) != null) queue(chat, obj("t" to "wall", "w" to preset), jpg) }
+    }
+
     private fun seal(c: Contact, b: ByteArray) = Crypto.seal(key, Base64.decode(c.pub, Base64.NO_WRAP), b)
 
     /** Tries everything that is still waiting: directly when the friend is near, otherwise through the server. */
@@ -901,6 +906,13 @@ class Engine(
         val sender = if (g != null) c.pub else null
         fun theirs(m: Msg) = m.chat == chat && !m.mine && (g == null || m.sender == c.pub)
         when (p.type) {
+            "wall" -> {
+                val jpg = p.blob
+                val preset = j.optString("w").take(30)
+                if (jpg.isNotEmpty() && (jpg.size > 200_000 || jpg.size < 3 || jpg[0] != 0xff.toByte() || jpg[1] != 0xd8.toByte())) return
+                files.setWall(chat, preset, jpg)
+                tell("t" to "wallpaper", "chat" to chat, "v" to if (jpg.isEmpty()) 0L else files.wall(chat, "jpg").lastModified(), "preset" to preset)
+            }
             "text" -> if (validId(id) && db.firstTime(id)) arrived(c, Msg(id, chat, false, "text", j.getString("text"), quote = j.optJSONObject("q")?.toString(), at = time, status = Msg.READ, unread = true, sender = sender))
             "media" -> if (validId(id) && db.firstTime(id)) {
                 val inline = j.getBoolean("inline")

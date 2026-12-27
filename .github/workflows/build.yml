@@ -107,4 +107,4 @@ jobs:
           mv *.apk Buzz.apk
           code=$((100 + GITHUB_RUN_NUMBER))
           gh release create "v$code" Buzz.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Buzz 1.0.$code" \
-            --notes "Tap a name to see the photo. Chat settings behind a gear. All buttons match."
+            --notes "A chat wallpaper now shows on both sides."

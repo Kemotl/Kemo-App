@@ -76,6 +76,15 @@ class Files(private val ctx: Context, space: String) {
     }
 
     /** A copy of a picture small enough to sit behind a chat, turned the right way up. */
+    /** What sits behind a chat: a picture (.jpg), or the name of a ready-made one (.txt). */
+    fun wall(chat: String, ext: String) = File(File(ctx.filesDir, "wall").apply { mkdirs() }, "$chat.$ext")
+
+    fun setWall(chat: String, preset: String, jpg: ByteArray) {
+        require(validId(chat))
+        if (jpg.isNotEmpty()) { wall(chat, "jpg").writeBytes(jpg); wall(chat, "txt").delete() }
+        else { wall(chat, "jpg").delete(); wall(chat, "txt").writeText(preset) }
+    }
+
     fun wallpaper(f: File): ByteArray? = try {
         val b = if (Build.VERSION.SDK_INT >= 28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f)) { d, info, _ ->
             d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
@@ -85,7 +94,11 @@ class Files(private val ctx: Context, space: String) {
             BitmapFactory.decodeFile(f.path, o)
             BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = maxOf(1, maxOf(o.outWidth, o.outHeight) / 1600) })!!
         }
-        ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
+        // it also travels to the friend inside one message, so keep it small
+        var q = 82
+        var out: ByteArray
+        do { out = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray(); q -= 12 } while (out.size > 180_000 && q > 20)
+        out
     } catch (e: Exception) {
         null
     }

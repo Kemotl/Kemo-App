@@ -87,11 +87,11 @@ const plainSend=send;
 send=()=>{if(!editing)return plainSend();const e=editing,text=inp.value.trim();if(!text)return;stopEdit();nat({c:'edit',id:e.id,text}).then(r=>{if(r.ok)upsert(e.chat,r.msg);else toast(why(r.error))})};
 const openPlain=openChat;openChat=i=>{stopEdit();openPlain(i);if(openId!==i)return;paintWall(i);};
 const walls={};
-const loadWalls=async()=>{const r=await nat({c:'walls'});if(r.walls){Object.assign(walls,r.walls);if(here==='chat')paintWall(openId)}};
+const loadWalls=async()=>{const r=await nat({c:'walls'});Object.entries(r.presets||{}).forEach(([i,w])=>keep('wall:'+i,w));if(r.walls){Object.assign(walls,r.walls);if(here==='chat')paintWall(openId)}};
 function paintWall(i){$('#chat').style.background=walls[i]?`linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.35)),url("/wall/${i}?v=${walls[i]}") center/cover`:WALLS.find(w=>w[0]===kept('wall:'+i,'Theme'))?.[1]||''}
 function wallSheet(i){const s=sheet('Wallpaper for this chat',`<button class="big a" id="wg" style="margin-bottom:12px">Choose from my photos</button><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${WALLS.map(w=>`<button data-w="${w[0]}" style="height:84px;border-radius:18px;border:2px solid var(--pop);background:${w[1]||'transparent'};color:${w[1]?'#fff':'inherit'};font-weight:600">${w[0]}</button>`).join('')}</div>`);
  s.querySelector('#wg').onclick=()=>{closeSheet();nat({c:'pick',kind:'wallpaper',chat:i})};
- s.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{keep('wall:'+i,b.dataset.w);delete walls[i];paintWall(i);closeSheet();await nat({c:'wall_clear',chat:i})})}
+ s.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{keep('wall:'+i,b.dataset.w);delete walls[i];paintWall(i);closeSheet();await nat({c:'wall_clear',chat:i,w:b.dataset.w})})}
 function chatOptions(s,c){const p=s.querySelector('#pn'),mu=s.querySelector('#mu');
  const label=()=>{p.textContent=c.pin?'Unpin chat':'Pin chat';mu.textContent=c.muted?'Unmute notifications':'Mute notifications'};label();
  p.onclick=()=>{c.pin=!c.pin;keep('pins',[...kept('pins',[]).filter(x=>x!==c.id),...(c.pin?[c.id]:[])]);label();renderChats()};
@@ -334,5 +334,5 @@ const soloStart=startCall;startCall=(c,vid,src)=>{if(c?.group)return gcStart(c,v
 const soloGoto=EV.goto;EV.goto=e=>{if(e.accept&&CH[e.chat]?.group){if(gc.ringing&&gc.g===e.chat)gcAccept();else gc.auto=e.chat}soloGoto(e)};
 const soloHang=EV.hangup;EV.hangup=()=>gc.id?gcLeave('You left the call'):soloHang();
 
-EV.wallpaper=e=>{walls[e.chat]=e.v;if(here==='chat'&&openId===e.chat)paintWall(e.chat);toast('Wallpaper set')};
+EV.wallpaper=e=>{if(e.preset!==undefined)keep('wall:'+e.chat,e.preset);if(e.v)walls[e.chat]=e.v;else delete walls[e.chat];if(here==='chat'&&openId===e.chat)paintWall(e.chat);toast(e.preset===undefined?'Wallpaper set':'Wallpaper changed')};
 loadWalls();

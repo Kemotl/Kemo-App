@@ -309,8 +309,16 @@ class MainActivity : ComponentActivity() {
         when (m.optString("c")) {
             "intent" -> { answer(obj("ok" to true, "go" to goto)); goto = null }
             "pick" -> { answer(obj("ok" to true)); wallFor = if (m.getString("kind") == "wallpaper") m.str("chat")?.takeIf { wallName.matches(it) } else null; pick(m.getString("kind")) }
-            "walls" -> answer(obj("ok" to true, "walls" to JSONObject().also { o -> File(filesDir, "wall").listFiles()?.forEach { o.put(it.name.removeSuffix(".jpg"), it.lastModified()) } }))
-            "wall_clear" -> { m.str("chat")?.takeIf { wallName.matches(it) }?.let { File(filesDir, "wall/$it.jpg").delete() }; answer(obj("ok" to true)) }
+            "walls" -> {
+                val walls = JSONObject()
+                val presets = JSONObject()
+                File(filesDir, "wall").listFiles()?.forEach { if (it.name.endsWith(".jpg")) walls.put(it.name.removeSuffix(".jpg"), it.lastModified()) else presets.put(it.name.removeSuffix(".txt"), it.readText()) }
+                answer(obj("ok" to true, "walls" to walls, "presets" to presets))
+            }
+            "wall_clear" -> {
+                m.str("chat")?.takeIf { wallName.matches(it) }?.let { val w = m.optString("w").take(30); e.files.setWall(it, w, ByteArray(0)); e.shareWall(it, w) }
+                answer(obj("ok" to true))
+            }
             "video_play" -> file(m, ::answer) { msg -> runOnUiThread { if (!isDestroyed) play(msg) } }
             "file_open" -> file(m, ::answer) { startActivity(e.files.open(it)) }
             "file_share" -> file(m, ::answer) { startActivity(e.files.share(it)) }
@@ -418,14 +426,15 @@ class MainActivity : ComponentActivity() {
         val chat = wallFor
         wallFor = null
         if (uris.isEmpty()) return
-        if (chat != null) { // a picture of my own behind one chat; it is kept on this phone only
+        if (chat != null) { // a picture of my own behind one chat; the others in it see it too
             work.execute {
                 try {
                     val p = engine!!.files.import(uris.first())
                     val jpg = engine!!.files.wallpaper(p.file)
                     p.file.delete()
-                    val to = File(File(filesDir, "wall").apply { mkdirs() }, "$chat.jpg")
-                    to.writeBytes(jpg!!)
+                    engine!!.files.setWall(chat, "", jpg!!)
+                    engine!!.shareWall(chat, "", jpg)
+                    val to = engine!!.files.wall(chat, "jpg")
                     runOnUiThread { if (!isDestroyed) js("window.fromEngine&&fromEngine(${obj("t" to "wallpaper", "chat" to chat, "v" to to.lastModified())})") }
                 } catch (x: Exception) {
                     Log.w("buzz", "could not use that picture", x)
