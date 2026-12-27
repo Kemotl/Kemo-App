@@ -61,6 +61,7 @@ class Engine(
     @Volatile var visible = false
         set(v) { field = v; lan.fast = v; loop.post { if (v) { cloud.nudge(); openChat?.let { read(it) } } else autoBackup(true) } }
     private var openChat: String? = null
+    private var finding: String? = null
     private val work = Executors.newSingleThreadExecutor() // slow things that must not hold up the chat
     private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
     private val photoBase = server.replaceFirst("ws", "http").removeSuffix("/ws") + "/photo/"
@@ -196,7 +197,7 @@ class Engine(
                 if (chat != null) tunnels.remove(chat)?.close() else { tunnels.values.forEach { it.close() }; tunnels.clear() }
                 ok()
             }
-            "find" -> server(obj("t" to "find", "username" to m.getString("username")), "found", answer)
+            "find" -> { finding = m.getString("username"); server(obj("t" to "find", "username" to m.getString("username")), "found", answer) }
             "request" -> askFriend(m, answer)
             "accept" -> accept(m.getString("pub"), answer)
             "decline" -> {
@@ -496,7 +497,11 @@ class Engine(
                 m.str("login")?.let { db.set("email", it) }
                 reply("welcome", m)
             }
-            "check", "found", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready" -> reply(t, m)
+            "found" -> {
+                m.optJSONObject("user")?.let { foundPhoto(it) }
+                if (m.optString("username").equals(finding, ignoreCase = true)) reply(t, m)
+            }
+            "check", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready" -> reply(t, m)
             "my_profile" -> {
                 val u = m.getJSONObject("user")
                 newPhoto?.let { b -> u.str("photo")?.takeIf { PHOTO_ID.matches(it) }?.let { files.of("p_$it").writeBytes(b) } }
@@ -554,6 +559,14 @@ class Engine(
             else tell("t" to "request", "user" to request(r), "quiet" to true)
         }
         db.groups().forEach { befriendMembers(it) }
+        db.contacts().filter { it.friend && it.photo == null }.take(20).forEachIndexed { i, c -> loop.later(2000L + i * 700) { cloud.command(obj("t" to "find", "username" to c.user)) } }
+    }
+
+    /** A photo is public. It is only taken when the account found has this friend's own key. */
+    private fun foundPhoto(u: JSONObject) {
+        val c = db.byPub(u.getString("pub"))?.takeIf { it.friend } ?: return
+        val id = u.str("photo")?.takeIf { PHOTO_ID.matches(it) && it != c.photo } ?: return
+        c.copy(photo = id).let { db.save(it); tell("t" to "contact", "contact" to contact(it, false)) }
     }
 
     private fun friend(u: JSONObject, isNew: Boolean) {
@@ -1015,6 +1028,10 @@ class Engine(
     private fun reachable(c: Contact) = lan.sees(c.pub) || (online && c.uid in present)
 
     private fun peersChanged() {
+        for (p in lan.peers()) {
+            val c = db.byPub(p.profile.pub) ?: continue
+            if (p.profile.photo != null && p.profile.photo != c.photo) c.copy(photo = p.profile.photo).let { db.save(it); tell("t" to "contact", "contact" to contact(it, false)) }
+        }
         tell("t" to "peers", "list" to peersJson())
         contactsChanged()
         val now = lan.peers().map { it.profile.pub }.toSet()
@@ -1029,7 +1046,7 @@ class Engine(
     // ---------- what the screen gets ----------
     private fun person(p: Profile) = obj("user" to p.user, "name" to p.name, "color" to p.color, "photo" to p.photo)
     private fun request(r: Request) = obj("pub" to r.pub, "user" to r.user, "name" to r.name, "color" to r.color)
-    private fun peersJson() = JSONArray(lan.peers().map { p -> person(p.profile).put("pub", p.profile.pub).put("chat", db.byPub(p.profile.pub)?.takeIf { it.friend }?.id) })
+    private fun peersJson() = JSONArray(lan.peers().map { p -> person(p.profile).put("photo", p.profile.photo ?: db.byPub(p.profile.pub)?.photo).put("pub", p.profile.pub).put("chat", db.byPub(p.profile.pub)?.takeIf { it.friend }?.id) })
     private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "on" to reachable(c), "near" to lan.sees(c.pub), "muted" to (db.get("mute:${c.id}") != null), "unread" to db.unread(c.id).count { it.kind != "note" }, "photo" to c.photo,
         "safety" to Crypto.safetyNumber(key.pub, Base64.decode(c.pub, Base64.NO_WRAP)), "msgs" to if (msgs) JSONArray(db.messages(c.id).map { message(it) }) else null)
 
