@@ -82,6 +82,8 @@ class Notifier(private val ctx: Context, private val sounds: Sounds) : Engine.Al
 
     private fun line(m: Msg) = when {
         m.kind == "voice" -> "Voice message"
+        m.kind == "game" -> "XO game"
+        m.kind == "photo" && m.name == Engine.ONCE -> Engine.ONCE
         m.kind == "photo" -> if (m.mime.startsWith("video/")) "Video" else "Photo"
         m.kind == "file" -> m.name
         m.kind == "sticker" -> "Sticker"

@@ -16,6 +16,7 @@ class Backup(private val db: Db, private val files: Files, private val key: Byte
         val chats = db.contacts()
         val groups = db.groups()
         val msgs = (chats.map { it.id } + groups.map { it.id }).flatMap { db.messages(it, n = 1500) }
+            .filter { db.get("exp:${it.id}") == null && db.get("once:${it.id}") == null } // what is meant to vanish stays out
         val out = ByteArrayOutputStream()
         DataOutputStream(GZIPOutputStream(out)).use { d ->
             val j = obj("v" to 1, "contacts" to JSONArray(chats.map { obj("id" to it.id, "pub" to it.pub, "uid" to it.uid, "user" to it.user, "name" to it.name, "color" to it.color, "friend" to it.friend, "photo" to it.photo) }),

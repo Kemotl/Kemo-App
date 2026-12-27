@@ -12,7 +12,7 @@ function msgOf(m){const o={id:m.id,who:m.who,k:m.k,me:m.me?1:0,at:m.at,t:(m.ed?'
 /* pinned chats and wallpapers belong to this phone */
 const kept=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const WALLS=[['Theme',''],['Night','linear-gradient(160deg,#0b0818,#1c1446)'],['Violet','linear-gradient(160deg,#5b3df5,#8d76ff 60%,#3a2a9c)'],['Ocean','linear-gradient(170deg,#03263d,#0d7c8c)'],['Sunset','linear-gradient(170deg,#3b1650,#c2456b 60%,#f0a35e)'],['Forest','linear-gradient(170deg,#0b2618,#2f6b45)'],['Rose','linear-gradient(170deg,#6b2148,#d77a9c)'],['Black','#000']];
-const contactOf=c=>({group:c.group,admin:c.admin,members:c.members,muted:!!c.muted,pin:!!kept('pins',[]).includes(c.id),id:c.id,user:c.user,name:c.name,color:c.color,on:c.on,near:c.near,unread:c.unread||0,safety:c.safety,photo:c.photo});
+const contactOf=c=>({group:c.group,admin:c.admin,members:c.members,muted:!!c.muted,locked:!!c.locked,ttl:c.ttl||0,pin:!!kept('pins',[]).includes(c.id),id:c.id,user:c.user,name:c.name,color:c.color,on:c.on,near:c.near,unread:c.unread||0,safety:c.safety,photo:c.photo});
 function putContact(c){const old=CH[c.id];CH[c.id]={msgs:[],...old,...contactOf(c)};if(c.msgs)CH[c.id].msgs=c.msgs.map(msgOf)}
 function upsert(i,m){const c=CH[i];if(!c)return;const o=msgOf(m),k=c.msgs.findIndex(x=>x.id===m.id);if(k<0)return add(i,o,o.me&&!$('#tray').hidden?at($('#tray')):null);c.msgs[k]=o;const n=here==='chat'&&openId===i&&nodeOf(m.id);if(n)n.replaceWith(bubble(o));renderChats()}
 function progressTo(i,id,got,all){const m=CH[i]?.msgs.find(x=>x.id===id);if(!m)return;m.p=got>=all?null:got/all;const n=here==='chat'&&openId===i&&nodeOf(id);if(!n)return;const b=n.querySelector('.bar'),z=n.querySelector('.pz');if(m.p==null){b?.remove();if(z)z.textContent=(m.k==='photo'?'Full quality, ':'')+size(m.size);pop(n,7)}else{if(b)b.firstChild.style.width=m.p*100+'%';if(z)z.textContent=xfer(m)}}
@@ -142,7 +142,7 @@ async function sendPicked(){const i=openId,l=picked;for(const p of l){const r=aw
 const dev=()=>devs.find(d=>d.pub===target);
 renderDevs=()=>{if(!dev())target=devs[0]?.pub||null;$$('button.dev').forEach(e=>e.remove());$('.radar .none').hidden=!!devs.length;const spot=[[76,27],[19,36],[72,80],[24,82],[50,10],[88,55]];devs.slice(0,6).forEach((d,i)=>{const b=mk('button','dev'+(d.pub===target?' sel':''),`<span class="av" style="--c:${esc(d.color)}">${face(d)}</span>${esc(d.name)}`);b.style.cssText=`left:${spot[i][0]}%;top:${spot[i][1]}%`;b.onclick=()=>{target=d.pub;renderDevs()};$('.radar').append(b)});$('#you').innerHTML=`<span class="av" style="--c:${esc(ME.color)}">${face(ME)}</span>You`;nearLine();netLine()};
 function nearLine(){const d=dev();$('#nb').parentElement.style.visibility='hidden';$('#np').textContent='';$('#nt').textContent=d?(d.chat?`Send to ${d.name}`:d.name):'Nobody is nearby yet';$('#ns').textContent=d?(d.chat?'Pick photos or files of any size.':sent[low(d.user)]?'Friend request sent. Waiting for an answer.':'Add them as a friend to chat without internet.'):'Join the same Wi-Fi or hotspot and open Buzz on both phones.';const b=$('[data-n=chat]');b.lastChild.textContent=d&&!d.chat?'Add':'Chat'}
-$$('[data-n]').forEach(b=>b.onclick=async()=>{const d=dev(),k=b.dataset.n;if(!d)return toast('Nobody is nearby yet');if(!d.chat){if(k!=='chat')return toast(`Add ${d.name} as a friend first`);const r=await nat({c:'request',pub:d.pub});if(r.ok)sent[low(d.user)]=1;toast(r.ok?`Request sent to ${d.name}`:why(r.error));return nearLine()}if(k==='chat')return openChat(d.chat);if(k==='call')return startCall(CH[d.chat],false,$('button.dev.sel .av'));nearSend=d.chat;nat({c:'pick',kind:k})});
+$$('.acts [data-n]').forEach(b=>b.onclick=async()=>{const d=dev(),k=b.dataset.n;if(!d)return toast('Nobody is nearby yet');if(!d.chat){if(k!=='chat')return toast(`Add ${d.name} as a friend first`);const r=await nat({c:'request',pub:d.pub});if(r.ok)sent[low(d.user)]=1;toast(r.ok?`Request sent to ${d.name}`:why(r.error));return nearLine()}if(k==='chat')return openChat(d.chat);if(k==='call')return startCall(CH[d.chat],false,$('button.dev.sel .av'));nearSend=d.chat;nat({c:'pick',kind:k})});
 async function sendNearPicked(l){const i=nearSend;nearSend=null;openChat(i);await wait(500);for(const p of l){const r=await nat({c:'media',chat:i,id:id()+id(),token:p.token});if(!r.ok)toast(why(r.error))}}
 
 /* ---- friends and sign-up ---- */
@@ -339,3 +339,70 @@ const soloHang=EV.hangup;EV.hangup=()=>gc.id?gcLeave('You left the call'):soloHa
 
 EV.wallpaper=e=>{if(e.preset!==undefined)keep('wall:'+e.chat,e.preset);if(e.v)walls[e.chat]=e.v;else delete walls[e.chat];if(here==='chat'&&openId===e.chat)paintWall(e.chat);toast(e.preset===undefined?'Wallpaper set':'Wallpaper changed')};
 loadWalls();
+
+/* ---- view once, disappearing messages, locked chats, XO, stories, sending the app ---- */
+const plainMsgOf=msgOf;
+msgOf=m=>{const o=plainMsgOf(m);if(m.k==='game')o.txt=m.text;if(m.once){o.k='once';o.once=m.once;o.url=`/media/${m.id}?type=image/jpeg`}return o};
+const xoWin=b=>['012','345','678','036','147','258','048','246'].map(l=>[...l].map(i=>b[i]).join('')).find(t=>t==='XXX'||t==='OOO')?.[0];
+const plainBubble=bubble;
+bubble=m=>{if(m.k!=='once'&&m.k!=='game')return plainBubble(m);
+ const d=mk('div','bub glass'+(m.me?' me':''));d.dataset.id=m.id;d.tabIndex=0;const meta=`<span class="meta">${esc(m.t)} ${ticks(m)}</span>`,who=m.who&&!m.me?`<span class="who" style="color:var(--pop3)">${esc(m.who)}</span>`:'';
+ if(m.k==='once'){const label=m.me?'View once photo':m.once==='seen'?'Opened':'Tap to see once';d.innerHTML=who+`<button class="oncebtn">${ic(m.once==='seen'?'ok':'image')}<span>${label}</span></button>`+meta;d.querySelector('button').onclick=()=>{if(!m.me&&m.once!=='seen'&&!sup&&!rx)openOnce(m)}}
+ else{const mark=m.txt[0],b=m.txt.slice(1),win=xoWin(b),full=!b.includes('-'),turn=(b.split('X').length===b.split('O').length?'X':'O')===mark;
+  d.innerHTML=`<b>XO</b><div class="sm">${win?(win===mark?'You won':'You lost'):full?'Draw':turn?`Your turn (${mark})`:'Waiting for their move'}</div><div class="xo">${[...b].map((v,i)=>`<button data-x="${i}" aria-label="Square ${i+1} ${v==='-'?'empty':v}">${v==='-'?'':v}</button>`).join('')}</div>`+meta;
+  d.querySelector('.xo').onclick=async e=>{const c=e.target.closest('[data-x]');if(!c||sup||rx||!turn||win||b[c.dataset.x]!=='-')return;const r=await nat({c:'game_move',id:m.id,i:+c.dataset.x});if(!r.ok)toast(why(r.error))}}
+ if(m.r){d.classList.add('has');d.append(chip(m))}return d};
+const extraMenu=menuFor;
+menuFor=m=>{extraMenu(m);if(m.k==='once'||m.k==='game'){AC[1].style.display='none';$('#rx-fw').hidden=true}};
+function openOnce(m){nat({c:'secure',on:true});const d=mk('div','',`<img src="${m.url}" alt="View once photo" draggable="false"><div class="head"><b>Seen once, then gone</b><button class="ic" aria-label="Close">${ic('x')}</button></div>`);d.id='once';$('#app').append(d);d.querySelector('button').onclick=closeOnce;d.dataset.id=m.id}
+function closeOnce(){const d=$('#once');if(!d)return;const id=d.dataset.id;d.remove();nat({c:'once_done',id});nat({c:'secure',on:false})}
+
+/* the "once" switch sits in the tray when photos are about to be sent */
+let onceOn=false;const plainTray=tray;
+tray=()=>{plainTray();if(!picked.length||!picked.every(p=>/^image\//.test(p.f.mime||''))){onceOn=false;return}const t=$('#tray');if(t.querySelector('.ov'))return;const b=mk('button','ov','Once');b.setAttribute('aria-pressed',onceOn);b.setAttribute('aria-label','Can be seen only once');b.onclick=()=>{onceOn=!onceOn;b.setAttribute('aria-pressed',onceOn);toast(onceOn?'They can see it one time only':'Normal photo')};t.querySelector('.ic').before(b)};
+sendPicked=async()=>{const i=openId,l=picked,once=onceOn;onceOn=false;picked=[];tray();micIcon();for(const p of l){const m=id()+id(),r=await nat({c:'media',chat:i,id:m,token:p.token,once});if(!r.ok)toast(why(r.error))}if(inp.value.trim())send()};
+
+/* timer, lock and XO live in the chat's settings */
+const TIMES=[[0,'Off'],[3600,'1 hour'],[86400,'24 hours'],[604800,'7 days']];
+const plainOptions=chatOptions;
+chatOptions=(s,c)=>{plainOptions(s,c);const w=s.querySelector('#wp');
+ w.insertAdjacentHTML('afterend',`<button class="big q" id="tm" style="margin-bottom:8px">Disappearing messages: ${TIMES.find(t=>t[0]===c.ttl)?.[1]||'Off'}</button><button class="big q" id="lk" style="margin-bottom:8px">${c.locked?'Remove chat lock':'Lock this chat'}</button>${c.group?'':'<button class="big q" id="xg" style="margin-bottom:8px">Play XO</button>'}`);
+ s.querySelector('#tm').onclick=()=>closeSheet().then(()=>{const t=sheet('Disappearing messages',`<p class="mut" style="margin-bottom:12px">New messages are removed from both phones after this time. Someone can still take a screenshot.</p>`+TIMES.map(x=>`<button class="choice" role="radio" aria-checked="${x[0]===c.ttl}" data-t="${x[0]}"><span class="dot"></span>${x[1]}</button>`).join(''));t.querySelectorAll('[data-t]').forEach(b=>b.onclick=async()=>{closeSheet();const r=await nat({c:'set_ttl',chat:c.id,secs:+b.dataset.t});if(!r.ok)toast(why(r.error))})});
+ s.querySelector('#lk').onclick=async()=>{const on=!c.locked,r=await nat({c:'chat_lock',chat:c.id,on});if(!r.ok){if(r.error)toast(why(r.error));return}c.locked=on;closeSheet();renderChats();toast(on?'Chat locked':'Lock removed')};
+ const x=s.querySelector('#xg');if(x)x.onclick=async()=>{await closeSheet();const r=await nat({c:'game_new',chat:c.id,id:id()+id()});if(!r.ok)toast(why(r.error))}};
+EV.ttl=e=>{if(CH[e.chat])CH[e.chat].ttl=e.secs};
+const unlockedOpen=openChat;
+openChat=async i=>{if(CH[i]?.locked&&!(await nat({c:'chat_unlock',chat:i})).ok)return;unlockedOpen(i)};
+let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)awayAt=Date.now();else if(here==='chat'&&CH[openId]?.locked&&Date.now()-awayAt>30000){closeSheet();go('chats')}});
+
+/* stories */
+let stories=[];
+const strip=mk('div');strip.id='stories';$('.pins').before(strip);
+const storyGroups=()=>{const g=new Map();for(const s of stories){const k=s.me?'me':s.chat;if(!k)continue;g.has(k)?g.get(k).push(s):g.set(k,[s])}return g};
+function paintStories(){const g=storyGroups(),mine=g.get('me');g.delete('me');
+ const one=(k,l,name,av)=>`<button data-s="${k}"><span class="r ${l.every(s=>s.seen)?'seen':''}">${avatar(av)}</span><span class="ell">${esc(name)}</span></button>`;
+ strip.innerHTML=`<button data-add-story><span class="r add">${avatar({...ME,on:false})}</span><span class="ell">Add story</span></button>`+(mine?one('me',mine,'Your story',{...ME,on:false}):'')+[...g].map(([k,l])=>one(k,l,l[0].name||'',{name:l[0].name,color:l[0].color,photo:l[0].photo})).join('')}
+EV.stories=e=>{stories=e.list;paintStories()};
+const loadStories=async()=>{const r=await nat({c:'stories'});stories=r.list||[];paintStories()};
+strip.onclick=e=>{if(e.target.closest('[data-add-story]'))return storySheet();const b=e.target.closest('[data-s]');if(b){const l=storyGroups().get(b.dataset.s);if(l){const k=l.findIndex(s=>!s.seen);viewStory(l,Math.max(0,k))}}};
+const STORY_COLORS=['#5b3df5','#0f7f8c','#b0336f','#a4561c','#2f6b45','#111122'];
+function storySheet(){let col=STORY_COLORS[0];const s=sheet('New story',`<p class="mut" style="margin-bottom:10px">Your friends see it for 24 hours.</p><div class="field"><input id="st" maxlength="300" placeholder="Write something" aria-label="Story text" dir="auto"></div><div style="display:flex;gap:10px;margin:12px 0">${STORY_COLORS.map((c,i)=>`<button data-c="${c}" aria-label="Colour ${i+1}" style="width:40px;height:40px;border-radius:50%;background:${c};border:2px solid ${i?'transparent':'var(--fg)'}"></button>`).join('')}</div><button class="big a" id="sp">Share text</button><button class="big q" id="si" style="margin-top:8px">Share a photo</button>`);
+ s.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{col=b.dataset.c;s.querySelectorAll('[data-c]').forEach(x=>x.style.borderColor=x===b?'var(--fg)':'transparent')});
+ s.querySelector('#sp').onclick=async()=>{const text=s.querySelector('#st').value.trim();if(!text)return toast('Write something first');await nat({c:'story_add',text,color:col});closeSheet()};
+ s.querySelector('#si').onclick=()=>{closeSheet();nat({c:'pick',kind:'story'})}}
+let storyT=0;
+function closeStory(){clearTimeout(storyT);$('#story')?.remove();loadStories()}
+function viewStory(l,k){clearTimeout(storyT);$('#story')?.remove();const s=l[k];if(!s)return closeStory();
+ const d=mk('div','',(s.img?`<img src="/media/${s.id}?type=image/jpeg" alt="Story">`:`<p dir="auto">${esc(s.text)}</p>`)+`<div class="time"><i></i></div><div class="head"><b>${s.me?'Your story':esc(s.name||'')} <span class="sm">${esc(when(s.at))}</span></b>${s.me?'<button class="pill q" data-del>Delete</button>':''}<button class="ic" data-x aria-label="Close">${ic('x')}</button></div>`);
+ d.id='story';if(!s.img)d.style.background=s.bg||STORY_COLORS[0];$('#app').append(d);
+ d.querySelector('.time i').animate([{width:'0'},{width:'100%'}],{duration:6000,fill:'forwards'});storyT=setTimeout(()=>viewStory(l,k+1),6000);
+ d.onclick=e=>{if(e.target.closest('[data-x]'))return closeStory();if(e.target.closest('[data-del]')){nat({c:'story_remove',id:s.id});return closeStory()}viewStory(l,e.clientX<innerWidth*.3?Math.max(0,k-1):k+1)};
+ if(!s.me){s.seen=true;nat({c:'story_seen',id:s.id})}}
+
+/* sending the app itself */
+const shareApp=()=>{toast('Choose Bluetooth or Quick Share');nat({c:'share_app'})};
+$('#r-apk').onclick=shareApp;
+const plainSign=signScreen;signScreen=()=>{plainSign();const b=mk('button','big','Send Buzz to a friend');b.style.marginTop='4px';b.onclick=shareApp;$('#noacc').before(b)};
+const plainBack=goBack;goBack=()=>{if($('#once')){closeOnce();return true}if($('#story')){closeStory();return true}return plainBack()};
+const plainStart=startApp;startApp=async()=>{await plainStart();if(ME.ready)loadStories()};
+const plainJoined=joined;joined=()=>{plainJoined();loadStories()};

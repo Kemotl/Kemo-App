@@ -309,3 +309,23 @@ html.lg[data-gfx=low] *{backdrop-filter:none!important}
 
 /* small and out of the way, under the other choices */
 #noacc{align-self:flex-end;margin-top:10px;padding:6px 10px;font-size:13px;opacity:.6;text-decoration:underline;color:inherit}
+
+/* stories, view once, XO */
+#stories{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin-bottom:14px}
+#stories button{flex:none;width:66px;display:grid;justify-items:center;gap:4px;font-size:12px;font-weight:600}
+#stories .r{padding:3px;border-radius:50%;border:2.5px solid var(--pop)}
+#stories .r.seen{border-color:rgba(var(--edge),.3)}
+#stories .r.add{border-style:dashed}
+#stories .ell{max-width:66px}
+#story,#once{position:absolute;inset:0;z-index:36;background:#000;color:#fff;display:grid;place-items:center;overflow:hidden;touch-action:none}
+#story img,#once img{width:100%;height:100%;object-fit:contain}
+#story p{padding:0 28px;font-size:30px;line-height:1.35;font-weight:700;text-align:center;overflow-wrap:anywhere}
+#story .head,#once .head{position:absolute;left:12px;right:12px;top:var(--ti,20px);display:flex;align-items:center;gap:8px;text-shadow:0 1px 6px #000}
+#story .head b,#once .head b{flex:1}
+#story .time{position:absolute;left:12px;right:12px;top:calc(var(--ti,20px) - 8px);height:3px;background:rgba(255,255,255,.3);border-radius:3px;overflow:hidden}
+#story .time i{display:block;height:100%;background:#fff;width:0}
+.oncebtn{display:flex;gap:11px;align-items:center;font-weight:700;text-align:left}
+#tray .ov{border:1px solid var(--pop);border-radius:99px;padding:5px 11px;font-size:13px;font-weight:700;flex:none}
+#tray .ov[aria-pressed=true]{background:var(--pop);color:var(--on-pop)}
+.xo{display:grid;grid-template-columns:repeat(3,58px);gap:6px;margin:6px 0}
+.xo button{height:58px;border-radius:14px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:28px;font-weight:700}

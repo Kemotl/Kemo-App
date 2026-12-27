@@ -69,6 +69,27 @@ class MainActivity : ComponentActivity() {
     private val prefs get() = getSharedPreferences("lock", Context.MODE_PRIVATE)
     private val keyguard get() = getSystemService(android.app.KeyguardManager::class.java)
     private var cover: android.view.View? = null
+    private var onConfirm: ((Boolean) -> Unit)? = null
+    private val confirmOwner = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> onConfirm?.invoke(r.resultCode == RESULT_OK); onConfirm = null }
+    private var storyPick = false
+
+    /** Asks for the phone's fingerprint, face or PIN. */
+    @Suppress("DEPRECATION")
+    private fun confirm(title: String, done: (Boolean) -> Unit) {
+        val i = keyguard.createConfirmDeviceCredentialIntent(title, null) ?: return done(true) // no screen lock: nothing to ask
+        onConfirm?.invoke(false)
+        onConfirm = done
+        confirmOwner.launch(i)
+    }
+
+    /** This app's own installer, so a friend can get it without internet. */
+    private fun shareApp() = work.execute {
+        val f = File(File(cacheDir, "shared/app").apply { mkdirs() }, "Buzz.apk")
+        File(applicationInfo.sourceDir).copyTo(f, overwrite = true)
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+        val send = Intent(Intent.ACTION_SEND).setType("application/vnd.android.package-archive").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runOnUiThread { if (!isDestroyed) startActivity(Intent.createChooser(send, "Send Buzz")) }
+    }
     private var asking = false
     private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         asking = false
@@ -319,6 +340,18 @@ class MainActivity : ComponentActivity() {
                 m.str("chat")?.takeIf { wallName.matches(it) }?.let { val w = m.optString("w").take(30); e.files.setWall(it, w, ByteArray(0)); e.shareWall(it, w) }
                 answer(obj("ok" to true))
             }
+            "share_app" -> { answer(obj("ok" to true)); shareApp() }
+            "secure" -> {
+                runOnUiThread { if (m.getBoolean("on")) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+                answer(obj("ok" to true))
+            }
+            "chat_unlock" -> runOnUiThread { confirm("Open locked chat") { answer(obj("ok" to it)) } }
+            "chat_lock" -> {
+                val chat = m.str("chat")?.takeIf { wallName.matches(it) } ?: return answer(obj("ok" to false))
+                val on = m.getBoolean("on")
+                if (on && !keyguard.isDeviceSecure) return answer(obj("ok" to false, "error" to "Set a screen lock on this phone first"))
+                runOnUiThread { confirm(if (on) "Lock this chat" else "Remove the lock") { ok -> if (ok) e.loop.post { e.db.set("lock:$chat", if (on) "1" else null) }; answer(obj("ok" to ok)) } }
+            }
             "video_play" -> file(m, ::answer) { msg -> runOnUiThread { if (!isDestroyed) play(msg) } }
             "file_open" -> file(m, ::answer) { startActivity(e.files.open(it)) }
             "file_share" -> file(m, ::answer) { startActivity(e.files.share(it)) }
@@ -380,6 +413,7 @@ class MainActivity : ComponentActivity() {
         e.loop.post {
             val msg = e.db.msg(m.getString("id"))
             if (msg == null || !msg.complete && !msg.mine) return@post answer(obj("ok" to false, "error" to "This file has not arrived yet"))
+            if (e.db.get("once:${msg.id}") != null) return@post answer(obj("ok" to false, "error" to "This photo can be seen only once"))
             try {
                 f(msg)
                 answer(obj("ok" to true))
@@ -409,7 +443,9 @@ class MainActivity : ComponentActivity() {
 
     private fun pick(kind: String) {
         ownPhoto = false
+        storyPick = false
         when (kind) {
+            "story" -> { storyPick = true; one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             "avatar_me" -> { ownPhoto = true; one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             "avatar", "wallpaper" -> one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             "photo" -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
@@ -426,6 +462,22 @@ class MainActivity : ComponentActivity() {
         val chat = wallFor
         wallFor = null
         if (uris.isEmpty()) return
+        if (storyPick) {
+            storyPick = false
+            work.execute {
+                try {
+                    val e = engine!!
+                    val p = e.files.import(uris.first())
+                    val jpg = e.files.wallpaper(p.file)
+                    p.file.delete()
+                    e.addStory(jpg!!, "", "")
+                } catch (x: Exception) {
+                    Log.w("buzz", "could not use that picture", x)
+                    runOnUiThread { if (!isDestroyed) js("window.fromEngine&&fromEngine({t:'toast',text:'That photo could not be used'})") }
+                }
+            }
+            return
+        }
         if (chat != null) { // a picture of my own behind one chat; the others in it see it too
             work.execute {
                 try {

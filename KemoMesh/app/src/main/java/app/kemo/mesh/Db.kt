@@ -71,6 +71,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     fun get(k: String): String? = list("SELECT v FROM kv WHERE k = ?", k) { it.getString(0) }.firstOrNull()
     fun set(k: String, v: String?) = if (v == null) run("DELETE FROM kv WHERE k = ?", k) else run("INSERT OR REPLACE INTO kv VALUES (?, ?)", k, v)
 
+    fun keys(prefix: String) = list("SELECT k, v FROM kv WHERE k >= ? AND k < ?", prefix, prefix + "\uffff") { it.getString(0).removePrefix(prefix) to it.getString(1) }
     fun groups() = list("SELECT v FROM kv WHERE k LIKE 'group:%' ORDER BY k") { Group.read(org.json.JSONObject(it.getString(0))) }.filterNotNull()
     fun group(id: String) = get("group:$id")?.let { Group.read(org.json.JSONObject(it)) }
     fun save(g: Group) = set("group:${g.id}", g.json().toString())
@@ -129,6 +130,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
         return list("SELECT $msgCols FROM messages WHERE chat = ? AND ((kind = 'text' AND text LIKE ? ESCAPE '!') OR (kind IN ('file', 'photo') AND name LIKE ? ESCAPE '!')) ORDER BY at DESC LIMIT 100", chat, like, like) { msg(it) }
     }
     fun shared(chat: String) = list("SELECT $msgCols FROM messages WHERE chat = ? AND (kind IN ('photo', 'file') OR (kind = 'text' AND (text LIKE '%http://%' OR text LIKE '%https://%'))) ORDER BY at DESC LIMIT 300", chat) { msg(it) }
+    fun setText(id: String, text: String) = run("UPDATE messages SET text = ? WHERE id = ?", text, id)
     fun got(id: String, n: Long) = run("UPDATE messages SET got = ? WHERE id = ?", n, id)
     fun markRead(chat: String) = run("UPDATE messages SET unread = 0 WHERE chat = ? AND unread = 1", chat)
     fun delete(id: String) = run("DELETE FROM messages WHERE id = ?", id)

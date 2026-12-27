@@ -531,6 +531,26 @@ html.lg[data-gfx=low] *{backdrop-filter:none!important}
 /* small and out of the way, under the other choices */
 #noacc{align-self:flex-end;margin-top:10px;padding:6px 10px;font-size:13px;opacity:.6;text-decoration:underline;color:inherit}
 
+/* stories, view once, XO */
+#stories{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin-bottom:14px}
+#stories button{flex:none;width:66px;display:grid;justify-items:center;gap:4px;font-size:12px;font-weight:600}
+#stories .r{padding:3px;border-radius:50%;border:2.5px solid var(--pop)}
+#stories .r.seen{border-color:rgba(var(--edge),.3)}
+#stories .r.add{border-style:dashed}
+#stories .ell{max-width:66px}
+#story,#once{position:absolute;inset:0;z-index:36;background:#000;color:#fff;display:grid;place-items:center;overflow:hidden;touch-action:none}
+#story img,#once img{width:100%;height:100%;object-fit:contain}
+#story p{padding:0 28px;font-size:30px;line-height:1.35;font-weight:700;text-align:center;overflow-wrap:anywhere}
+#story .head,#once .head{position:absolute;left:12px;right:12px;top:var(--ti,20px);display:flex;align-items:center;gap:8px;text-shadow:0 1px 6px #000}
+#story .head b,#once .head b{flex:1}
+#story .time{position:absolute;left:12px;right:12px;top:calc(var(--ti,20px) - 8px);height:3px;background:rgba(255,255,255,.3);border-radius:3px;overflow:hidden}
+#story .time i{display:block;height:100%;background:#fff;width:0}
+.oncebtn{display:flex;gap:11px;align-items:center;font-weight:700;text-align:left}
+#tray .ov{border:1px solid var(--pop);border-radius:99px;padding:5px 11px;font-size:13px;font-weight:700;flex:none}
+#tray .ov[aria-pressed=true]{background:var(--pop);color:var(--on-pop)}
+.xo{display:grid;grid-template-columns:repeat(3,58px);gap:6px;margin:6px 0}
+.xo button{height:58px;border-radius:14px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:28px;font-weight:700}
+
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
 </head>
@@ -598,7 +618,7 @@ html.lg[data-gfx=low] *{backdrop-filter:none!important}
    <button class="tg" role="switch" data-tg="clone"><span>Drop above my finger on the menu</span><span class="sw"></span></button>
    <button class="tg" role="switch" data-tg="move"><span>Moving wallpaper</span><span class="sw"></span></button>
   <button class="tg" role="switch" data-tg="touch"><span>Ripples when I tap</span><span class="sw"></span></button></div>
- <div class="list glass"><button class="row" data-go="style"><span data-i="brush"></span><span class="m"><b>Themes and style</b></span></button><button class="row" id="retour"><span data-i="play"></span><span class="m"><b>Show the tour again</b></span></button><button class="row" id="r-glass" role="switch"><span data-i="brush"></span><span class="m"><b>Liquid glass</b><div class="sm mut" id="s-glass"></div></span></button><button class="row nat" id="r-qr"><span data-i="qr2"></span><span class="m"><b>Log in on another phone</b><div class="sm mut">Show a QR code</div></span></button><button class="row nat" id="r-login"><span data-i="lock"></span><span class="m"><b>Email and password</b><div class="sm mut ell" id="s-email"></div></span></button><button class="row nat" id="r-rec"><span data-i="lock"></span><span class="m"><b>Recovery code</b><div class="sm mut">If you forget your password</div></span></button><button class="row nat" id="r-lock"><span data-i="lock"></span><span class="m"><b>App lock</b><div class="sm mut" id="s-lock">Off</div></span></button><button class="row nat" id="r-sounds"><span data-i="music"></span><span class="m"><b>Ringtone and sounds</b><div class="sm mut" id="s-sounds"></div></span></button><button class="row nat" id="r-notify"><span data-i="bell"></span><span class="m"><b>Notifications</b><div class="sm mut" id="s-notify"></div></span></button><button class="row nat" id="r-battery"><span data-i="power"></span><span class="m"><b>Run in the background</b><div class="sm mut" id="s-battery"></div></span></button><button class="row nat" id="r-update"><span data-i="down"></span><span class="m"><b>Check for updates</b><div class="sm mut" id="s-update"></div></span></button><button class="row nat" id="r-logout"><span data-i="exit"></span><span class="m"><b>Log out</b></span></button><button class="row" id="out"><span data-i="back"></span><span class="m"><b>Sign out</b></span></button></div>
+ <div class="list glass"><button class="row" data-go="style"><span data-i="brush"></span><span class="m"><b>Themes and style</b></span></button><button class="row" id="retour"><span data-i="play"></span><span class="m"><b>Show the tour again</b></span></button><button class="row" id="r-glass" role="switch"><span data-i="brush"></span><span class="m"><b>Liquid glass</b><div class="sm mut" id="s-glass"></div></span></button><button class="row nat" id="r-qr"><span data-i="qr2"></span><span class="m"><b>Log in on another phone</b><div class="sm mut">Show a QR code</div></span></button><button class="row nat" id="r-login"><span data-i="lock"></span><span class="m"><b>Email and password</b><div class="sm mut ell" id="s-email"></div></span></button><button class="row nat" id="r-rec"><span data-i="lock"></span><span class="m"><b>Recovery code</b><div class="sm mut">If you forget your password</div></span></button><button class="row nat" id="r-lock"><span data-i="lock"></span><span class="m"><b>App lock</b><div class="sm mut" id="s-lock">Off</div></span></button><button class="row nat" id="r-sounds"><span data-i="music"></span><span class="m"><b>Ringtone and sounds</b><div class="sm mut" id="s-sounds"></div></span></button><button class="row nat" id="r-notify"><span data-i="bell"></span><span class="m"><b>Notifications</b><div class="sm mut" id="s-notify"></div></span></button><button class="row nat" id="r-battery"><span data-i="power"></span><span class="m"><b>Run in the background</b><div class="sm mut" id="s-battery"></div></span></button><button class="row nat" id="r-apk"><span data-i="share"></span><span class="m"><b>Send Buzz to a friend</b><div class="sm mut">The app file, no internet needed</div></span></button><button class="row nat" id="r-update"><span data-i="down"></span><span class="m"><b>Check for updates</b><div class="sm mut" id="s-update"></div></span></button><button class="row nat" id="r-logout"><span data-i="exit"></span><span class="m"><b>Log out</b></span></button><button class="row" id="out"><span data-i="back"></span><span class="m"><b>Sign out</b></span></button></div>
 </section>
 
 <section class="scr" id="sign">
@@ -900,10 +920,11 @@ if(!DUO&&!NATIVE){
 }
 const guide=()=>{if(!CH.guide)chat('guide',{name:'Getting started',color:'#6a8f12',on:true,guide:true,msgs:[M('text',{txt:'Welcome! This chat is a safe place to practise. Nobody else sees it.'}),M('text',{txt:'Hold this message to react to it'})]})};
 const low=s=>String(s).toLowerCase();
+const lastLine=c=>c.locked?'Locked chat':glimpse(c.msgs.at(-1));
 const face=c=>c.photo&&NATIVE?`${esc((c.name||'?')[0].toUpperCase())}<img class="pf" src="/media/p_${esc(c.photo)}?type=image/jpeg" alt="" onerror="this.remove()">`:c.scene?`<svg class="pic" viewBox="70 20 180 180" preserveAspectRatio="xMidYMid slice">${scene()}</svg>`:esc((c.name||'?')[0].toUpperCase());
 const avatar=(c,x='')=>`<span class="av" style="--c:${esc(c.color)};${x}">${face(c)}${c.on&&!c.group?'<i class="on"></i>':''}</span>`;
 const callText=m=>{const v=m.call.video?'video':'voice';return m.call.missed?`Missed ${v} call`:m.call.secs?`${v[0].toUpperCase()+v.slice(1)} call, ${mmss(m.call.secs)}`:m.me?`${v[0].toUpperCase()+v.slice(1)} call, no answer`:`${v[0].toUpperCase()+v.slice(1)} call declined`};
-const glimpse=m=>!m?'Say hi':(m.me&&m.k!=='call'?'You: ':m.who?m.who+': ':'')+({text:m.txt,photo:'Photo',voice:'Voice message, '+mmss(m.dur||0),file:m.name,note:m.txt,sticker:'Sticker',call:m.k==='call'?callText(m):''}[m.k]);
+const glimpse=m=>!m?'Say hi':(m.me&&m.k!=='call'?'You: ':m.who?m.who+': ':'')+({text:m.txt,photo:'Photo',voice:'Voice message, '+mmss(m.dur||0),file:m.name,note:m.txt,once:'View once photo',game:'XO game',sticker:'Sticker',call:m.k==='call'?callText(m):''}[m.k]);
 
 /* ---------------- two-phone link ---------------- */
 const chatOf=u=>CH[u]?u:Object.values(CH).find(c=>c.user&&low(c.user)===low(u))?.id;
@@ -933,12 +954,12 @@ const api={
 };
 
 /* ---------------- chats list and friends ---------------- */
-function renderChats(){const q=$('#chats .search input').value.trim().toLowerCase(),all=Object.values(CH).filter(c=>!q||(c.name+' '+c.msgs.map(m=>m.txt||m.name||'').join(' ')).toLowerCase().includes(q));
+function renderChats(){const q=$('#chats .search input').value.trim().toLowerCase(),all=Object.values(CH).filter(c=>!q||(c.name+' '+(c.locked?'':c.msgs.map(m=>m.txt||m.name||'').join(' '))).toLowerCase().includes(q));
  $('#reqs').innerHTML=inbox.map((r,i)=>`<div class="req glass">${avatar(r)}<div><b>${esc(r.name)}</b><div class="sm mut">@${esc(r.user)} wants to be friends</div></div><div class="b"><button class="pill" data-yes="${i}">Accept</button><button class="pill q" data-no="${i}">Decline</button></div></div>`).join('');
  const pins=q?[]:all.filter(c=>c.pin),rest=all.filter(c=>!pins.includes(c));
- $('.pins').innerHTML=pins.map(c=>`<button class="pin glass" data-chat="${c.id}"><span class="r">${avatar(c)}${c.unread?`<span class="badge">${c.unread}</span>`:''}</span><span style="min-width:0;max-width:100%"><b class="ell" style="display:block">${esc(c.name)}</b><span class="sm mut ell" style="display:block">${esc(c.near&&c.on?'On your hotspot':glimpse(c.msgs.at(-1)))}</span></span></button>`).join('');$('.pins').hidden=!pins.length;$('.pins').style.display=pins.length?'':'none';
+ $('.pins').innerHTML=pins.map(c=>`<button class="pin glass" data-chat="${c.id}"><span class="r">${avatar(c)}${c.unread?`<span class="badge">${c.unread}</span>`:''}</span><span style="min-width:0;max-width:100%"><b class="ell" style="display:block">${esc(c.name)}</b><span class="sm mut ell" style="display:block">${esc(c.near&&c.on?'On your hotspot':lastLine(c))}</span></span></button>`).join('');$('.pins').hidden=!pins.length;$('.pins').style.display=pins.length?'':'none';
  $('#rows').className=rest.length?'list glass':'';
- $('#rows').innerHTML=rest.length?rest.map(c=>`<button class="row" data-chat="${c.id}">${avatar(c)}<span class="m"><b>${esc(c.name)}</b><div class="sm mut ell">${esc(glimpse(c.msgs.at(-1)))}</div></span><span class="e"><span class="sm mut">${esc(c.msgs.at(-1)?.t||'')}</span>${c.unread?`<span class="badge">${c.unread}</span>`:''}</span></button>`).join(''):pins.length?'':q?`<div class="empty glass"><b>Nothing matches "${esc(q)}"</b><p class="mut">Try a name, a word from a message, or a file name.</p></div>`:`<div class="empty glass"><svg class="mark" viewBox="0 0 88 88"><use href="#mark"/></svg><h2>No chats yet</h2><p class="mut" style="margin:6px 0 16px">Add a friend by username to start talking.</p><button class="big a" data-add>Add a friend</button></div>`}
+ $('#rows').innerHTML=rest.length?rest.map(c=>`<button class="row" data-chat="${c.id}">${avatar(c)}<span class="m"><b>${esc(c.name)}</b><div class="sm mut ell">${esc(lastLine(c))}</div></span><span class="e"><span class="sm mut">${esc(c.msgs.at(-1)?.t||'')}</span>${c.unread?`<span class="badge">${c.unread}</span>`:''}</span></button>`).join(''):pins.length?'':q?`<div class="empty glass"><b>Nothing matches "${esc(q)}"</b><p class="mut">Try a name, a word from a message, or a file name.</p></div>`:`<div class="empty glass"><svg class="mark" viewBox="0 0 88 88"><use href="#mark"/></svg><h2>No chats yet</h2><p class="mut" style="margin:6px 0 16px">Add a friend by username to start talking.</p><button class="big a" data-add>Add a friend</button></div>`}
 $('#chats .search input').oninput=renderChats;
 function befriend(f){delete sent[low(f.user)];if(!CH[f.user])chat(f.user,{...f,on:true,msgs:[{id:id(),k:'note',txt:`You and ${f.name} are friends now. Say hi!`,t:clock()}]});renderChats();renderDevs();emit('friends')}
 $('#chats').addEventListener('click',e=>{const y=e.target.closest('[data-yes]'),n=e.target.closest('[data-no]');if(y||n){const i=+(y?y.dataset.yes:n.dataset.no),r=inbox[i],card=e.target.closest('.req');if(!r)return;inbox.splice(i,1);
@@ -997,7 +1018,7 @@ function voice(d,m){if(NATIVE&&m.url)return playVoice(d,m);const p=d.querySelect
 function openChat(i){const c=CH[i];if(!c)return;openId=i;c.unread=0;quote=null;picked=[];tray();inp.value='';micIcon();$('#ch-av').innerHTML=face(c);$('#ch-av').style.setProperty('--c',c.color);$('#ch-name').textContent=c.name;sub();$('#ch-call').hidden=$('#ch-vid').hidden=!!c.guide;msgs.innerHTML='';c.msgs.forEach(m=>msgs.append(bubble(m)));go('chat');msgs.scrollTop=1e6;c.msgs.filter(m=>!m.me&&m.k!=='note').forEach(m=>net({t:'read',id:m.id,from:ME.user}));renderChats()}
 const sub=()=>{const c=CH[openId];if(c)$('#ch-sub').textContent=c.typing?'Typing...':c.guide?'Practice chat':c.group?plural(c.group,'member'):c.on?(c.near?'Online, on your hotspot':'Online'):'Offline'};
 function append(node,kf,o){const old=[...msgs.children].slice(-9).map(e=>[e,e.getBoundingClientRect().top]);const typ=msgs.querySelector('.typing');typ&&node!==typ?typ.before(node):msgs.append(node);msgs.scrollTop=1e6;old.forEach(([e,t])=>{const k=t-e.getBoundingClientRect().top;if(k)an(e,[{translate:`0 ${k}px`},{translate:'0 0'}],{duration:520})});return an(node,kf,o)}
-function add(i,m,from){const c=CH[i];if(!c)return;c.msgs.push(m);const vis=here==='chat'&&openId===i;if(vis){const n=bubble(m);if(from){append(n,[{opacity:0},{opacity:1}],{duration:1});const a=at(n);an(n,[{translate:`${from.cx-a.cx}px ${from.cy-a.cy}px`,scale:'.25 .4',opacity:.3},{opacity:1,offset:.3},{translate:'0 0',scale:'1 1',opacity:1}],{duration:680})}else append(n,m.me?[{translate:'-60px 74px',scale:'.5 .7',opacity:.2},{translate:'0 0',scale:'1 1',opacity:1}]:[{scale:.4,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}])}else if(m.k==='call'){if(m.call.missed)c.unread++}else if(!m.me&&m.k!=='note'){c.unread++;toast(`${c.name}: ${glimpse({...m,who:''})}`.slice(0,60))}renderChats()}
+function add(i,m,from){const c=CH[i];if(!c)return;c.msgs.push(m);const vis=here==='chat'&&openId===i;if(vis){const n=bubble(m);if(from){append(n,[{opacity:0},{opacity:1}],{duration:1});const a=at(n);an(n,[{translate:`${from.cx-a.cx}px ${from.cy-a.cy}px`,scale:'.25 .4',opacity:.3},{opacity:1,offset:.3},{translate:'0 0',scale:'1 1',opacity:1}],{duration:680})}else append(n,m.me?[{translate:'-60px 74px',scale:'.5 .7',opacity:.2},{translate:'0 0',scale:'1 1',opacity:1}]:[{scale:.4,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}])}else if(m.k==='call'){if(m.call.missed)c.unread++}else if(!m.me&&m.k!=='note'){c.unread++;toast(`${c.name}: ${c.locked?'New message':glimpse({...m,who:''})}`.slice(0,60))}renderChats()}
 function mark(i,mid,st){const m=CH[i]?.msgs.find(x=>x.id===mid);if(!m||m.st>=st)return;m.st=st;const s=nodeOf(mid)?.querySelector('.st');if(s){const n=mk('span');n.innerHTML=ticks(m);s.replaceWith(n.firstChild);an(nodeOf(mid).querySelector('.st'),[{scale:.4},{scale:1}],{duration:420})}}
 let typT;function typing(i,on){const c=CH[i];if(!c)return;c.typing=on;sub();const vis=here==='chat'&&openId===i,ex=msgs.querySelector('.typing');if(!on||!vis){ex?.remove()}else if(!ex)append(mk('div','bub glass typing','<i></i><i></i><i></i>'),[{scale:.3,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}]);clearTimeout(typT);if(on)typT=setTimeout(()=>typing(i,false),4000)}
 function post(i,m,blob){const c=CH[i];if(DUO&&!c.guide){m.st=1;const {url,...w}=m;net({t:'msg',from:ME.user,m:w,blob});return}m.st=0;setTimeout(()=>mark(i,m.id,1),350);setTimeout(()=>mark(i,m.id,2),900);if(c.guide)return setTimeout(()=>mark(i,m.id,3),1200);setTimeout(()=>{mark(i,m.id,3);typing(i,true)},1500);setTimeout(()=>{typing(i,false);const w=c.group?{who:c.scene?'Salma':'Mom'}:{};add(i,M('text',{...w,txt:{text:'Love it. See you soon',voice:'Ha, I can hear the sea in that one',photo:'That looks amazing in full quality',file:'Got it, thanks'}[m.k]}))},3200)}
@@ -1187,7 +1208,7 @@ function msgOf(m){const o={id:m.id,who:m.who,k:m.k,me:m.me?1:0,at:m.at,t:(m.ed?'
 /* pinned chats and wallpapers belong to this phone */
 const kept=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const WALLS=[['Theme',''],['Night','linear-gradient(160deg,#0b0818,#1c1446)'],['Violet','linear-gradient(160deg,#5b3df5,#8d76ff 60%,#3a2a9c)'],['Ocean','linear-gradient(170deg,#03263d,#0d7c8c)'],['Sunset','linear-gradient(170deg,#3b1650,#c2456b 60%,#f0a35e)'],['Forest','linear-gradient(170deg,#0b2618,#2f6b45)'],['Rose','linear-gradient(170deg,#6b2148,#d77a9c)'],['Black','#000']];
-const contactOf=c=>({group:c.group,admin:c.admin,members:c.members,muted:!!c.muted,pin:!!kept('pins',[]).includes(c.id),id:c.id,user:c.user,name:c.name,color:c.color,on:c.on,near:c.near,unread:c.unread||0,safety:c.safety,photo:c.photo});
+const contactOf=c=>({group:c.group,admin:c.admin,members:c.members,muted:!!c.muted,locked:!!c.locked,ttl:c.ttl||0,pin:!!kept('pins',[]).includes(c.id),id:c.id,user:c.user,name:c.name,color:c.color,on:c.on,near:c.near,unread:c.unread||0,safety:c.safety,photo:c.photo});
 function putContact(c){const old=CH[c.id];CH[c.id]={msgs:[],...old,...contactOf(c)};if(c.msgs)CH[c.id].msgs=c.msgs.map(msgOf)}
 function upsert(i,m){const c=CH[i];if(!c)return;const o=msgOf(m),k=c.msgs.findIndex(x=>x.id===m.id);if(k<0)return add(i,o,o.me&&!$('#tray').hidden?at($('#tray')):null);c.msgs[k]=o;const n=here==='chat'&&openId===i&&nodeOf(m.id);if(n)n.replaceWith(bubble(o));renderChats()}
 function progressTo(i,id,got,all){const m=CH[i]?.msgs.find(x=>x.id===id);if(!m)return;m.p=got>=all?null:got/all;const n=here==='chat'&&openId===i&&nodeOf(id);if(!n)return;const b=n.querySelector('.bar'),z=n.querySelector('.pz');if(m.p==null){b?.remove();if(z)z.textContent=(m.k==='photo'?'Full quality, ':'')+size(m.size);pop(n,7)}else{if(b)b.firstChild.style.width=m.p*100+'%';if(z)z.textContent=xfer(m)}}
@@ -1317,7 +1338,7 @@ async function sendPicked(){const i=openId,l=picked;for(const p of l){const r=aw
 const dev=()=>devs.find(d=>d.pub===target);
 renderDevs=()=>{if(!dev())target=devs[0]?.pub||null;$$('button.dev').forEach(e=>e.remove());$('.radar .none').hidden=!!devs.length;const spot=[[76,27],[19,36],[72,80],[24,82],[50,10],[88,55]];devs.slice(0,6).forEach((d,i)=>{const b=mk('button','dev'+(d.pub===target?' sel':''),`<span class="av" style="--c:${esc(d.color)}">${face(d)}</span>${esc(d.name)}`);b.style.cssText=`left:${spot[i][0]}%;top:${spot[i][1]}%`;b.onclick=()=>{target=d.pub;renderDevs()};$('.radar').append(b)});$('#you').innerHTML=`<span class="av" style="--c:${esc(ME.color)}">${face(ME)}</span>You`;nearLine();netLine()};
 function nearLine(){const d=dev();$('#nb').parentElement.style.visibility='hidden';$('#np').textContent='';$('#nt').textContent=d?(d.chat?`Send to ${d.name}`:d.name):'Nobody is nearby yet';$('#ns').textContent=d?(d.chat?'Pick photos or files of any size.':sent[low(d.user)]?'Friend request sent. Waiting for an answer.':'Add them as a friend to chat without internet.'):'Join the same Wi-Fi or hotspot and open Buzz on both phones.';const b=$('[data-n=chat]');b.lastChild.textContent=d&&!d.chat?'Add':'Chat'}
-$$('[data-n]').forEach(b=>b.onclick=async()=>{const d=dev(),k=b.dataset.n;if(!d)return toast('Nobody is nearby yet');if(!d.chat){if(k!=='chat')return toast(`Add ${d.name} as a friend first`);const r=await nat({c:'request',pub:d.pub});if(r.ok)sent[low(d.user)]=1;toast(r.ok?`Request sent to ${d.name}`:why(r.error));return nearLine()}if(k==='chat')return openChat(d.chat);if(k==='call')return startCall(CH[d.chat],false,$('button.dev.sel .av'));nearSend=d.chat;nat({c:'pick',kind:k})});
+$$('.acts [data-n]').forEach(b=>b.onclick=async()=>{const d=dev(),k=b.dataset.n;if(!d)return toast('Nobody is nearby yet');if(!d.chat){if(k!=='chat')return toast(`Add ${d.name} as a friend first`);const r=await nat({c:'request',pub:d.pub});if(r.ok)sent[low(d.user)]=1;toast(r.ok?`Request sent to ${d.name}`:why(r.error));return nearLine()}if(k==='chat')return openChat(d.chat);if(k==='call')return startCall(CH[d.chat],false,$('button.dev.sel .av'));nearSend=d.chat;nat({c:'pick',kind:k})});
 async function sendNearPicked(l){const i=nearSend;nearSend=null;openChat(i);await wait(500);for(const p of l){const r=await nat({c:'media',chat:i,id:id()+id(),token:p.token});if(!r.ok)toast(why(r.error))}}
 
 /* ---- friends and sign-up ---- */
@@ -1514,6 +1535,73 @@ const soloHang=EV.hangup;EV.hangup=()=>gc.id?gcLeave('You left the call'):soloHa
 
 EV.wallpaper=e=>{if(e.preset!==undefined)keep('wall:'+e.chat,e.preset);if(e.v)walls[e.chat]=e.v;else delete walls[e.chat];if(here==='chat'&&openId===e.chat)paintWall(e.chat);toast(e.preset===undefined?'Wallpaper set':'Wallpaper changed')};
 loadWalls();
+
+/* ---- view once, disappearing messages, locked chats, XO, stories, sending the app ---- */
+const plainMsgOf=msgOf;
+msgOf=m=>{const o=plainMsgOf(m);if(m.k==='game')o.txt=m.text;if(m.once){o.k='once';o.once=m.once;o.url=`/media/${m.id}?type=image/jpeg`}return o};
+const xoWin=b=>['012','345','678','036','147','258','048','246'].map(l=>[...l].map(i=>b[i]).join('')).find(t=>t==='XXX'||t==='OOO')?.[0];
+const plainBubble=bubble;
+bubble=m=>{if(m.k!=='once'&&m.k!=='game')return plainBubble(m);
+ const d=mk('div','bub glass'+(m.me?' me':''));d.dataset.id=m.id;d.tabIndex=0;const meta=`<span class="meta">${esc(m.t)} ${ticks(m)}</span>`,who=m.who&&!m.me?`<span class="who" style="color:var(--pop3)">${esc(m.who)}</span>`:'';
+ if(m.k==='once'){const label=m.me?'View once photo':m.once==='seen'?'Opened':'Tap to see once';d.innerHTML=who+`<button class="oncebtn">${ic(m.once==='seen'?'ok':'image')}<span>${label}</span></button>`+meta;d.querySelector('button').onclick=()=>{if(!m.me&&m.once!=='seen'&&!sup&&!rx)openOnce(m)}}
+ else{const mark=m.txt[0],b=m.txt.slice(1),win=xoWin(b),full=!b.includes('-'),turn=(b.split('X').length===b.split('O').length?'X':'O')===mark;
+  d.innerHTML=`<b>XO</b><div class="sm">${win?(win===mark?'You won':'You lost'):full?'Draw':turn?`Your turn (${mark})`:'Waiting for their move'}</div><div class="xo">${[...b].map((v,i)=>`<button data-x="${i}" aria-label="Square ${i+1} ${v==='-'?'empty':v}">${v==='-'?'':v}</button>`).join('')}</div>`+meta;
+  d.querySelector('.xo').onclick=async e=>{const c=e.target.closest('[data-x]');if(!c||sup||rx||!turn||win||b[c.dataset.x]!=='-')return;const r=await nat({c:'game_move',id:m.id,i:+c.dataset.x});if(!r.ok)toast(why(r.error))}}
+ if(m.r){d.classList.add('has');d.append(chip(m))}return d};
+const extraMenu=menuFor;
+menuFor=m=>{extraMenu(m);if(m.k==='once'||m.k==='game'){AC[1].style.display='none';$('#rx-fw').hidden=true}};
+function openOnce(m){nat({c:'secure',on:true});const d=mk('div','',`<img src="${m.url}" alt="View once photo" draggable="false"><div class="head"><b>Seen once, then gone</b><button class="ic" aria-label="Close">${ic('x')}</button></div>`);d.id='once';$('#app').append(d);d.querySelector('button').onclick=closeOnce;d.dataset.id=m.id}
+function closeOnce(){const d=$('#once');if(!d)return;const id=d.dataset.id;d.remove();nat({c:'once_done',id});nat({c:'secure',on:false})}
+
+/* the "once" switch sits in the tray when photos are about to be sent */
+let onceOn=false;const plainTray=tray;
+tray=()=>{plainTray();if(!picked.length||!picked.every(p=>/^image\//.test(p.f.mime||''))){onceOn=false;return}const t=$('#tray');if(t.querySelector('.ov'))return;const b=mk('button','ov','Once');b.setAttribute('aria-pressed',onceOn);b.setAttribute('aria-label','Can be seen only once');b.onclick=()=>{onceOn=!onceOn;b.setAttribute('aria-pressed',onceOn);toast(onceOn?'They can see it one time only':'Normal photo')};t.querySelector('.ic').before(b)};
+sendPicked=async()=>{const i=openId,l=picked,once=onceOn;onceOn=false;picked=[];tray();micIcon();for(const p of l){const m=id()+id(),r=await nat({c:'media',chat:i,id:m,token:p.token,once});if(!r.ok)toast(why(r.error))}if(inp.value.trim())send()};
+
+/* timer, lock and XO live in the chat's settings */
+const TIMES=[[0,'Off'],[3600,'1 hour'],[86400,'24 hours'],[604800,'7 days']];
+const plainOptions=chatOptions;
+chatOptions=(s,c)=>{plainOptions(s,c);const w=s.querySelector('#wp');
+ w.insertAdjacentHTML('afterend',`<button class="big q" id="tm" style="margin-bottom:8px">Disappearing messages: ${TIMES.find(t=>t[0]===c.ttl)?.[1]||'Off'}</button><button class="big q" id="lk" style="margin-bottom:8px">${c.locked?'Remove chat lock':'Lock this chat'}</button>${c.group?'':'<button class="big q" id="xg" style="margin-bottom:8px">Play XO</button>'}`);
+ s.querySelector('#tm').onclick=()=>closeSheet().then(()=>{const t=sheet('Disappearing messages',`<p class="mut" style="margin-bottom:12px">New messages are removed from both phones after this time. Someone can still take a screenshot.</p>`+TIMES.map(x=>`<button class="choice" role="radio" aria-checked="${x[0]===c.ttl}" data-t="${x[0]}"><span class="dot"></span>${x[1]}</button>`).join(''));t.querySelectorAll('[data-t]').forEach(b=>b.onclick=async()=>{closeSheet();const r=await nat({c:'set_ttl',chat:c.id,secs:+b.dataset.t});if(!r.ok)toast(why(r.error))})});
+ s.querySelector('#lk').onclick=async()=>{const on=!c.locked,r=await nat({c:'chat_lock',chat:c.id,on});if(!r.ok){if(r.error)toast(why(r.error));return}c.locked=on;closeSheet();renderChats();toast(on?'Chat locked':'Lock removed')};
+ const x=s.querySelector('#xg');if(x)x.onclick=async()=>{await closeSheet();const r=await nat({c:'game_new',chat:c.id,id:id()+id()});if(!r.ok)toast(why(r.error))}};
+EV.ttl=e=>{if(CH[e.chat])CH[e.chat].ttl=e.secs};
+const unlockedOpen=openChat;
+openChat=async i=>{if(CH[i]?.locked&&!(await nat({c:'chat_unlock',chat:i})).ok)return;unlockedOpen(i)};
+let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)awayAt=Date.now();else if(here==='chat'&&CH[openId]?.locked&&Date.now()-awayAt>30000){closeSheet();go('chats')}});
+
+/* stories */
+let stories=[];
+const strip=mk('div');strip.id='stories';$('.pins').before(strip);
+const storyGroups=()=>{const g=new Map();for(const s of stories){const k=s.me?'me':s.chat;if(!k)continue;g.has(k)?g.get(k).push(s):g.set(k,[s])}return g};
+function paintStories(){const g=storyGroups(),mine=g.get('me');g.delete('me');
+ const one=(k,l,name,av)=>`<button data-s="${k}"><span class="r ${l.every(s=>s.seen)?'seen':''}">${avatar(av)}</span><span class="ell">${esc(name)}</span></button>`;
+ strip.innerHTML=`<button data-add-story><span class="r add">${avatar({...ME,on:false})}</span><span class="ell">Add story</span></button>`+(mine?one('me',mine,'Your story',{...ME,on:false}):'')+[...g].map(([k,l])=>one(k,l,l[0].name||'',{name:l[0].name,color:l[0].color,photo:l[0].photo})).join('')}
+EV.stories=e=>{stories=e.list;paintStories()};
+const loadStories=async()=>{const r=await nat({c:'stories'});stories=r.list||[];paintStories()};
+strip.onclick=e=>{if(e.target.closest('[data-add-story]'))return storySheet();const b=e.target.closest('[data-s]');if(b){const l=storyGroups().get(b.dataset.s);if(l){const k=l.findIndex(s=>!s.seen);viewStory(l,Math.max(0,k))}}};
+const STORY_COLORS=['#5b3df5','#0f7f8c','#b0336f','#a4561c','#2f6b45','#111122'];
+function storySheet(){let col=STORY_COLORS[0];const s=sheet('New story',`<p class="mut" style="margin-bottom:10px">Your friends see it for 24 hours.</p><div class="field"><input id="st" maxlength="300" placeholder="Write something" aria-label="Story text" dir="auto"></div><div style="display:flex;gap:10px;margin:12px 0">${STORY_COLORS.map((c,i)=>`<button data-c="${c}" aria-label="Colour ${i+1}" style="width:40px;height:40px;border-radius:50%;background:${c};border:2px solid ${i?'transparent':'var(--fg)'}"></button>`).join('')}</div><button class="big a" id="sp">Share text</button><button class="big q" id="si" style="margin-top:8px">Share a photo</button>`);
+ s.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{col=b.dataset.c;s.querySelectorAll('[data-c]').forEach(x=>x.style.borderColor=x===b?'var(--fg)':'transparent')});
+ s.querySelector('#sp').onclick=async()=>{const text=s.querySelector('#st').value.trim();if(!text)return toast('Write something first');await nat({c:'story_add',text,color:col});closeSheet()};
+ s.querySelector('#si').onclick=()=>{closeSheet();nat({c:'pick',kind:'story'})}}
+let storyT=0;
+function closeStory(){clearTimeout(storyT);$('#story')?.remove();loadStories()}
+function viewStory(l,k){clearTimeout(storyT);$('#story')?.remove();const s=l[k];if(!s)return closeStory();
+ const d=mk('div','',(s.img?`<img src="/media/${s.id}?type=image/jpeg" alt="Story">`:`<p dir="auto">${esc(s.text)}</p>`)+`<div class="time"><i></i></div><div class="head"><b>${s.me?'Your story':esc(s.name||'')} <span class="sm">${esc(when(s.at))}</span></b>${s.me?'<button class="pill q" data-del>Delete</button>':''}<button class="ic" data-x aria-label="Close">${ic('x')}</button></div>`);
+ d.id='story';if(!s.img)d.style.background=s.bg||STORY_COLORS[0];$('#app').append(d);
+ d.querySelector('.time i').animate([{width:'0'},{width:'100%'}],{duration:6000,fill:'forwards'});storyT=setTimeout(()=>viewStory(l,k+1),6000);
+ d.onclick=e=>{if(e.target.closest('[data-x]'))return closeStory();if(e.target.closest('[data-del]')){nat({c:'story_remove',id:s.id});return closeStory()}viewStory(l,e.clientX<innerWidth*.3?Math.max(0,k-1):k+1)};
+ if(!s.me){s.seen=true;nat({c:'story_seen',id:s.id})}}
+
+/* sending the app itself */
+const shareApp=()=>{toast('Choose Bluetooth or Quick Share');nat({c:'share_app'})};
+$('#r-apk').onclick=shareApp;
+const plainSign=signScreen;signScreen=()=>{plainSign();const b=mk('button','big','Send Buzz to a friend');b.style.marginTop='4px';b.onclick=shareApp;$('#noacc').before(b)};
+const plainBack=goBack;goBack=()=>{if($('#once')){closeOnce();return true}if($('#story')){closeStory();return true}return plainBack()};
+const plainStart=startApp;startApp=async()=>{await plainStart();if(ME.ready)loadStories()};
+const plainJoined=joined;joined=()=>{plainJoined();loadStories()};
 
 const first=$('#'+q.get('screen'))?q.get('screen'):'sign';if(NATIVE)startApp();else if(first==='chat')openChat(q.get('chat')||'sahel');else go(first);
 if(q.get('pane'))$$('.tabs button')[+q.get('pane')].click();

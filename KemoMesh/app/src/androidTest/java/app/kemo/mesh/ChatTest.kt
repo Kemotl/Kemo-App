@@ -297,6 +297,30 @@ class ChatTest {
     }
 
     /** People who already have version 1 must keep their chats when they update. */
+    @Test fun storiesGamesAndVanishingMessages() {
+        val (a, b) = friends("sto", "ry", 47410)
+        fun Person.stories() = ok("c" to "stories").getJSONArray("list")
+
+        a.ok("c" to "story_add", "text" to "good morning", "color" to "#5b3df5")
+        until("the story") { b.stories().length() == 1 }
+        assertEquals("good morning", b.stories().getJSONObject(0).getString("text"))
+        a.ok("c" to "story_remove", "id" to a.stories().getJSONObject(0).getString("id"))
+        until("the story to be taken back") { b.stories().length() == 0 }
+
+        a.ok("c" to "game_new", "chat" to a.chat(b.space), "id" to "game1")
+        until("the game") { b.read { it.msg("game1") } != null }
+        assertFalse(b.ask("c" to "game_move", "id" to "game1", "i" to 0).getBoolean("ok")) // not their turn
+        a.ok("c" to "game_move", "id" to "game1", "i" to 4)
+        until("the move") { b.read { it.msg("game1")!!.text } == "O----X----" }
+
+        a.ok("c" to "set_ttl", "chat" to a.chat(b.space), "secs" to 3600)
+        val id = a.say(b.space, "gone soon")
+        until("the timer on both phones") { b.read { it.get("exp:$id") } != null }
+        for (p in listOf(a, b)) p.read { db -> db.set("exp:$id", "1|" + db.get("exp:$id")!!.substringAfter('|')); p.engine.sweep() }
+        assertNull(a.read { it.msg(id) })
+        assertNull(b.read { it.msg(id) })
+    }
+
     @Test fun oldDatabaseIsUpgraded() {
         val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val key = ByteArray(32) { 7 }

@@ -83,6 +83,8 @@ class Engine(
         if ((me != null || restoring) && db.get("replaced") == null) connect()
         loop.every(4000) { pump(); pull() }
         loop.every(60_000) { autoBackup(false) }
+        sweep()
+        loop.every(5_000) { sweep() }
     }
 
     fun stop() {
@@ -228,7 +230,41 @@ class Engine(
                 ok()
             }
             "send" -> { send(chat!!, m.getString("id"), m.getString("text"), m.optJSONObject("q")); ok() }
-            "media" -> { media(chat!!, m.getString("id"), picked.remove(m.getString("token")) ?: return@post no("The file is no longer available")); ok() }
+            "media" -> {
+                val p = picked.remove(m.getString("token")) ?: return@post no("The file is no longer available")
+                if (m.optBoolean("once") && p.mime.startsWith("image/")) once(chat!!, m.getString("id"), p, answer) else { media(chat!!, m.getString("id"), p); ok() }
+            }
+            "once_done" -> {
+                val old = db.msg(m.getString("id"))
+                if (old != null && !old.mine && db.get("once:${old.id}") != null) { db.set("once:${old.id}", "seen"); files.delete(old.id); tell("t" to "update", "chat" to old.chat, "msg" to message(old)) }
+                ok()
+            }
+            "set_ttl" -> {
+                val s = m.getInt("secs")
+                if (s !in TTLS) no("bad_time") else { setTtl(chat!!, s); queue(chat, obj("t" to "ttl", "s" to s)); ok() }
+            }
+            "stories" -> ok("list" to stories())
+            "story_add" -> { addStory(Packet.NONE, m.optString("text"), m.optString("color")); ok() }
+            "story_seen" -> { story(m.getString("id"))?.let { db.set("story:${m.getString("id")}", it.put("seen", true).toString()) }; ok() }
+            "story_remove" -> { removeStory(m.getString("id")); ok() }
+            "game_new" -> {
+                val id = m.getString("id")
+                if (!validId(id) || db.contact(chat!!)?.friend != true) no("You are not friends")
+                else {
+                    db.transaction { db.add(Msg(id, chat, true, "game", "X" + "-".repeat(9))); queue(chat, obj("t" to "game", "id" to id, "at" to System.currentTimeMillis()), id = id) }
+                    tell("t" to "msg", "chat" to chat, "msg" to message(db.msg(id)!!)); ok()
+                }
+            }
+            "game_move" -> {
+                val old = db.msg(m.getString("id"))
+                val i = m.getInt("i")
+                val next = old?.takeIf { it.kind == "game" }?.let { Game.move(it.text, it.text[0], i) }
+                if (old == null || next == null) no("That move is not allowed")
+                else {
+                    db.transaction { db.setText(old.id, next); queue(old.chat, obj("t" to "move", "id" to old.id, "i" to i)) }
+                    tell("t" to "update", "chat" to old.chat, "msg" to message(db.msg(old.id)!!)); ok()
+                }
+            }
             "voice" -> {
                 val f = files.of(m.getString("id"))
                 f.writeBytes(Base64.decode(m.getString("data"), Base64.DEFAULT))
@@ -417,6 +453,7 @@ class Engine(
     /** Sends a copy of a message to another friend. Returns why not, or null when it is on its way. */
     private fun forward(from: String, chat: String): String? {
         val old = db.msg(from) ?: return "That message is gone"
+        if (db.get("once:${old.id}") != null || old.kind == "game") return "This cannot be forwarded"
         if (db.contact(chat)?.friend != true && db.group(chat) == null) return "You are not friends"
         val id = UUID.randomUUID().toString()
         when {
@@ -753,7 +790,7 @@ class Engine(
     }
 
     private fun groupJson(g: Group, msgs: Boolean) = obj("id" to g.id, "name" to g.name, "color" to g.color, "group" to g.members.size, "admin" to (pub in g.admins), "on" to false,
-        "muted" to (db.get("mute:${g.id}") != null), "unread" to db.unread(g.id).count { it.kind != "note" },
+        "muted" to (db.get("mute:${g.id}") != null), "locked" to (db.get("lock:${g.id}") != null), "ttl" to ttlOf(g.id), "unread" to db.unread(g.id).count { it.kind != "note" },
         "members" to JSONArray(g.members.map { obj("pub" to it.pub, "name" to (db.byPub(it.pub)?.name ?: it.name), "user" to it.user, "color" to it.color, "admin" to (it.pub in g.admins), "me" to (it.pub == pub)) }),
         "msgs" to if (msgs) JSONArray(db.messages(g.id).map { message(it) }) else null)
 
@@ -775,7 +812,7 @@ class Engine(
     }
 
     /** Small things travel inside the message, so they reach friends who are offline. Large ones are fetched piece by piece. */
-    private fun file(m: Msg) {
+    private fun file(m: Msg, once: Boolean = false) {
         val f = files.of(m.id)
         val inline = m.size <= INLINE
         val blob = if (inline) f.readBytes() else if (m.mime.startsWith("image/")) files.preview(f) else if (m.mime.startsWith("video/")) files.videoPreview(f) else Packet.NONE
@@ -784,13 +821,15 @@ class Engine(
         db.transaction {
             db.add(saved)
             queue(m.chat, obj("t" to "media", "id" to m.id, "kind" to m.kind, "name" to m.name, "size" to m.size, "mime" to m.mime, "dur" to m.dur,
-                "lv" to m.levels, "inline" to inline, "at" to m.at), blob, m.id)
+                "lv" to m.levels, "inline" to inline, "once" to if (once) true else null, "at" to m.at), blob, m.id)
         }
         tell("t" to "update", "chat" to m.chat, "msg" to message(saved))
     }
 
     private fun queue(chat: String, j: JSONObject, blob: ByteArray = Packet.NONE, id: String = UUID.randomUUID().toString()) {
         val g = db.group(chat)
+        val ttl = ttlOf(chat)
+        if (ttl > 0 && j.optString("t") in VANISHING) { j.put("ttl", ttl); expire(j.getString("id"), chat, ttl) }
         if (g == null) db.queue(id, chat, Packet(j, blob).bytes())
         else {
             val body = Packet(j.put("g", chat), blob).bytes()
@@ -798,6 +837,93 @@ class Engine(
         }
         dirty = true
         loop.post { pump() }
+    }
+
+    // ---------- messages that vanish ----------
+    private fun ttlOf(chat: String) = db.get("ttl:$chat")?.toIntOrNull() ?: 0
+    private fun expire(id: String, chat: String, secs: Int) = db.set("exp:$id", "${System.currentTimeMillis() + secs * 1000L}|$chat")
+
+    private fun setTtl(chat: String, secs: Int) {
+        db.set("ttl:$chat", if (secs == 0) null else secs.toString())
+        val words = when (secs) { 0 -> "Disappearing messages are off"; 3600 -> "New messages disappear after 1 hour"; 86400 -> "New messages disappear after 24 hours"; else -> "New messages disappear after 7 days" }
+        val note = Msg(UUID.randomUUID().toString(), chat, false, "note", words)
+        db.add(note)
+        tell("t" to "ttl", "chat" to chat, "secs" to secs)
+        tell("t" to "msg", "chat" to chat, "msg" to message(note))
+    }
+
+    /** Removes messages and stories whose time is over, also those that ran out while the app was closed. */
+    fun sweep() {
+        val now = System.currentTimeMillis()
+        for ((id, v) in db.keys("exp:")) {
+            val (at, chat) = v.split('|', limit = 2)
+            if (at.toLong() > now) continue
+            db.set("exp:$id", null)
+            db.set("once:$id", null)
+            if (db.msg(id) == null) continue
+            db.delete(id); files.delete(id); alerts?.clear(chat); dirty = true
+            tell("t" to "remove", "chat" to chat, "id" to id)
+        }
+        var gone = false
+        for ((id, v) in db.keys("story:")) {
+            val s = JSONObject(v)
+            val from = s.optString("from")
+            if (now - s.getLong("at") < DAY && (from.isEmpty() || db.byPub(from)?.friend == true)) continue
+            db.set("story:$id", null); files.delete(id); gone = true
+        }
+        if (gone) tell("t" to "stories", "list" to stories())
+    }
+
+    private fun once(chat: String, id: String, p: Picked, answer: (JSONObject) -> Unit) {
+        require(validId(id))
+        work.execute {
+            val jpg = files.wallpaper(p.file) // small enough to travel inside the message, so nothing has to be kept to send it later
+            p.file.delete()
+            loop.post {
+                if (jpg == null || jpg.size > INLINE) return@post answer(obj("ok" to false, "error" to "bad_photo"))
+                db.set("once:$id", "sent")
+                val f = files.of(id)
+                f.writeBytes(jpg)
+                file(Msg(id, chat, true, "photo", name = ONCE, size = jpg.size.toLong(), mime = "image/jpeg", path = f.path), once = true)
+                f.delete()
+                answer(obj("ok" to true))
+            }
+        }
+    }
+
+    // ---------- stories: seen by friends for one day ----------
+    private fun story(id: String) = db.get("story:$id")?.let { JSONObject(it) }
+
+    private fun stories() = JSONArray(db.keys("story:").map { (id, v) ->
+        val s = JSONObject(v)
+        val c = s.optString("from").takeIf { it.isNotEmpty() }?.let { db.byPub(it) }
+        obj("id" to id, "chat" to c?.id, "me" to s.optString("from").isEmpty(), "name" to c?.name, "color" to c?.color, "photo" to c?.photo,
+            "at" to s.getLong("at"), "text" to s.optString("text"), "bg" to s.optString("color"), "img" to files.of(id).exists(), "seen" to s.optBoolean("seen"))
+    }.sortedBy { it.getLong("at") })
+
+    fun addStory(jpg: ByteArray, text: String, color: String) = loop.post {
+        val words = text.trim().take(300)
+        if (jpg.isEmpty() && words.isEmpty() || jpg.size > 200_000) return@post
+        val id = UUID.randomUUID().toString()
+        val at = System.currentTimeMillis()
+        if (jpg.isNotEmpty()) files.of(id).writeBytes(jpg)
+        db.set("story:$id", obj("from" to "", "at" to at, "text" to words, "color" to Lan.color(color)).toString())
+        toFriends(id, Packet(obj("t" to "story", "id" to id, "at" to at, "text" to words, "color" to Lan.color(color)), jpg))
+        tell("t" to "stories", "list" to stories())
+    }
+
+    private fun friendsList() = db.contacts().filter { it.friend }
+    private fun toFriends(id: String, p: Packet) {
+        friendsList().forEachIndexed { i, c -> db.queue("${id}_s$i", c.id, p.bytes()) }
+        loop.post { pump() }
+    }
+
+    private fun removeStory(id: String) {
+        if (story(id)?.optString("from") != "") return
+        db.set("story:$id", null); files.delete(id)
+        for (i in friendsList().indices) db.done("${id}_s$i")
+        toFriends(UUID.randomUUID().toString(), Packet(obj("t" to "unstory", "id" to id)))
+        tell("t" to "stories", "list" to stories())
     }
 
     /** The wallpaper of a chat is the same on both sides, so tell the others. */
@@ -918,6 +1044,24 @@ class Engine(
         val sender = if (g != null) c.pub else null
         fun theirs(m: Msg) = m.chat == chat && !m.mine && (g == null || m.sender == c.pub)
         when (p.type) {
+            "ttl" -> { val s = j.getInt("s"); if (s in TTLS && s != ttlOf(chat)) setTtl(chat, s) }
+            "story" -> if (validId(id) && db.firstTime(id)) {
+                val jpg = p.blob
+                if (System.currentTimeMillis() - time >= DAY || jpg.size > 200_000) return
+                if (jpg.isNotEmpty() && (jpg.size < 3 || jpg[0] != 0xff.toByte() || jpg[1] != 0xd8.toByte())) return
+                if (jpg.isNotEmpty()) files.of(id).writeBytes(jpg)
+                db.set("story:$id", obj("from" to c.pub, "at" to time, "text" to j.optString("text").take(300), "color" to Lan.color(j.optString("color"))).toString())
+                tell("t" to "stories", "list" to stories())
+            }
+            "unstory" -> if (validId(id)) {
+                db.firstTime(id)
+                if (story(id)?.optString("from") == c.pub) { db.set("story:$id", null); files.delete(id); tell("t" to "stories", "list" to stories()) }
+            }
+            "game" -> if (g == null && validId(id) && db.firstTime(id)) arrived(c, Msg(id, chat, false, "game", "O" + "-".repeat(9), at = time, status = Msg.READ, unread = true))
+            "move" -> db.msg(id)?.takeIf { it.chat == chat && it.kind == "game" }?.let {
+                val next = Game.move(it.text, if (it.text[0] == 'X') 'O' else 'X', j.getInt("i")) ?: return
+                db.setText(id, next); tell("t" to "update", "chat" to chat, "msg" to message(db.msg(id)!!))
+            }
             "wall" -> {
                 val jpg = p.blob
                 val preset = j.optString("w").take(30)
@@ -928,6 +1072,7 @@ class Engine(
             "text" -> if (validId(id) && db.firstTime(id)) arrived(c, Msg(id, chat, false, "text", j.getString("text"), quote = j.optJSONObject("q")?.toString(), at = time, status = Msg.READ, unread = true, sender = sender))
             "media" -> if (validId(id) && db.firstTime(id)) {
                 val inline = j.getBoolean("inline")
+                if (inline && j.optBoolean("once")) db.set("once:$id", "new")
                 val size = if (inline) p.blob.size.toLong() else j.getLong("size").coerceAtLeast(1)
                 val kind = j.getString("kind").takeIf { it in setOf("photo", "file", "voice") } ?: return
                 if (inline) files.of(id).writeBytes(p.blob) else if (p.blob.isNotEmpty()) files.thumb(id).writeBytes(p.blob)
@@ -978,6 +1123,8 @@ class Engine(
                 tell("t" to "signal", "chat" to c.id, "s" to s)
             }
         }
+        val ttl = j.optInt("ttl")
+        if (ttl in TTLS && ttl > 0 && p.type in VANISHING && db.get("exp:$id") == null && db.msg(id)?.let { !it.mine && it.chat == chat } == true) expire(id, chat, ttl)
     }
 
     private fun arrived(c: Contact, m: Msg) {
@@ -987,8 +1134,11 @@ class Engine(
         if (visible && openChat == m.chat) read(m.chat) else if (db.get("mute:${m.chat}") != null) return else if (visible) alerts?.tone()
         else {
             val g = db.group(m.chat)
-            if (g == null) alerts?.message(c, db.unread(c.id))
-            else alerts?.message(Contact(g.id, "", null, "", g.name, g.color, true), db.unread(g.id).map { if (it.kind == "text") it.copy(text = "${nameOf(it.sender)}: ${it.text}") else it })
+            val who = if (g == null) c else Contact(g.id, "", null, "", g.name, g.color, true)
+            val news = db.unread(who.id)
+            // a locked chat must not show its words on the lock screen
+            alerts?.message(who, if (db.get("lock:${m.chat}") != null) news.map { it.copy(kind = "text", text = "New message") }
+                else if (g == null) news else news.map { if (it.kind == "text") it.copy(text = "${nameOf(it.sender)}: ${it.text}") else it })
         }
     }
 
@@ -1071,14 +1221,18 @@ class Engine(
     private fun person(p: Profile) = obj("user" to p.user, "name" to p.name, "color" to p.color, "photo" to p.photo)
     private fun request(r: Request) = obj("pub" to r.pub, "user" to r.user, "name" to r.name, "color" to r.color)
     private fun peersJson() = JSONArray(lan.peers().map { p -> person(p.profile).put("photo", p.profile.photo ?: db.byPub(p.profile.pub)?.photo).put("pub", p.profile.pub).put("chat", db.byPub(p.profile.pub)?.takeIf { it.friend }?.id) })
-    private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "on" to reachable(c), "near" to lan.sees(c.pub), "muted" to (db.get("mute:${c.id}") != null), "unread" to db.unread(c.id).count { it.kind != "note" }, "photo" to c.photo,
+    private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "on" to reachable(c), "near" to lan.sees(c.pub), "muted" to (db.get("mute:${c.id}") != null), "locked" to (db.get("lock:${c.id}") != null), "ttl" to ttlOf(c.id), "unread" to db.unread(c.id).count { it.kind != "note" }, "photo" to c.photo,
         "safety" to Crypto.safetyNumber(key.pub, Base64.decode(c.pub, Base64.NO_WRAP)), "msgs" to if (msgs) JSONArray(db.messages(c.id).map { message(it) }) else null)
 
     private fun message(m: Msg) = obj("id" to m.id, "me" to m.mine, "k" to m.kind, "text" to m.text, "name" to m.name, "size" to m.size, "mime" to m.mime, "got" to m.got, "dur" to m.dur,
-        "lv" to m.levels?.let { JSONArray(it) }, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at, "ed" to m.edited, "who" to m.sender?.let { nameOf(it) }, "st" to m.status, "r" to m.reaction, "thumb" to files.thumb(m.id).exists(), "here" to (m.kind != "photo" && m.kind != "file" && m.kind != "voice" || files.of(m.id).exists()))
+        "once" to db.get("once:${m.id}"), "lv" to m.levels?.let { JSONArray(it) }, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at, "ed" to m.edited, "who" to m.sender?.let { nameOf(it) }, "st" to m.status, "r" to m.reaction, "thumb" to files.thumb(m.id).exists(), "here" to (m.kind != "photo" && m.kind != "file" && m.kind != "voice" || files.of(m.id).exists()))
 
     companion object {
         const val INLINE = 180 * 1024
+        const val ONCE = "View once photo"
+        private const val DAY = 24 * 3600_000L
+        private val TTLS = setOf(0, 3600, 86400, 604800)
+        private val VANISHING = setOf("text", "media", "sticker", "game")
         private const val PART = 240 * 1024
         const val QR = "buzz:1:"
         private val PER_MEMBER = Regex("_g\\d+$")
