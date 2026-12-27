@@ -22,11 +22,11 @@ class Tunnel(val host: InetAddress, private val wait: Int = 20, private val out:
     @Volatile private var open = true
 
     init {
+        socket.soTimeout = wait // before the thread starts: the tunnel may be closed at once
         thread(name = "call-tunnel", isDaemon = true) {
             val p = DatagramPacket(ByteArray(2048), 2048)
             val batch = ByteBuffer.allocate(MAX)
             var since = 0L
-            socket.soTimeout = wait
             while (open) {
                 try {
                     p.length = 2048
