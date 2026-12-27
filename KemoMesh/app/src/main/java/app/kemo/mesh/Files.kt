@@ -75,6 +75,21 @@ class Files(private val ctx: Context, space: String) {
         null // not a picture this phone can read
     }
 
+    /** A copy of a picture small enough to sit behind a chat, turned the right way up. */
+    fun wallpaper(f: File): ByteArray? = try {
+        val b = if (Build.VERSION.SDK_INT >= 28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f)) { d, info, _ ->
+            d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            d.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 1600))
+        } else {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.path, o)
+            BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = maxOf(1, maxOf(o.outWidth, o.outHeight) / 1600) })!!
+        }
+        ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
+    } catch (e: Exception) {
+        null
+    }
+
     private fun export(m: Msg): File {
         val safe = m.name.replace(Regex("[\\\\/:*?\"<>|\\p{Cc}]"), "_").trim('.', ' ').takeLast(100).ifEmpty { "file" }
         return File(shared, m.id).apply { mkdirs() }.let { File(it, safe) }.also { of(m.id).copyTo(it, overwrite = true) }

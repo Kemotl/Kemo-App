@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
                 if (r.url.host != HOST) return WebResourceResponse("text/plain", null, 403, "Blocked", emptyMap(), "".byteInputStream())
+                if (r.url.path?.startsWith("/wall/") == true) return wall(r.url.lastPathSegment.orEmpty())
                 return if (r.url.path?.startsWith("/media/") == true) media(r) else assets.shouldInterceptRequest(r.url)
             }
             override fun onPageFinished(v: WebView, url: String) = js(insets)
@@ -270,7 +271,9 @@ class MainActivity : ComponentActivity() {
         val e = engine ?: return
         when (m.optString("c")) {
             "intent" -> { answer(obj("ok" to true, "go" to goto)); goto = null }
-            "pick" -> { answer(obj("ok" to true)); pick(m.getString("kind")) }
+            "pick" -> { answer(obj("ok" to true)); wallFor = if (m.getString("kind") == "wallpaper") m.str("chat")?.takeIf { wallName.matches(it) } else null; pick(m.getString("kind")) }
+            "walls" -> answer(obj("ok" to true, "walls" to JSONObject().also { o -> File(filesDir, "wall").listFiles()?.forEach { o.put(it.name.removeSuffix(".jpg"), it.lastModified()) } }))
+            "wall_clear" -> { m.str("chat")?.takeIf { wallName.matches(it) }?.let { File(filesDir, "wall/$it.jpg").delete() }; answer(obj("ok" to true)) }
             "video_play" -> file(m, ::answer) { msg -> runOnUiThread { if (!isDestroyed) play(msg) } }
             "file_open" -> file(m, ::answer) { startActivity(e.files.open(it)) }
             "file_share" -> file(m, ::answer) { startActivity(e.files.share(it)) }
@@ -353,11 +356,17 @@ class MainActivity : ComponentActivity() {
         runCatching { File("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq").readText().trim().toInt() / 1000 }.getOrDefault(0)
     }
 
+    private fun wall(chat: String): WebResourceResponse {
+        val f = File(filesDir, "wall/$chat.jpg")
+        return if (wallName.matches(chat) && f.isFile) WebResourceResponse("image/jpeg", null, f.inputStream())
+        else WebResourceResponse("text/plain", null, 404, "Not found", emptyMap(), "".byteInputStream())
+    }
+
     private fun pick(kind: String) {
         ownPhoto = false
         when (kind) {
             "avatar_me" -> { ownPhoto = true; one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            "avatar" -> one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            "avatar", "wallpaper" -> one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             "photo" -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             "file" -> documents.launch(arrayOf("*/*"))
             "camera", "video" -> ask(listOf(Manifest.permission.CAMERA)) { ok ->
@@ -369,7 +378,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun take(uris: List<Uri>) {
+        val chat = wallFor
+        wallFor = null
         if (uris.isEmpty()) return
+        if (chat != null) { // a picture of my own behind one chat; it is kept on this phone only
+            work.execute {
+                try {
+                    val p = engine!!.files.import(uris.first())
+                    val jpg = engine!!.files.wallpaper(p.file)
+                    p.file.delete()
+                    val to = File(File(filesDir, "wall").apply { mkdirs() }, "$chat.jpg")
+                    to.writeBytes(jpg!!)
+                    runOnUiThread { if (!isDestroyed) js("window.fromEngine&&fromEngine(${obj("t" to "wallpaper", "chat" to chat, "v" to to.lastModified())})") }
+                } catch (x: Exception) {
+                    Log.w("buzz", "could not use that picture", x)
+                    runOnUiThread { if (!isDestroyed) js("window.fromEngine&&fromEngine({t:'toast',text:'That photo could not be used'})") }
+                }
+            }
+            return
+        }
         // My own profile photo is finished here, not in the page: Android may reload the page while the gallery is open.
         if (ownPhoto) {
             ownPhoto = false
@@ -454,6 +481,8 @@ class MainActivity : ComponentActivity() {
         const val HOST = "appassets.androidplatform.net"
         var unlocked = false // kept while the app's process lives, so turning the phone does not ask again
         var leftAt = 0L
+        private val wallName = Regex("[\\w-]{1,64}")
+        var wallFor: String? = null // the gallery was opened for this chat's wallpaper
         var ownPhoto = false // the gallery was opened to change my profile photo
     }
 }

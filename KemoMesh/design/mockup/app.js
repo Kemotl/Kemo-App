@@ -213,10 +213,14 @@ function finish(why){const c=call.c;if(!c)return;clearTimeout(call.w);clearInter
 $('#call .ctl .end').onclick=()=>{net({t:'hang',why:call.t0?'Call ended':call.out?'Missed call':'Call declined'});finish(call.t0?'Call ended':'Call cancelled')};
 $('#dec').onclick=()=>{net({t:'hang',why:'Call declined'});finish('Call declined')};$('#acc').onclick=()=>{net({t:'answer'});connected()};
 /* an incoming call can also be swiped: Accept up, Decline down; tapping still works */
-function swipeCall(b,dir){let y0=null,d=0,far=true;b.addEventListener('pointerdown',e=>{y0=e.clientY;d=0;far=true;b.setPointerCapture(e.pointerId)});
- b.addEventListener('pointermove',e=>{if(y0==null)return;d=Math.max(0,Math.min(130,dir*(e.clientY-y0)));b.style.translate=`0 ${dir*d}px`});
- const end=ok=>e=>{if(y0==null)return;y0=null;b.style.translate='';if(!ok||(d>10&&d<80))far=false;else if(d>=80&&navigator.vibrate)navigator.vibrate(30)};b.addEventListener('pointerup',end(true));b.addEventListener('pointercancel',end(false));
- b.addEventListener('click',e=>{if(!far){far=true;e.stopImmediatePropagation()}},true)}
+function swipeCall(b,dir){let y0=null,d=0,mute=0;b.addEventListener('pointerdown',e=>{y0=e.clientY;d=0;b.classList.add('held');try{b.setPointerCapture(e.pointerId)}catch(x){}});
+ b.addEventListener('pointermove',e=>{if(y0==null)return;d=Math.max(0,Math.min(150,dir*(e.clientY-y0)));b.style.translate=`0 ${dir*d}px`;b.style.scale=1+Math.min(d,90)/300;b.classList.toggle('ready',d>=70)});
+ /* a finger that drags gets no click from Android, so the swipe itself presses the button */
+ const end=ok=>()=>{if(y0==null)return;y0=null;const from=b.style.translate||'0 0',s=b.style.scale||1;b.style.translate=b.style.scale='';b.classList.remove('held','ready');if(d<=10&&ok)return;mute=Date.now()+500;
+  if(ok&&d>=70){navigator.vibrate?.(30);an(b,[{translate:from,scale:s,opacity:1},{translate:`0 ${dir*220}px`,scale:1.4,opacity:0}],{duration:240,easing:'ease-in'});setTimeout(()=>{mute=0;b.click()},200)}
+  else an(b,[{translate:from,scale:s},{translate:'0 0',scale:1}],{duration:420,easing:'cubic-bezier(.2,1.6,.4,1)'})};
+ b.addEventListener('pointerup',end(true));b.addEventListener('pointercancel',end(false));
+ b.addEventListener('click',e=>{if(e.isTrusted&&Date.now()<mute){e.preventDefault();e.stopImmediatePropagation()}},true)}
 swipeCall($('#acc'),-1);swipeCall($('#dec'),1);
 $$('#call .ctl [data-c]').forEach(b=>b.onclick=()=>{const o=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',o);an(b,[{scale:.7,rotate:'-14deg'},{scale:1,rotate:'0deg'}],{duration:480});if(b.dataset.c==='vid'){call.vid=o||call.vid;const v=$('.self');cs.classList.toggle('vid',o);if(o){v.hidden=false;an(v,[{scale:0,transformOrigin:'50% 400%'},{scale:1,transformOrigin:'50% 400%'}],{duration:640})}else an(v,[{scale:1},{scale:0}],{duration:200,easing:'ease-in'}).then(()=>v.hidden=true)}});
 $('#ch-call').onclick=()=>startCall(CH[openId],false,$('#ch-av'));$('#ch-vid').onclick=()=>startCall(CH[openId],true,$('#ch-av'));$('#newcall').onclick=()=>whoSheet('Call a friend',c=>startCall(c,false,$('#newcall')));

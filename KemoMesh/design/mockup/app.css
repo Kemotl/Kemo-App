@@ -255,3 +255,27 @@ html[data-gfx=low] #cback{filter:none;opacity:.35}
 #gc .gcbar .end,#gc .gcbar .no{background:#f0294d}#gc .gcbar .yes{background:var(--pop);color:var(--on-pop)}
 #gc [hidden]{display:none}
 @keyframes gcin{from{opacity:0;scale:.8}}
+
+/* the person in the middle of the call screen, big */
+#call:not(.vid) .chd,#call:not([data-st=on]) .chd{top:41%;translate:0 -50%;flex-direction:column;justify-content:center;text-align:center;gap:18px}
+#call:not(.vid) .chd .av,#call:not([data-st=on]) .chd .av{width:164px!important;height:164px!important;font-size:64px!important;border-width:3px!important;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+#call:not(.vid) .chd h1,#call:not([data-st=on]) .chd h1{font-size:36px;line-height:1.15}
+#call:not(.vid) .chd p,#call:not([data-st=on]) .chd p{font-size:18px;opacity:.85;margin-top:4px}
+#call .ctl{left:12px;right:12px;width:auto;box-sizing:border-box;bottom:calc(16px + var(--nb,0px));padding:16px 14px;border-radius:40px;justify-content:space-evenly;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(24px)}
+/* swipe to answer or decline */
+.ans button,#gc .gcbar .yes,#gc .gcbar .no{touch-action:none;user-select:none}
+.ans button.ready span,#gc .gcbar button.ready{box-shadow:0 0 0 14px rgba(255,255,255,.25)}
+.ans button span{transition:box-shadow .2s}
+.ans button::before{content:'︿';font-size:20px;line-height:12px;opacity:.8}
+#dec::before{content:'﹀'}
+html:not([data-motion=low]) .ans button::before{animation:nudge-up 1.2s ease-in-out infinite}
+html:not([data-motion=low]) #dec::before{animation-name:nudge-down}
+html:not([data-motion=low]) #acc:not(.held) span{animation:nudge-up 1.2s ease-in-out infinite}
+html:not([data-motion=low]) #dec:not(.held) span{animation:nudge-down 1.2s ease-in-out infinite}
+@keyframes nudge-up{50%{translate:0 -12px}}
+@keyframes nudge-down{50%{translate:0 8px}}
+#gc header{display:grid;justify-items:center;gap:4px}
+#gc header .av{display:none}
+#gc.ring header{margin:auto 0;gap:14px}
+#gc.ring header .av{display:grid;width:164px;height:164px;font-size:64px}
+#gc.ring h1{font-size:36px}#gc.ring .grid{display:none}

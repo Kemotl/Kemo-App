@@ -76,8 +76,12 @@ $('#rx-ed').onclick=()=>{const m=rx.m;closeRx();editing={chat:openId,id:m.id};qu
 const plainSend=send;
 send=()=>{if(!editing)return plainSend();const e=editing,text=inp.value.trim();if(!text)return;stopEdit();nat({c:'edit',id:e.id,text}).then(r=>{if(r.ok)upsert(e.chat,r.msg);else toast(why(r.error))})};
 const openPlain=openChat;openChat=i=>{stopEdit();openPlain(i);if(openId!==i)return;paintWall(i);};
-function paintWall(i){$('#chat').style.background=WALLS.find(w=>w[0]===kept('wall:'+i,'Theme'))?.[1]||''}
-function wallSheet(i){const s=sheet('Wallpaper for this chat',`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${WALLS.map(w=>`<button data-w="${w[0]}" style="height:84px;border-radius:18px;border:2px solid var(--pop);background:${w[1]||'transparent'};color:${w[1]?'#fff':'inherit'};font-weight:600">${w[0]}</button>`).join('')}</div>`);s.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{keep('wall:'+i,b.dataset.w);paintWall(i);closeSheet()})}
+const walls={};
+const loadWalls=async()=>{const r=await nat({c:'walls'});if(r.walls){Object.assign(walls,r.walls);if(here==='chat')paintWall(openId)}};
+function paintWall(i){$('#chat').style.background=walls[i]?`linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.35)),url("/wall/${i}?v=${walls[i]}") center/cover`:WALLS.find(w=>w[0]===kept('wall:'+i,'Theme'))?.[1]||''}
+function wallSheet(i){const s=sheet('Wallpaper for this chat',`<button class="big a" id="wg" style="margin-bottom:12px">Choose from my photos</button><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${WALLS.map(w=>`<button data-w="${w[0]}" style="height:84px;border-radius:18px;border:2px solid var(--pop);background:${w[1]||'transparent'};color:${w[1]?'#fff':'inherit'};font-weight:600">${w[0]}</button>`).join('')}</div>`);
+ s.querySelector('#wg').onclick=()=>{closeSheet();nat({c:'pick',kind:'wallpaper',chat:i})};
+ s.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{keep('wall:'+i,b.dataset.w);delete walls[i];paintWall(i);closeSheet();await nat({c:'wall_clear',chat:i})})}
 function chatOptions(s,c){const p=s.querySelector('#pn'),mu=s.querySelector('#mu');
  const label=()=>{p.textContent=c.pin?'Unpin chat':'Pin chat';mu.textContent=c.muted?'Unmute notifications':'Mute notifications'};label();
  p.onclick=()=>{c.pin=!c.pin;keep('pins',[...kept('pins',[]).filter(x=>x!==c.id),...(c.pin?[c.id]:[])]);label();renderChats()};
@@ -276,7 +280,7 @@ const gc={id:null,g:null,vid:false,st:null,peers:new Map(),ringing:false,had:fal
 const chatOfUser=u=>Object.values(CH).find(c=>!c.group&&c.user===u)?.id;
 const gcMembers=()=>(CH[gc.g]?.members||[]).filter(m=>!m.me).map(m=>chatOfUser(m.user)).filter(Boolean);
 const gcSend=(chat,k,o)=>rtc.send(chat,{k,id:gc.id,g:gc.g,...o});
-function gcScreen(){$('#gc')?.remove();const c=CH[gc.g],d=mk('div','',`<header><h1>${esc(c?.name||'Group call')}</h1><p id="gcs" role="status">${gc.ringing?'Incoming group call':'Calling...'}</p></header><div class="grid"></div><div class="gcbar" id="gcr" ${gc.ringing?'':'hidden'}><button class="no" aria-label="Decline">${ic('end')}</button><button class="yes" aria-label="Answer">${ic('phone')}</button></div><div class="gcbar" id="gcc" ${gc.ringing?'hidden':''}><button data-g="mute" aria-label="Mute" aria-pressed="false">${ic('mute')}</button><button data-g="vid" aria-label="Video" aria-pressed="${gc.vid}">${ic('video')}</button><button data-g="spk" aria-label="Speaker" aria-pressed="true">${ic('spk')}</button><button class="end" aria-label="Leave call">${ic('end')}</button></div>`);d.id='gc';$('#app').append(d);
+function gcScreen(){$('#gc')?.remove();const c=CH[gc.g],d=mk('div','',`<header>${c?avatar({...c,on:false}):''}<h1>${esc(c?.name||'Group call')}</h1><p id="gcs" role="status">${gc.ringing?'Incoming group call':'Calling...'}</p></header><div class="grid"></div><div class="gcbar" id="gcr" ${gc.ringing?'':'hidden'}><button class="no" aria-label="Decline">${ic('end')}</button><button class="yes" aria-label="Answer">${ic('phone')}</button></div><div class="gcbar" id="gcc" ${gc.ringing?'hidden':''}><button data-g="mute" aria-label="Mute" aria-pressed="false">${ic('mute')}</button><button data-g="vid" aria-label="Video" aria-pressed="${gc.vid}">${ic('video')}</button><button data-g="spk" aria-label="Speaker" aria-pressed="true">${ic('spk')}</button><button class="end" aria-label="Leave call">${ic('end')}</button></div>`);d.id='gc';d.className=gc.ringing?'ring':'';$('#app').append(d);swipeCall(d.querySelector('.yes'),-1);swipeCall(d.querySelector('.no'),1);
  d.querySelector('.no').onclick=()=>gcLeave('Call declined');d.querySelector('.yes').onclick=gcAccept;d.querySelector('.end').onclick=()=>gcLeave('You left the call');
  d.querySelectorAll('[data-g]').forEach(b=>b.onclick=async()=>{const k=b.dataset.g,on=b.getAttribute('aria-pressed')!=='true';if(k==='vid'&&!await gcVideo(on))return;b.setAttribute('aria-pressed',on);if(k==='mute')gc.st?.getAudioTracks().forEach(t=>t.enabled=!on);if(k==='spk')gcAudio(true,on)})}
 function gcTile(key,who,name){const t=mk('div','p',`${avatar({...who,on:false},'width:72px;height:72px;font-size:28px')}<video autoplay playsinline ${key==='me'?'muted':''}></video><span class="nm">${esc(name)}</span>`);t.dataset.p=key;$('#gc .grid')?.append(t);if(key==='me')t.querySelector('video').muted=true;return t}
@@ -288,7 +292,7 @@ async function gcStart(c,vid){if(call.c||gc.id)return;Object.assign(gc,{id:id()+
 function gcRing(chat,s){if(call.c||(gc.id&&gc.id!==s.id)||gc.over.has(s.id)||!CH[s.g])return;clearTimeout(gc.wait);
  if(!gc.id){Object.assign(gc,{id:s.id,g:s.g,vid:!!s.video,ringing:true,had:false});gcScreen();if(navigator.vibrate)navigator.vibrate([200,120,200]);if(gc.auto===s.g){gc.auto=null;return gcAccept()}}
  if(gc.ringing)gc.wait=setTimeout(()=>{if(gc.ringing)gcLeave('Missed group call')},9000)}
-async function gcAccept(){if(!gc.ringing)return;const mine=gc.id;gc.ringing=false;clearTimeout(gc.wait);nat({c:'quiet'});$('#gcr').hidden=true;$('#gcc').hidden=false;$('#gcs').textContent='Joining...';if(!await gcMedia())return gcLeave('Call cancelled');if(gc.id!==mine)return;for(const m of gcMembers())gcSend(m,'gjoin')}
+async function gcAccept(){if(!gc.ringing)return;const mine=gc.id;gc.ringing=false;clearTimeout(gc.wait);nat({c:'quiet'});$('#gc').classList.remove('ring');$('#gcr').hidden=true;$('#gcc').hidden=false;$('#gcs').textContent='Joining...';if(!await gcMedia())return gcLeave('Call cancelled');if(gc.id!==mine)return;for(const m of gcMembers())gcSend(m,'gjoin')}
 function gcCount(){const n=[...gc.peers.values()].filter(p=>p.pc.connectionState==='connected').length;const e=$('#gcs');if(e&&!gc.ringing)e.textContent=n?plural(n+1,'person').replace('persons','people')+' in the call':gc.had?'Connecting...':'Calling...'}
 function gcDrop(chat){const p=gc.peers.get(chat);if(!p)return;gc.peers.delete(chat);p.pc.close();p.tile.remove();nat({c:'tunnel_close',chat});gcCount()}
 function gcPeer(chat){gcDrop(chat);const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}]}),c=CH[chat],p={pc,tile:gcTile(chat,c,c.name),stream:new MediaStream(),early:gc.early.get(chat)||[]},mine=gc.id;gc.early.delete(chat);gc.peers.set(chat,p);const v=p.tile.querySelector('video');v.srcObject=p.stream;
@@ -319,3 +323,6 @@ const soloSignal=rtc.signal.bind(rtc);rtc.signal=(chat,s)=>{if(String(s.k).start
 const soloStart=startCall;startCall=(c,vid,src)=>{if(c?.group)return gcStart(c,vid);if(!gc.id)soloStart(c,vid,src)};
 const soloGoto=EV.goto;EV.goto=e=>{if(e.accept&&CH[e.chat]?.group){if(gc.ringing&&gc.g===e.chat)gcAccept();else gc.auto=e.chat}soloGoto(e)};
 const soloHang=EV.hangup;EV.hangup=()=>gc.id?gcLeave('You left the call'):soloHang();
+
+EV.wallpaper=e=>{walls[e.chat]=e.v;if(here==='chat'&&openId===e.chat)paintWall(e.chat);toast('Wallpaper set')};
+loadWalls();
