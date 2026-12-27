@@ -15,7 +15,7 @@ import kotlin.concurrent.thread
  * here travels over the normal encrypted chat connection and comes out of the same socket on the other phone. WebRTC still
  * prefers a direct path whenever one works.
  */
-class Tunnel(val host: InetAddress, private val out: (ByteArray) -> Unit) {
+class Tunnel(val host: InetAddress, private val wait: Int = 20, private val out: (ByteArray) -> Unit) {
     private val socket = DatagramSocket(0, host)
     val port: Int get() = socket.localPort
     private val callers = ConcurrentHashMap<InetSocketAddress, Long>() // the call engine's own sockets
@@ -26,7 +26,7 @@ class Tunnel(val host: InetAddress, private val out: (ByteArray) -> Unit) {
             val p = DatagramPacket(ByteArray(2048), 2048)
             val batch = ByteBuffer.allocate(MAX)
             var since = 0L
-            socket.soTimeout = WAIT
+            socket.soTimeout = wait
             while (open) {
                 try {
                     p.length = 2048
@@ -41,7 +41,7 @@ class Tunnel(val host: InetAddress, private val out: (ByteArray) -> Unit) {
                 } catch (e: java.io.IOException) {
                     if (open) throw e else break
                 }
-                if (batch.position() > 0 && System.currentTimeMillis() - since >= WAIT) flush(batch)
+                if (batch.position() > 0 && System.currentTimeMillis() - since >= wait) flush(batch)
             }
         }
     }
@@ -68,7 +68,6 @@ class Tunnel(val host: InetAddress, private val out: (ByteArray) -> Unit) {
     fun close() { open = false; socket.close() }
 
     private companion object {
-        const val WAIT = 20 // ms; about 50 frames a second at most
         const val MAX = 60_000
     }
 }

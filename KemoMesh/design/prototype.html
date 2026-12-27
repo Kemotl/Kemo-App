@@ -71,9 +71,9 @@ b{font-weight:700}
 .spd{border-radius:99px;border:1px solid rgba(255,255,255,.55);padding:2px 8px;font-size:13px;font-weight:700}
 .fl{display:flex;gap:11px;align-items:center}
 .bar{height:6px;border-radius:6px;background:color-mix(in srgb,var(--fg) 20%,transparent);overflow:hidden;margin-top:7px}.bar i{display:block;height:100%;background:var(--pop);border-radius:6px}
-.comp{position:absolute;z-index:5;left:12px;right:12px;bottom:18px;display:flex;gap:8px;align-items:center}
-.comp .f{flex:1;height:54px;border-radius:27px;display:flex;align-items:center;padding:0 5px;gap:2px;min-width:0}
-.comp input{flex:1;min-width:0;border:0;background:none;outline:0}
+.comp{position:absolute;z-index:5;left:12px;right:12px;bottom:18px;display:flex;gap:8px;align-items:flex-end}
+.comp .f{flex:1;min-height:54px;border-radius:27px;display:flex;align-items:flex-end;padding-block:5px;padding-inline:5px;gap:2px;min-width:0}
+.comp textarea{flex:1;min-width:0;border:0;background:none;outline:0;resize:none;font:inherit;color:inherit;line-height:22px;height:40px;padding:9px 0;align-self:center;overflow-y:auto;scrollbar-width:none;transition:height .22s cubic-bezier(.2,.8,.2,1)}
 .comp .pop{width:54px;height:54px}
 
 .radar{position:relative;height:348px;margin:0 -16px 8px}
@@ -461,6 +461,23 @@ html[data-gfx=low] #cback{filter:none;opacity:.35}
 #modal .field+.field{margin-top:10px}
 .stickerb .re{right:auto;left:6px}
 
+.msgs{margin-bottom:var(--grow,0px);transition:margin .22s}
+#chat #tray{margin-bottom:var(--grow,0px)}
+.bub span[dir=auto]{white-space:pre-wrap;overflow-wrap:anywhere}
+#gc{position:absolute;inset:0;z-index:35;background:#0d0a1d;color:#fff;display:flex;flex-direction:column;padding:calc(var(--ti,28px) + 20px) 12px calc(20px + var(--nb,0px));gap:12px}
+#gc header{text-align:center}#gc h1{font-size:24px}
+#gc .grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);gap:8px}
+#gc .p{position:relative;border-radius:22px;overflow:hidden;background:rgba(255,255,255,.08);display:grid;place-items:center;text-align:center;animation:gcin .4s}
+#gc .p video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
+#gc .p.v video{opacity:1}#gc .p.v .av{visibility:hidden}
+#gc .p .nm{position:absolute;left:10px;right:10px;bottom:8px;font-weight:700;text-shadow:0 1px 4px #000}
+#gc .gcbar{display:flex;justify-content:space-around}
+#gc .gcbar button{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.2);color:#fff}
+#gc .gcbar button[aria-pressed=true]{background:#fff;color:#15102c}
+#gc .gcbar .end,#gc .gcbar .no{background:#f0294d}#gc .gcbar .yes{background:var(--pop);color:var(--on-pop)}
+#gc [hidden]{display:none}
+@keyframes gcin{from{opacity:0;scale:.8}}
+
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
 </head>
@@ -479,7 +496,7 @@ html[data-gfx=low] #cback{filter:none;opacity:.35}
  <div class="msgs"></div>
  <div id="tray" class="glass" hidden></div>
  <div id="stk" class="glass" hidden></div>
- <div class="comp"><div id="att" hidden></div><div class="f glass"><button class="ic" id="attb" aria-label="Attach" aria-expanded="false" data-i="plus"></button><input placeholder="Message" aria-label="Message" autocomplete="off"><button class="ic nat2" id="stkb" aria-label="Stickers" data-i="smile"></button><button class="ic" id="camb" aria-label="Camera" data-i="camera"></button></div>
+ <div class="comp"><div id="att" hidden></div><div class="f glass"><button class="ic" id="attb" aria-label="Attach" aria-expanded="false" data-i="plus"></button><textarea rows="1" placeholder="Message" aria-label="Message" autocomplete="off" dir="auto"></textarea><button class="ic nat2" id="stkb" aria-label="Stickers" data-i="smile"></button><button class="ic" id="camb" aria-label="Camera" data-i="camera"></button></div>
   <div id="rec" class="glass"><button class="ic" aria-label="Delete recording" data-i="trash"></button><div class="lv2"></div><time>0:00</time></div>
   <div class="micw"><div class="halo"><i></i><i></i><i></i></div><button class="rb pop" id="micb"></button></div></div>
  <div id="rx" hidden role="menu"><div class="bar2"><div class="cap"><i></i><i></i></div><div class="em"></div></div><div class="act2"><button><span data-i="reply"></span>Reply</button><button><span data-i="copy"></span>Copy</button><button><span data-i="trash"></span>Delete</button><button id="rx-fw" hidden><span data-i="send"></span>Forward</button><button id="rx-ed" hidden><span data-i="reply"></span>Edit</button></div></div>
@@ -907,7 +924,7 @@ $('#newgroup').onclick=groupSheet;$('#newchat').onclick=addSheet;$$('[data-share
 
 /* ---------------- chat ---------------- */
 let openId=null,quote=null,picked=[];
-const msgs=$('.msgs'),comp=$('.comp'),inp=$('.comp .f input'),micB=$('#micb');
+const msgs=$('.msgs'),comp=$('.comp'),inp=$('.comp .f textarea'),micB=$('#micb');
 const ticks=m=>m.me?`<span class="st ${m.st===3?'read':''}" title="${['Waiting','Sent','Delivered','Read'][m.st]}">${ic(m.st>1?'ticks':m.st?'ok':'clock')}</span>`:'';
 const xfer=m=>{if(m.gone)return'Not saved on this phone';const n=Math.floor((m.p||0)*100);return NATIVE&&!m.p?(m.me?'Sends when your friend connects':'Arrives when your friend connects'):`${m.me?'Sending':'Receiving'} ${n}%`};
 function bubble(m){if(m.k==='note'){const n=mk('div','note');n.textContent=m.txt;n.dataset.id=m.id;return n}
@@ -931,8 +948,9 @@ function mark(i,mid,st){const m=CH[i]?.msgs.find(x=>x.id===mid);if(!m||m.st>=st)
 let typT;function typing(i,on){const c=CH[i];if(!c)return;c.typing=on;sub();const vis=here==='chat'&&openId===i,ex=msgs.querySelector('.typing');if(!on||!vis){ex?.remove()}else if(!ex)append(mk('div','bub glass typing','<i></i><i></i><i></i>'),[{scale:.3,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}]);clearTimeout(typT);if(on)typT=setTimeout(()=>typing(i,false),4000)}
 function post(i,m,blob){const c=CH[i];if(DUO&&!c.guide){m.st=1;const {url,...w}=m;net({t:'msg',from:ME.user,m:w,blob});return}m.st=0;setTimeout(()=>mark(i,m.id,1),350);setTimeout(()=>mark(i,m.id,2),900);if(c.guide)return setTimeout(()=>mark(i,m.id,3),1200);setTimeout(()=>{mark(i,m.id,3);typing(i,true)},1500);setTimeout(()=>{typing(i,false);const w=c.group?{who:c.scene?'Salma':'Mom'}:{};add(i,M('text',{...w,txt:{text:'Love it. See you soon',voice:'Ha, I can hear the sea in that one',photo:'That looks amazing in full quality',file:'Got it, thanks'}[m.k]}))},3200)}
 function send(){const t=inp.value.trim(),i=openId;if(picked.length)return sendFiles();if(!t)return;const m=M('text',{me:1,txt:t,st:0,q:quote});inp.value='';quote=null;tray();micIcon();add(i,m);post(i,m);net({t:'typing',from:ME.user,on:false});inp.focus()}
-function micIcon(){const n=inp.value.trim()||picked.length?'send':'mic';if(micB.dataset.n===n)return;micB.dataset.n=n;micB.innerHTML=ic(n);micB.setAttribute('aria-label',n==='send'?'Send':'Record voice message');an(micB.firstChild,[{rotate:'-90deg',scale:.2},{rotate:'0deg',scale:1}],{duration:480})}
-let lastT=0;inp.oninput=()=>{micIcon();if(DUO&&Date.now()-lastT>1500){lastT=Date.now();net({t:'typing',from:ME.user,on:true})}};inp.onkeydown=e=>{if(e.key==='Enter')send()};
+function grow(){$('#camb').style.display=inp.value?'none':'';const was=inp.offsetHeight;if(!was)return;inp.style.transition='none';inp.style.height='0px';const h=Math.max(40,Math.min(inp.scrollHeight,150));inp.style.height=was+'px';inp.offsetHeight;inp.style.transition='';inp.style.height=h+'px';$('#chat').style.setProperty('--grow',h-40+'px');if(h!==was)msgs.scrollTop+=h-was}
+function micIcon(){grow();const n=inp.value.trim()||picked.length?'send':'mic';if(micB.dataset.n===n)return;micB.dataset.n=n;micB.innerHTML=ic(n);micB.setAttribute('aria-label',n==='send'?'Send':'Record voice message');an(micB.firstChild,[{rotate:'-90deg',scale:.2},{rotate:'0deg',scale:1}],{duration:480})}
+let lastT=0;inp.oninput=()=>{micIcon();if(DUO&&Date.now()-lastT>1500){lastT=Date.now();net({t:'typing',from:ME.user,on:true})}};/* Enter starts a new line; the button sends */
 
 /* ---------------- voice recording: tap to lock, or hold and let go to send, slide left to cancel ---------------- */
 const rec={on:false};

@@ -75,7 +75,7 @@ function stopEdit(){if(!editing)return;editing=null;inp.value='';tray();micIcon(
 $('#rx-ed').onclick=()=>{const m=rx.m;closeRx();editing={chat:openId,id:m.id};quote=null;picked=[];inp.value=m.txt;micIcon();const t=$('#tray');t.hidden=false;t.innerHTML=`<span class="m" style="flex:1;min-width:0;border-left:3px solid var(--pop);padding-left:10px"><b>Editing</b><div class="sm mut ell">${esc(m.txt)}</div></span><button class="pill q" id="ex">Cancel</button>`;$('#ex').onclick=stopEdit;inp.focus()};
 const plainSend=send;
 send=()=>{if(!editing)return plainSend();const e=editing,text=inp.value.trim();if(!text)return;stopEdit();nat({c:'edit',id:e.id,text}).then(r=>{if(r.ok)upsert(e.chat,r.msg);else toast(why(r.error))})};
-const openPlain=openChat;openChat=i=>{stopEdit();openPlain(i);if(openId!==i)return;paintWall(i);$('#ch-call').style.display=$('#ch-vid').style.display=CH[i].group?'none':''};
+const openPlain=openChat;openChat=i=>{stopEdit();openPlain(i);if(openId!==i)return;paintWall(i);};
 function paintWall(i){$('#chat').style.background=WALLS.find(w=>w[0]===kept('wall:'+i,'Theme'))?.[1]||''}
 function wallSheet(i){const s=sheet('Wallpaper for this chat',`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${WALLS.map(w=>`<button data-w="${w[0]}" style="height:84px;border-radius:18px;border:2px solid var(--pop);background:${w[1]||'transparent'};color:${w[1]?'#fff':'inherit'};font-weight:600">${w[0]}</button>`).join('')}</div>`);s.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{keep('wall:'+i,b.dataset.w);paintWall(i);closeSheet()})}
 function chatOptions(s,c){const p=s.querySelector('#pn'),mu=s.querySelector('#mu');
@@ -270,3 +270,52 @@ const measuredGo=go;go=s=>{measuredGo(s);measure()};dk.addEventListener('pointer
 
 /* the wallpaper is drawn once into a picture, so moving it costs almost nothing */
 async function flatWall(){const w=$('#wall'),v=w.querySelector('svg');if(!v)return;const t=S.theme,k=Math.min(devicePixelRatio,document.documentElement.dataset.gfx==='low'?1.25:2),W=Math.round(w.offsetWidth*k)||780,H=Math.round(w.offsetHeight*k)||1688;try{const x=v.cloneNode(true);x.setAttribute('xmlns','http://www.w3.org/2000/svg');x.setAttribute('width',W);x.setAttribute('height',H);const i=new Image();i.src='data:image/svg+xml,'+encodeURIComponent(x.outerHTML);await i.decode();const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(i,0,0,W,H);const b=await new Promise(d=>c.toBlob(d,'image/webp',.92)),o=new Image();o.alt='';o.src=URL.createObjectURL(b);await o.decode();if(S.theme===t){const old=w.querySelector('img');w.replaceChildren(o);if(old)URL.revokeObjectURL(old.src)}}catch(e){console.warn('wallpaper stays a drawing: '+e)}}
+
+/* ---- group calls: every phone connects to every other one ---- */
+const gc={id:null,g:null,vid:false,st:null,peers:new Map(),ringing:false,had:false,beat:0,wait:0,auto:null,over:new Set(),early:new Map()};
+const chatOfUser=u=>Object.values(CH).find(c=>!c.group&&c.user===u)?.id;
+const gcMembers=()=>(CH[gc.g]?.members||[]).filter(m=>!m.me).map(m=>chatOfUser(m.user)).filter(Boolean);
+const gcSend=(chat,k,o)=>rtc.send(chat,{k,id:gc.id,g:gc.g,...o});
+function gcScreen(){$('#gc')?.remove();const c=CH[gc.g],d=mk('div','',`<header><h1>${esc(c?.name||'Group call')}</h1><p id="gcs" role="status">${gc.ringing?'Incoming group call':'Calling...'}</p></header><div class="grid"></div><div class="gcbar" id="gcr" ${gc.ringing?'':'hidden'}><button class="no" aria-label="Decline">${ic('end')}</button><button class="yes" aria-label="Answer">${ic('phone')}</button></div><div class="gcbar" id="gcc" ${gc.ringing?'hidden':''}><button data-g="mute" aria-label="Mute" aria-pressed="false">${ic('mute')}</button><button data-g="vid" aria-label="Video" aria-pressed="${gc.vid}">${ic('video')}</button><button data-g="spk" aria-label="Speaker" aria-pressed="true">${ic('spk')}</button><button class="end" aria-label="Leave call">${ic('end')}</button></div>`);d.id='gc';$('#app').append(d);
+ d.querySelector('.no').onclick=()=>gcLeave('Call declined');d.querySelector('.yes').onclick=gcAccept;d.querySelector('.end').onclick=()=>gcLeave('You left the call');
+ d.querySelectorAll('[data-g]').forEach(b=>b.onclick=async()=>{const k=b.dataset.g,on=b.getAttribute('aria-pressed')!=='true';if(k==='vid'&&!await gcVideo(on))return;b.setAttribute('aria-pressed',on);if(k==='mute')gc.st?.getAudioTracks().forEach(t=>t.enabled=!on);if(k==='spk')gcAudio(true,on)})}
+function gcTile(key,who,name){const t=mk('div','p',`${avatar({...who,on:false},'width:72px;height:72px;font-size:28px')}<video autoplay playsinline ${key==='me'?'muted':''}></video><span class="nm">${esc(name)}</span>`);t.dataset.p=key;$('#gc .grid')?.append(t);if(key==='me')t.querySelector('video').muted=true;return t}
+function gcAudio(on,speaker){return nat({c:'call_audio',on,speaker,chat:gc.g,name:CH[gc.g]?.name,video:gc.vid})}
+async function gcMedia(){try{gc.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:gc.vid?{facingMode:'user',width:{ideal:480}}:false})}catch(e){toast(gc.vid?'Allow the camera and microphone to call':'Allow the microphone to call');return false}
+ const me=gcTile('me',ME,'You');me.querySelector('video').srcObject=gc.st;me.classList.toggle('v',gc.vid);gcAudio(true,true);return true}
+async function gcStart(c,vid){if(call.c||gc.id)return;Object.assign(gc,{id:id()+id(),g:c.id,vid:!!vid,ringing:false,had:false});const mine=gc.id;if(!gcMembers().length){gc.id=null;return toast('No one in this group can be called yet')}gcScreen();if(!await gcMedia())return gcLeave('Call cancelled');if(gc.id!==mine)return;
+ const until=Date.now()+45000,ring=()=>{if(gc.id!==mine)return;if(Date.now()>until){if(!gc.had)gcLeave('No answer');return}for(const m of gcMembers())if(!gc.peers.has(m))gcSend(m,'gring',{video:gc.vid});gc.beat=setTimeout(ring,2500)};ring()}
+function gcRing(chat,s){if(call.c||(gc.id&&gc.id!==s.id)||gc.over.has(s.id)||!CH[s.g])return;clearTimeout(gc.wait);
+ if(!gc.id){Object.assign(gc,{id:s.id,g:s.g,vid:!!s.video,ringing:true,had:false});gcScreen();if(navigator.vibrate)navigator.vibrate([200,120,200]);if(gc.auto===s.g){gc.auto=null;return gcAccept()}}
+ if(gc.ringing)gc.wait=setTimeout(()=>{if(gc.ringing)gcLeave('Missed group call')},9000)}
+async function gcAccept(){if(!gc.ringing)return;const mine=gc.id;gc.ringing=false;clearTimeout(gc.wait);nat({c:'quiet'});$('#gcr').hidden=true;$('#gcc').hidden=false;$('#gcs').textContent='Joining...';if(!await gcMedia())return gcLeave('Call cancelled');if(gc.id!==mine)return;for(const m of gcMembers())gcSend(m,'gjoin')}
+function gcCount(){const n=[...gc.peers.values()].filter(p=>p.pc.connectionState==='connected').length;const e=$('#gcs');if(e&&!gc.ringing)e.textContent=n?plural(n+1,'person').replace('persons','people')+' in the call':gc.had?'Connecting...':'Calling...'}
+function gcDrop(chat){const p=gc.peers.get(chat);if(!p)return;gc.peers.delete(chat);p.pc.close();p.tile.remove();nat({c:'tunnel_close',chat});gcCount()}
+function gcPeer(chat){gcDrop(chat);const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}]}),c=CH[chat],p={pc,tile:gcTile(chat,c,c.name),stream:new MediaStream(),early:gc.early.get(chat)||[]},mine=gc.id;gc.early.delete(chat);gc.peers.set(chat,p);const v=p.tile.querySelector('video');v.srcObject=p.stream;
+ pc.onicecandidate=e=>{if(e.candidate&&gc.id===mine)gcSend(chat,'gice',{c:e.candidate.toJSON()})};pc.ontrack=e=>{p.stream.addTrack(e.track);v.srcObject=p.stream;v.play?.().catch(()=>{})};
+ const lost=()=>{if(gc.peers.get(chat)!==p||pc.connectionState==='connected')return;gcDrop(chat);if(gc.had&&!gc.peers.size)gcLeave('Call ended')};
+ pc.onconnectionstatechange=()=>{if(gc.peers.get(chat)!==p)return;if(pc.connectionState==='connected'){gc.had=true;gcSend(chat,'gvid',{on:gc.vid});gcLimit(pc)}if(pc.connectionState==='failed')setTimeout(lost,4000);if(pc.connectionState==='disconnected')setTimeout(lost,12000);gcCount()};
+ /* the second road, through the chat connection */
+ nat({c:'tunnel',chat,group:true}).then(async r=>{if(!r.ok||gc.peers.get(chat)!==p)return;const x={candidate:`candidate:9 1 udp 1 ${r.host} ${r.port} typ host generation 0`,sdpMid:'0',sdpMLineIndex:0};if(pc.remoteDescription)await pc.addIceCandidate(x).catch(()=>{});else p.early.push(x)});
+ return p}
+function gcLimit(pc){for(const s of pc.getSenders())if(s.track?.kind==='video'){const q=s.getParameters();if(!q.encodings?.length)continue;q.encodings[0].maxBitrate=250000;q.encodings[0].maxFramerate=20;s.setParameters(q).catch(()=>{})}}
+async function gcTracks(p){const a=gc.st.getAudioTracks()[0];if(a)p.pc.addTrack(a,gc.st);const t=p.pc.getTransceivers().find(x=>x.receiver.track.kind==='video')||p.pc.addTransceiver('video');t.direction='sendrecv';p.video=t.sender;await t.sender.replaceTrack(gc.st.getVideoTracks()[0]||null)}
+async function gcDrain(p){for(const c of p.early.splice(0))await p.pc.addIceCandidate(c).catch(()=>{})}
+async function gcVideo(on){if(!gc.st)return false;if(on){try{const v=(await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480}}})).getVideoTracks()[0];gc.st.addTrack(v)}catch(e){toast('Allow the camera to turn video on');return false}}else for(const t of gc.st.getVideoTracks()){t.stop();gc.st.removeTrack(t)}
+ gc.vid=on;const me=$('#gc [data-p=me]');me.querySelector('video').srcObject=gc.st;me.classList.toggle('v',on);for(const[chat,p]of gc.peers){await p.video?.replaceTrack(gc.st.getVideoTracks()[0]||null);gcLimit(p.pc);gcSend(chat,'gvid',{on})}return true}
+async function gcSignal(chat,s){if(s.k==='gring')return gcRing(chat,s);if(!gc.id||s.id!==gc.id||!CH[chat])return;
+ if(s.k==='gleave'){if(gc.ringing){if(!s.n)gcLeave('Call ended');return}gcDrop(chat);if(gc.had&&!gc.peers.size)gcLeave('Call ended');return}
+ if(gc.ringing||!gc.st)return;const theirs=CH[chat].user;
+ try{if(s.k==='gjoin'){if(!gc.peers.has(chat)&&gc.peers.size>=5)return;/* the phone whose username sorts first makes the offer */
+    if(low(ME.user)<low(theirs)){const p=gcPeer(chat);await gcTracks(p);await p.pc.setLocalDescription(await p.pc.createOffer());gcSend(chat,'goffer',{sdp:p.pc.localDescription.sdp})}else if(!s.reply){gcDrop(chat);gcSend(chat,'gjoin',{reply:true})}}
+  if(s.k==='goffer'){const p=gcPeer(chat);await p.pc.setRemoteDescription({type:'offer',sdp:s.sdp});await gcTracks(p);await p.pc.setLocalDescription(await p.pc.createAnswer());gcSend(chat,'ganswer',{sdp:p.pc.localDescription.sdp});await gcDrain(p)}
+  const p=gc.peers.get(chat);
+  if(s.k==='ganswer'&&p){await p.pc.setRemoteDescription({type:'answer',sdp:s.sdp});await gcDrain(p)}
+  if(s.k==='gice'){if(p?.pc.remoteDescription)await p.pc.addIceCandidate(s.c);else if(p)p.early.push(s.c);else gc.early.set(chat,[...(gc.early.get(chat)||[]),s.c])}
+  if(s.k==='gvid'&&p)p.tile.classList.toggle('v',!!s.on)}catch(e){console.error('group call setup failed: '+e);gcDrop(chat)}}
+function gcLeave(why){if(!gc.id)return;if(!gc.ringing){const n=gc.peers.size;for(const m of gcMembers())gcSend(m,'gleave',{n})}
+ gc.over.add(gc.id);gc.id=null;clearTimeout(gc.beat);clearTimeout(gc.wait);for(const chat of[...gc.peers.keys()])gcDrop(chat);gc.st?.getTracks().forEach(t=>t.stop());gc.st=null;gc.ringing=false;gc.early.clear();nat({c:'quiet'});gcAudio(false,false);nat({c:'tunnel_close'});$('#gc')?.remove();toast(why)}
+const soloSignal=rtc.signal.bind(rtc);rtc.signal=(chat,s)=>{if(String(s.k).startsWith('g'))return gcSignal(chat,s);if(s.k==='ring'&&gc.id)return rtc.send(chat,{k:'busy',id:s.id});return soloSignal(chat,s)};
+const soloStart=startCall;startCall=(c,vid,src)=>{if(c?.group)return gcStart(c,vid);if(!gc.id)soloStart(c,vid,src)};
+const soloGoto=EV.goto;EV.goto=e=>{if(e.accept&&CH[e.chat]?.group){if(gc.ringing&&gc.g===e.chat)gcAccept();else gc.auto=e.chat}soloGoto(e)};
+const soloHang=EV.hangup;EV.hangup=()=>gc.id?gcLeave('You left the call'):soloHang();

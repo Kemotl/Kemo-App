@@ -275,6 +275,15 @@ class ChatTest {
         assertEquals(b.engine.pub, c.read { it.msg(x)!!.sender })
         assertFalse(c.ask("c" to "group_remove", "chat" to g, "pub" to b.engine.pub).getBoolean("ok"))
 
+        // a group call travels as signals between members, with a road through the server for each of them
+        b.events.clear()
+        a.ok("c" to "signal", "chat" to a.chat(b.space), "s" to obj("k" to "gring", "id" to "gcall", "g" to g, "video" to false))
+        until("the group call to ring") { b.events.any { it.optString("t") == "signal" && it.getJSONObject("s").optString("g") == g } }
+        val one = a.ok("c" to "tunnel", "chat" to a.chat(b.space), "group" to true).getInt("port")
+        val two = a.ok("c" to "tunnel", "chat" to a.chat(c.space), "group" to true).getInt("port")
+        assertTrue(one != two)
+        a.ok("c" to "tunnel_close")
+
         a.ok("c" to "remove", "id" to x) // the admin deletes someone else's message
         until("it to be gone everywhere") { b.read { it.msg(x) } == null && c.read { it.msg(x) } == null }
 

@@ -71,9 +71,9 @@ b{font-weight:700}
 .spd{border-radius:99px;border:1px solid rgba(255,255,255,.55);padding:2px 8px;font-size:13px;font-weight:700}
 .fl{display:flex;gap:11px;align-items:center}
 .bar{height:6px;border-radius:6px;background:color-mix(in srgb,var(--fg) 20%,transparent);overflow:hidden;margin-top:7px}.bar i{display:block;height:100%;background:var(--pop);border-radius:6px}
-.comp{position:absolute;z-index:5;left:12px;right:12px;bottom:18px;display:flex;gap:8px;align-items:center}
-.comp .f{flex:1;height:54px;border-radius:27px;display:flex;align-items:center;padding:0 5px;gap:2px;min-width:0}
-.comp input{flex:1;min-width:0;border:0;background:none;outline:0}
+.comp{position:absolute;z-index:5;left:12px;right:12px;bottom:18px;display:flex;gap:8px;align-items:flex-end}
+.comp .f{flex:1;min-height:54px;border-radius:27px;display:flex;align-items:flex-end;padding-block:5px;padding-inline:5px;gap:2px;min-width:0}
+.comp textarea{flex:1;min-width:0;border:0;background:none;outline:0;resize:none;font:inherit;color:inherit;line-height:22px;height:40px;padding:9px 0;align-self:center;overflow-y:auto;scrollbar-width:none;transition:height .22s cubic-bezier(.2,.8,.2,1)}
 .comp .pop{width:54px;height:54px}
 
 .radar{position:relative;height:348px;margin:0 -16px 8px}
@@ -239,7 +239,7 @@ html[data-motion=low] .sw::after{transition:none}
  <div class="msgs"></div>
  <div id="tray" class="glass" hidden></div>
  <div id="stk" class="glass" hidden></div>
- <div class="comp"><div id="att" hidden></div><div class="f glass"><button class="ic" id="attb" aria-label="Attach" aria-expanded="false" data-i="plus"></button><input placeholder="Message" aria-label="Message" autocomplete="off"><button class="ic nat2" id="stkb" aria-label="Stickers" data-i="smile"></button><button class="ic" id="camb" aria-label="Camera" data-i="camera"></button></div>
+ <div class="comp"><div id="att" hidden></div><div class="f glass"><button class="ic" id="attb" aria-label="Attach" aria-expanded="false" data-i="plus"></button><textarea rows="1" placeholder="Message" aria-label="Message" autocomplete="off" dir="auto"></textarea><button class="ic nat2" id="stkb" aria-label="Stickers" data-i="smile"></button><button class="ic" id="camb" aria-label="Camera" data-i="camera"></button></div>
   <div id="rec" class="glass"><button class="ic" aria-label="Delete recording" data-i="trash"></button><div class="lv2"></div><time>0:00</time></div>
   <div class="micw"><div class="halo"><i></i><i></i><i></i></div><button class="rb pop" id="micb"></button></div></div>
  <div id="rx" hidden role="menu"><div class="bar2"><div class="cap"><i></i><i></i></div><div class="em"></div></div><div class="act2"><button><span data-i="reply"></span>Reply</button><button><span data-i="copy"></span>Copy</button><button><span data-i="trash"></span>Delete</button><button id="rx-fw" hidden><span data-i="send"></span>Forward</button><button id="rx-ed" hidden><span data-i="reply"></span>Edit</button></div></div>

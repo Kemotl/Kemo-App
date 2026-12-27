@@ -78,7 +78,7 @@ class ScreenTest {
         js("$('[data-yes]').click()")
         until("the new chat") { isTrue("$('[data-chat]')&&chatOf('ziad_$n')") && friend.friend("Kemo_$n") != null }
         js("openChat(chatOf('ziad_$n'))")
-        js("$('.comp .f input').value='Hello <b>Ziad</b>';micIcon();send()")
+        js("$('.comp .f textarea').value='Hello <b>Ziad</b>';micIcon();send()")
         until("my message to arrive") { friend.texts("Kemo_$n") == listOf("Hello <b>Ziad</b>") }
         friend.say("Kemo_$n", "Hey! It works 🎉")
         until("the reply on screen") { isTrue("[...$$('.msgs .bub')].some(b=>b.textContent.includes('It works'))") }

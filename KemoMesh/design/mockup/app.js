@@ -112,7 +112,7 @@ $('#newgroup').onclick=groupSheet;$('#newchat').onclick=addSheet;$$('[data-share
 
 /* ---------------- chat ---------------- */
 let openId=null,quote=null,picked=[];
-const msgs=$('.msgs'),comp=$('.comp'),inp=$('.comp .f input'),micB=$('#micb');
+const msgs=$('.msgs'),comp=$('.comp'),inp=$('.comp .f textarea'),micB=$('#micb');
 const ticks=m=>m.me?`<span class="st ${m.st===3?'read':''}" title="${['Waiting','Sent','Delivered','Read'][m.st]}">${ic(m.st>1?'ticks':m.st?'ok':'clock')}</span>`:'';
 const xfer=m=>{if(m.gone)return'Not saved on this phone';const n=Math.floor((m.p||0)*100);return NATIVE&&!m.p?(m.me?'Sends when your friend connects':'Arrives when your friend connects'):`${m.me?'Sending':'Receiving'} ${n}%`};
 function bubble(m){if(m.k==='note'){const n=mk('div','note');n.textContent=m.txt;n.dataset.id=m.id;return n}
@@ -136,8 +136,9 @@ function mark(i,mid,st){const m=CH[i]?.msgs.find(x=>x.id===mid);if(!m||m.st>=st)
 let typT;function typing(i,on){const c=CH[i];if(!c)return;c.typing=on;sub();const vis=here==='chat'&&openId===i,ex=msgs.querySelector('.typing');if(!on||!vis){ex?.remove()}else if(!ex)append(mk('div','bub glass typing','<i></i><i></i><i></i>'),[{scale:.3,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}]);clearTimeout(typT);if(on)typT=setTimeout(()=>typing(i,false),4000)}
 function post(i,m,blob){const c=CH[i];if(DUO&&!c.guide){m.st=1;const {url,...w}=m;net({t:'msg',from:ME.user,m:w,blob});return}m.st=0;setTimeout(()=>mark(i,m.id,1),350);setTimeout(()=>mark(i,m.id,2),900);if(c.guide)return setTimeout(()=>mark(i,m.id,3),1200);setTimeout(()=>{mark(i,m.id,3);typing(i,true)},1500);setTimeout(()=>{typing(i,false);const w=c.group?{who:c.scene?'Salma':'Mom'}:{};add(i,M('text',{...w,txt:{text:'Love it. See you soon',voice:'Ha, I can hear the sea in that one',photo:'That looks amazing in full quality',file:'Got it, thanks'}[m.k]}))},3200)}
 function send(){const t=inp.value.trim(),i=openId;if(picked.length)return sendFiles();if(!t)return;const m=M('text',{me:1,txt:t,st:0,q:quote});inp.value='';quote=null;tray();micIcon();add(i,m);post(i,m);net({t:'typing',from:ME.user,on:false});inp.focus()}
-function micIcon(){const n=inp.value.trim()||picked.length?'send':'mic';if(micB.dataset.n===n)return;micB.dataset.n=n;micB.innerHTML=ic(n);micB.setAttribute('aria-label',n==='send'?'Send':'Record voice message');an(micB.firstChild,[{rotate:'-90deg',scale:.2},{rotate:'0deg',scale:1}],{duration:480})}
-let lastT=0;inp.oninput=()=>{micIcon();if(DUO&&Date.now()-lastT>1500){lastT=Date.now();net({t:'typing',from:ME.user,on:true})}};inp.onkeydown=e=>{if(e.key==='Enter')send()};
+function grow(){$('#camb').style.display=inp.value?'none':'';const was=inp.offsetHeight;if(!was)return;inp.style.transition='none';inp.style.height='0px';const h=Math.max(40,Math.min(inp.scrollHeight,150));inp.style.height=was+'px';inp.offsetHeight;inp.style.transition='';inp.style.height=h+'px';$('#chat').style.setProperty('--grow',h-40+'px');if(h!==was)msgs.scrollTop+=h-was}
+function micIcon(){grow();const n=inp.value.trim()||picked.length?'send':'mic';if(micB.dataset.n===n)return;micB.dataset.n=n;micB.innerHTML=ic(n);micB.setAttribute('aria-label',n==='send'?'Send':'Record voice message');an(micB.firstChild,[{rotate:'-90deg',scale:.2},{rotate:'0deg',scale:1}],{duration:480})}
+let lastT=0;inp.oninput=()=>{micIcon();if(DUO&&Date.now()-lastT>1500){lastT=Date.now();net({t:'typing',from:ME.user,on:true})}};/* Enter starts a new line; the button sends */
 
 /* ---------------- voice recording: tap to lock, or hold and let go to send, slide left to cancel ---------------- */
 const rec={on:false};

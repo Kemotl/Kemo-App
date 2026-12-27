@@ -70,8 +70,7 @@ class Engine(
     private var dirty = true
     private var backedUp = 0L
     private var backupSize = 0
-    private var tunnel: Tunnel? = null
-    private var tunnelChat: String? = null
+    private val tunnels = HashMap<String, Tunnel>() // one for each person in a call
     private val ringing = HashMap<String, Boolean>() // calls nobody can see yet, because no screen exists
     private var newPhoto: ByteArray? = null
     private var lastRing = ""
@@ -86,7 +85,7 @@ class Engine(
     }
 
     fun stop() {
-        tunnel?.close()
+        tunnels.values.forEach { it.close() }
         work.shutdownNow()
         http.dispatcher.executorService.shutdown()
         lan.stop()
@@ -187,12 +186,16 @@ class Engine(
             "tunnel" -> {
                 val host = ownAddress()
                 if (host == null) return@post no("offline")
-                tunnel?.close()
-                tunnelChat = chat
-                tunnel = Tunnel(host) { b -> loop.post { if (cloud.waiting < 200_000) live(chat!!, Packet(obj("t" to "udp"), b)) } }
-                ok("host" to host.hostAddress!!.substringBefore('%'), "port" to tunnel!!.port)
+                tunnels.remove(chat!!)?.close()
+                // in a group call each phone sends to several others, so packets are batched longer to stay under the server's speed limit
+                val t = Tunnel(host, if (m.optBoolean("group")) 60 else 20) { b -> loop.post { if (cloud.waiting < 200_000) live(chat, Packet(obj("t" to "udp"), b)) } }
+                tunnels[chat] = t
+                ok("host" to host.hostAddress!!.substringBefore('%'), "port" to t.port)
             }
-            "tunnel_close" -> { tunnel?.close(); tunnel = null; ok() }
+            "tunnel_close" -> {
+                if (chat != null) tunnels.remove(chat)?.close() else { tunnels.values.forEach { it.close() }; tunnels.clear() }
+                ok()
+            }
             "find" -> server(obj("t" to "find", "username" to m.getString("username")), "found", answer)
             "request" -> askFriend(m, answer)
             "accept" -> accept(m.getString("pub"), answer)
@@ -250,7 +253,7 @@ class Engine(
             "mute" -> { db.set("mute:${chat!!}", if (m.getBoolean("on")) "1" else null); ok() }
             "older" -> ok("msgs" to JSONArray(db.messages(chat!!, m.getLong("before")).map { message(it) }))
             "typing" -> { live(chat!!, Packet(obj("t" to "typing", "on" to m.getBoolean("on")))); ok() }
-            "signal" -> { live(chat!!, Packet(obj("t" to "call", "s" to m.getJSONObject("s")))); ok() }
+            "signal" -> { if (db.group(chat!!) != null && m.getJSONObject("s").optString("k") == "hang") quieted = lastRing; live(chat!!, Packet(obj("t" to "call", "s" to m.getJSONObject("s")))); ok() }
             "quiet" -> { quieted = lastRing; alerts?.stopRinging(); ok() }
             "calls" -> { db.set("calls", m.getJSONArray("list").toString()); ok() }
             "delete_account" -> {
@@ -908,7 +911,7 @@ class Engine(
                 val text = j.getString("text").take(20_000)
                 if (text.isNotBlank()) { db.edit(id, text); dirty = true; tell("t" to "update", "chat" to chat, "msg" to message(db.msg(id)!!)) }
             }
-            "udp" -> if (tunnelChat == c.id) tunnel?.arrive(p.blob)
+            "udp" -> tunnels[c.id]?.arrive(p.blob)
             "react" -> db.msg(id)?.takeIf { it.chat == chat }?.let { db.reaction(id, j.str("r")?.take(16)); tell("t" to "react", "chat" to chat, "id" to id, "r" to j.str("r")?.take(16)) }
             "remove" -> if (validId(id)) {
                 db.firstTime(id) // if the message itself is still on its way, it must not appear later
@@ -929,6 +932,12 @@ class Engine(
                     if (screen == null && ringing.put(c.id, s.optBoolean("video")) == null) loop.later(50_000) { unseenCallEnded(c) }
                 }
                 if (s.optString("k") == "hang") { quieted = lastRing; alerts?.stopRinging(); unseenCallEnded(c) }
+                if (s.optString("k") == "gring") { // a group call: the notification carries the group's name
+                    val group = db.group(s.optString("g"))?.takeIf { it.has(c.pub) } ?: return
+                    lastRing = s.optString("id")
+                    if (lastRing != quieted) alerts?.ring(Contact(group.id, "", null, "", group.name, group.color, true), s.optBoolean("video"), visible)
+                }
+                if (s.optString("k") == "gleave" && s.optInt("n") == 0 && s.optString("id") == lastRing) { quieted = lastRing; alerts?.stopRinging() }
                 tell("t" to "signal", "chat" to c.id, "s" to s)
             }
         }

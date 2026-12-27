@@ -238,3 +238,20 @@ html[data-gfx=low] #cback{filter:none;opacity:.35}
 .vp span[hidden]{display:none}
 #modal .field+.field{margin-top:10px}
 .stickerb .re{right:auto;left:6px}
+
+.msgs{margin-bottom:var(--grow,0px);transition:margin .22s}
+#chat #tray{margin-bottom:var(--grow,0px)}
+.bub span[dir=auto]{white-space:pre-wrap;overflow-wrap:anywhere}
+#gc{position:absolute;inset:0;z-index:35;background:#0d0a1d;color:#fff;display:flex;flex-direction:column;padding:calc(var(--ti,28px) + 20px) 12px calc(20px + var(--nb,0px));gap:12px}
+#gc header{text-align:center}#gc h1{font-size:24px}
+#gc .grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);gap:8px}
+#gc .p{position:relative;border-radius:22px;overflow:hidden;background:rgba(255,255,255,.08);display:grid;place-items:center;text-align:center;animation:gcin .4s}
+#gc .p video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
+#gc .p.v video{opacity:1}#gc .p.v .av{visibility:hidden}
+#gc .p .nm{position:absolute;left:10px;right:10px;bottom:8px;font-weight:700;text-shadow:0 1px 4px #000}
+#gc .gcbar{display:flex;justify-content:space-around}
+#gc .gcbar button{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.2);color:#fff}
+#gc .gcbar button[aria-pressed=true]{background:#fff;color:#15102c}
+#gc .gcbar .end,#gc .gcbar .no{background:#f0294d}#gc .gcbar .yes{background:var(--pop);color:var(--on-pop)}
+#gc [hidden]{display:none}
+@keyframes gcin{from{opacity:0;scale:.8}}
