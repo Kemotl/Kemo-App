@@ -236,6 +236,9 @@ class MainActivity : ComponentActivity() {
         val e = engine ?: return
         Log.i("buzz", "video open ${msg.id} ${e.files.of(msg.id).length()} bytes")
         val box = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); isClickable = true }
+        // an open keyboard would stay over the video and take the first press of Back
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(web.windowToken, 0)
+        web.clearFocus()
         val v = android.widget.VideoView(this)
         box.addView(v, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
