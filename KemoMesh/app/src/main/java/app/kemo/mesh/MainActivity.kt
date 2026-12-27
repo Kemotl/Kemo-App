@@ -238,14 +238,48 @@ class MainActivity : ComponentActivity() {
         val box = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); isClickable = true }
         val v = android.widget.VideoView(this)
         box.addView(v, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        v.setMediaController(android.widget.MediaController(this).apply { setAnchorView(v) })
-        val bar = android.widget.LinearLayout(this).apply { gravity = Gravity.END }
-        fun button(t: String, f: () -> Unit) = bar.addView(android.widget.Button(this).apply { text = t; setOnClickListener { f() } })
+        fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+        fun glass(r: Int) = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(0x55FFFFFF, 0x1FFFFFFF, 0x38FFFFFF)).apply { cornerRadius = dp(r).toFloat(); setStroke(dp(1), 0x66FFFFFF) }
+        fun icon(res: Int, label: String, f: () -> Unit) = android.widget.ImageButton(this).apply { setImageResource(res); contentDescription = label; background = glass(26); scaleType = android.widget.ImageView.ScaleType.CENTER; setOnClickListener { f() } }
         fun act(f: () -> Unit) = try { f() } catch (x: Exception) { Log.w("buzz", "video action failed", x); toast("No app on this phone could do that") }
-        button("Save") { act { e.files.save(msg); toast("Saved to Downloads/Buzz") } }
-        button("Share") { act { startActivity(e.files.share(msg)) } }
-        button("Close") { closeVideo() }
-        box.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = (48 * resources.displayMetrics.density).toInt() })
+        val top = android.widget.LinearLayout(this).apply { setPadding(dp(14), 0, dp(14), 0) }
+        fun round() = android.widget.LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(10) }
+        top.addView(icon(R.drawable.ic_close, "Close") { closeVideo() }, android.widget.LinearLayout.LayoutParams(dp(52), dp(52)))
+        top.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
+        top.addView(icon(R.drawable.ic_share, "Share") { act { startActivity(e.files.share(msg)) } }, round())
+        top.addView(icon(R.drawable.ic_save, "Save") { act { e.files.save(msg); toast("Saved to Downloads/Buzz") } }, round())
+        box.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(48) })
+        lateinit var toggle: android.widget.ImageButton
+        fun showPlaying(on: Boolean) { toggle.setImageResource(if (on) R.drawable.ic_pause else R.drawable.ic_play); toggle.contentDescription = if (on) "Pause" else "Play" }
+        toggle = icon(R.drawable.ic_pause, "Pause") { if (v.isPlaying) { v.pause(); showPlaying(false) } else { v.start(); showPlaying(true) } }
+        fun clock() = android.widget.TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; fontFeatureSettings = "tnum"; text = "0:00" }
+        fun mmss(ms: Int) = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
+        val at = clock()
+        val len = clock()
+        val seek = android.widget.SeekBar(this).apply { max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(Color.WHITE); thumbTintList = progressTintList }
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: android.widget.SeekBar, p: Int, user: Boolean) { if (user && v.duration > 0) v.seekTo((v.duration.toLong() * p / 1000).toInt()) }
+            override fun onStartTrackingTouch(s: android.widget.SeekBar) {}
+            override fun onStopTrackingTouch(s: android.widget.SeekBar) {}
+        })
+        val bottom = android.widget.LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = glass(36); setPadding(dp(8), dp(8), dp(18), dp(8)) }
+        bottom.addView(toggle, android.widget.LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(12) })
+        bottom.addView(at)
+        bottom.addView(seek, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        bottom.addView(len)
+        box.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(56)) })
+        // a tap on the picture hides the controls, another brings them back
+        box.setOnClickListener { val show = top.visibility != android.view.View.VISIBLE; for (x in listOf(top, bottom)) x.visibility = if (show) android.view.View.VISIBLE else android.view.View.INVISIBLE }
+        v.setOnTouchListener { _, ev -> if (ev.action == android.view.MotionEvent.ACTION_UP) box.performClick(); true }
+        v.setOnCompletionListener { showPlaying(false) }
+        val tick = object : Runnable {
+            override fun run() {
+                if (player !== v) return
+                if (v.duration > 0) { at.text = mmss(v.currentPosition); len.text = mmss(v.duration); if (!seek.isPressed) seek.progress = (v.currentPosition * 1000L / v.duration).toInt() }
+                v.postDelayed(this, 250)
+            }
+        }
+        v.post(tick)
         v.setOnPreparedListener { Log.i("buzz", "video ready, ${it.duration} ms"); v.start() }
         v.setOnErrorListener { _, what, extra -> Log.w("buzz", "video error $what $extra"); closeVideo(); act { startActivity(e.files.open(msg)) }; true }
         v.setVideoPath(e.files.of(msg.id).path)
