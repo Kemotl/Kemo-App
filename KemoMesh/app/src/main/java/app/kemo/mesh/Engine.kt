@@ -146,7 +146,8 @@ class Engine(
                     ok("me" to person(me!!))
                 }
             }
-            "login" -> passwordKeys(m) { k ->
+            // nothing else has connected yet on a fresh phone; the screen tries again while it says "connecting"
+            "login" -> if (!startCloud()) no("connecting") else passwordKeys(m) { k ->
                 server(obj("t" to "login", "email" to m.getString("email"), "auth" to k.auth), "vault") { r ->
                     if (!r.optBoolean("ok")) return@server answer(r)
                     val priv = Box.open(k.seal, Base64.decode(r.getString("vault"), Base64.NO_WRAP)) ?: return@server no("bad_login")
