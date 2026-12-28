@@ -316,6 +316,10 @@ html.lg[data-gfx=low] *{backdrop-filter:none!important}
 #stories .r{padding:3px;border-radius:50%;border:2.5px solid var(--pop)}
 #stories .r.seen{border-color:rgba(var(--edge),.3)}
 #stories .r.add{border-style:dashed}
+#stories .own{position:relative;flex:none}
+#stories .own .plus{position:absolute;right:6px;top:38px;width:24px;height:24px;border-radius:50%;background:var(--pop);color:#fff;font-size:18px;line-height:1;place-items:center}
+.av.st{outline:2.5px solid var(--pop);outline-offset:2.5px}
+.av.st.seen{outline-color:rgba(var(--edge),.35)}
 #stories .ell{max-width:66px}
 #story,#once{position:absolute;inset:0;z-index:36;background:#000;color:#fff;display:grid;place-items:center;overflow:hidden;touch-action:none}
 #story img,#once img{width:100%;height:100%;object-fit:contain}

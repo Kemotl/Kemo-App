@@ -389,12 +389,21 @@ let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidde
 let stories=[];
 const strip=mk('div');strip.id='stories';$('.pins').before(strip);
 const storyGroups=()=>{const g=new Map();for(const s of stories){const k=s.me?'me':s.chat;if(!k)continue;g.has(k)?g.get(k).push(s):g.set(k,[s])}return g};
-function paintStories(){const g=storyGroups(),mine=g.get('me');g.delete('me');
- const one=(k,l,name,av)=>`<button data-s="${k}"><span class="r ${l.every(s=>s.seen)?'seen':''}">${avatar(av)}</span><span class="ell">${esc(name)}</span></button>`;
- strip.innerHTML=`<button data-add-story><span class="r add">${avatar({...ME,on:false})}</span><span class="ell">Add story</span></button>`+(mine?one('me',mine,'Your story',{...ME,on:false}):'')+[...g].map(([k,l])=>one(k,l,l[0].name||'',{name:l[0].name,color:l[0].color,photo:l[0].photo})).join('')}
-EV.stories=e=>{stories=e.list;paintStories()};
+ringFor=c=>{const l=c&&c.id&&stories.filter(s=>!s.me&&s.chat===c.id);return l&&l.length?l.every(s=>s.seen)?' st seen':' st':''};
+/* one circle on top, mine. A friend's story is the ring round their picture */
+function paintStories(){const mine=storyGroups().get('me'),me=avatar({...ME,on:false});
+ strip.innerHTML=mine?`<div class="own"><button data-s="me"><span class="r">${me}</span><span class="ell">Your story</span></button><button class="plus" data-add-story aria-label="Add to your story">+</button></div>`:`<button data-add-story><span class="r add">${me}</span><span class="ell">Add story</span></button>`;
+ renderChats();if(here==='chat'&&CH[openId])$('#ch-av').className='av'+ringFor(CH[openId])}
+const myRing=()=>strip.querySelector('.r');
+const popRing=()=>an(myRing(),[{scale:.6},{scale:1.18,offset:.6},{scale:1}],{duration:460,easing:'ease-out'});
+function openStories(k){const l=storyGroups().get(k);if(l)viewStory(l,Math.max(0,l.findIndex(s=>!s.seen)))}
+/* a tap on a ringed picture shows the story; anywhere else on the row still opens the chat */
+document.addEventListener('click',e=>{const av=e.target.closest('.av.st');if(!av)return;const row=av.closest('#chats [data-chat]'),k=row?row.dataset.chat:av.closest('#ch-av,#bf')&&openId;if(!k)return;e.stopPropagation();e.preventDefault();if(!row&&av.id!=='ch-av')closeSheet();openStories(k)},true);
+/* a deleted story shrinks back into my circle */
+async function deleteStory(d,s){clearTimeout(storyT);d.onclick=null;const to=myRing().getBoundingClientRect(),at=d.getBoundingClientRect();await an(d,[{translate:'0 0',scale:1,opacity:1,borderRadius:'0'},{translate:`${to.x+to.width/2-at.x-at.width/2}px ${to.y+to.height/2-at.y-at.height/2}px`,scale:.08,opacity:0,borderRadius:'50%'}],{duration:420,easing:'ease-in',fill:'forwards'});await nat({c:'story_remove',id:s.id});d.remove();await loadStories();popRing()}
+EV.stories=e=>{const had=stories.filter(s=>s.me).length;stories=e.list;paintStories();if(stories.filter(s=>s.me).length>had)popRing()};
 const loadStories=async()=>{const r=await nat({c:'stories'});stories=r.list||[];paintStories()};
-strip.onclick=e=>{if(e.target.closest('[data-add-story]'))return storySheet();const b=e.target.closest('[data-s]');if(b){const l=storyGroups().get(b.dataset.s);if(l){const k=l.findIndex(s=>!s.seen);viewStory(l,Math.max(0,k))}}};
+strip.onclick=e=>{if(e.target.closest('[data-add-story]'))return storySheet();if(e.target.closest('[data-s]'))openStories('me')};
 const STORY_COLORS=['#5b3df5','#0f7f8c','#b0336f','#a4561c','#2f6b45','#111122'];
 function storySheet(){let col=STORY_COLORS[0];const s=sheet('New story',`<p class="mut" style="margin-bottom:10px">Your friends see it for 24 hours.</p><div class="field"><input id="st" maxlength="300" placeholder="Write something" aria-label="Story text" dir="auto"></div><div style="display:flex;gap:10px;margin:12px 0">${STORY_COLORS.map((c,i)=>`<button data-c="${c}" aria-label="Colour ${i+1}" style="width:40px;height:40px;border-radius:50%;background:${c};border:2px solid ${i?'transparent':'var(--fg)'}"></button>`).join('')}</div><button class="big a" id="sp">Share text</button><button class="big q" id="si" style="margin-top:8px">Share a photo</button>`);
  s.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{col=b.dataset.c;s.querySelectorAll('[data-c]').forEach(x=>x.style.borderColor=x===b?'var(--fg)':'transparent')});
@@ -406,7 +415,7 @@ function viewStory(l,k){clearTimeout(storyT);$('#story')?.remove();const s=l[k];
  const d=mk('div','',(s.img?`<img src="/media/${s.id}?type=image/jpeg" alt="Story">`:`<p dir="auto">${esc(s.text)}</p>`)+`<div class="time"><i></i></div><div class="head"><b>${s.me?'Your story':esc(s.name||'')} <span class="sm">${esc(when(s.at))}</span></b>${s.me?'<button class="pill q" data-del>Delete</button>':''}<button class="ic" data-x aria-label="Close">${ic('x')}</button></div>`);
  d.id='story';if(!s.img)d.style.background=s.bg||STORY_COLORS[0];$('#app').append(d);
  d.querySelector('.time i').animate([{width:'0'},{width:'100%'}],{duration:6000,fill:'forwards'});storyT=setTimeout(()=>viewStory(l,k+1),6000);
- d.onclick=e=>{if(e.target.closest('[data-x]'))return closeStory();if(e.target.closest('[data-del]')){nat({c:'story_remove',id:s.id});return closeStory()}viewStory(l,e.clientX<innerWidth*.3?Math.max(0,k-1):k+1)};
+ d.onclick=e=>{if(e.target.closest('[data-x]'))return closeStory();if(e.target.closest('[data-del]'))return deleteStory(d,s);viewStory(l,e.clientX<innerWidth*.3?Math.max(0,k-1):k+1)};
  if(!s.me){s.seen=true;nat({c:'story_seen',id:s.id})}}
 
 /* sending the app itself */

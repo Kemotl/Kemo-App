@@ -538,6 +538,10 @@ html.lg[data-gfx=low] *{backdrop-filter:none!important}
 #stories .r{padding:3px;border-radius:50%;border:2.5px solid var(--pop)}
 #stories .r.seen{border-color:rgba(var(--edge),.3)}
 #stories .r.add{border-style:dashed}
+#stories .own{position:relative;flex:none}
+#stories .own .plus{position:absolute;right:6px;top:38px;width:24px;height:24px;border-radius:50%;background:var(--pop);color:#fff;font-size:18px;line-height:1;place-items:center}
+.av.st{outline:2.5px solid var(--pop);outline-offset:2.5px}
+.av.st.seen{outline-color:rgba(var(--edge),.35)}
 #stories .ell{max-width:66px}
 #story,#once{position:absolute;inset:0;z-index:36;background:#000;color:#fff;display:grid;place-items:center;overflow:hidden;touch-action:none}
 #story img,#once img{width:100%;height:100%;object-fit:contain}
@@ -930,7 +934,8 @@ const low=s=>String(s).toLowerCase();
 const recent=c=>c.msgs.at(-1)?.at||0;
 const lastLine=c=>c.locked?'Locked chat':glimpse(c.msgs.at(-1));
 const face=c=>c.photo&&NATIVE?`${esc((c.name||'?')[0].toUpperCase())}<img class="pf" src="/media/p_${esc(c.photo)}?type=image/jpeg" alt="" onerror="this.remove()">`:c.scene?`<svg class="pic" viewBox="70 20 180 180" preserveAspectRatio="xMidYMid slice">${scene()}</svg>`:esc((c.name||'?')[0].toUpperCase());
-const avatar=(c,x='')=>`<span class="av" style="--c:${esc(c.color)};${x}">${face(c)}${c.on&&!c.group?'<i class="on"></i>':''}</span>`;
+let ringFor=()=>''; // a ring round a friend who has a story
+const avatar=(c,x='')=>`<span class="av${ringFor(c)}" style="--c:${esc(c.color)};${x}">${face(c)}${c.on&&!c.group?'<i class="on"></i>':''}</span>`;
 const callText=m=>{const v=m.call.video?'video':'voice';return m.call.missed?`Missed ${v} call`:m.call.secs?`${v[0].toUpperCase()+v.slice(1)} call, ${mmss(m.call.secs)}`:m.me?`${v[0].toUpperCase()+v.slice(1)} call, no answer`:`${v[0].toUpperCase()+v.slice(1)} call declined`};
 const glimpse=m=>!m?'Say hi':(m.me&&m.k!=='call'?'You: ':m.who?m.who+': ':'')+({text:m.txt,photo:'Photo',voice:'Voice message, '+mmss(m.dur||0),file:m.name,note:m.txt,once:'View once photo',game:'Game',sticker:'Sticker',call:m.k==='call'?callText(m):''}[m.k]);
 
@@ -1023,7 +1028,7 @@ function bubble(m){if(m.k==='note'){const n=mk('div','note');n.textContent=m.txt
 const chip=m=>{const r=mk('button','re');r.textContent=m.r+(m.rn>1?' '+m.rn:'');r.setAttribute('aria-label','Reaction '+m.r);return r};
 const nodeOf=i=>msgs.querySelector(`[data-id="${i}"]`);
 function voice(d,m){if(NATIVE&&m.url)return playVoice(d,m);const p=d.querySelector('.play'),w=d.querySelector('.wave'),s=d.querySelector('.spd');let k=0,rate=1,t=0;const stop=()=>{clearTimeout(t);t=0;w.classList.remove('playing');p.innerHTML=ic('play');p.setAttribute('aria-label','Play voice message')},run=()=>{[...w.children].forEach((b,i)=>b.classList.toggle('p',i<=k));if(++k>w.children.length||!d.isConnected){k=0;return stop()}t=setTimeout(run,m.dur*1000/w.children.length/rate)};p.onclick=e=>{e.stopPropagation();if(t)return stop();w.classList.add('playing');p.innerHTML=ic('pause');p.setAttribute('aria-label','Pause');run()};s.onclick=e=>{e.stopPropagation();rate=rate===1?1.5:rate===1.5?2:1;s.textContent=rate+'x';an(s,[{scale:.7},{scale:1}],{duration:380})}}
-function openChat(i){const c=CH[i];if(!c)return;openId=i;c.unread=0;quote=null;picked=[];tray();inp.value='';micIcon();$('#ch-av').innerHTML=face(c);$('#ch-av').style.setProperty('--c',c.color);$('#ch-name').textContent=c.name;sub();$('#ch-call').hidden=$('#ch-vid').hidden=!!c.guide;msgs.innerHTML='';c.msgs.forEach(m=>msgs.append(bubble(m)));go('chat');msgs.scrollTop=1e6;c.msgs.filter(m=>!m.me&&m.k!=='note').forEach(m=>net({t:'read',id:m.id,from:ME.user}));renderChats()}
+function openChat(i){const c=CH[i];if(!c)return;openId=i;c.unread=0;quote=null;picked=[];tray();inp.value='';micIcon();$('#ch-av').innerHTML=face(c);$('#ch-av').className='av'+ringFor(c);$('#ch-av').style.setProperty('--c',c.color);$('#ch-name').textContent=c.name;sub();$('#ch-call').hidden=$('#ch-vid').hidden=!!c.guide;msgs.innerHTML='';c.msgs.forEach(m=>msgs.append(bubble(m)));go('chat');msgs.scrollTop=1e6;c.msgs.filter(m=>!m.me&&m.k!=='note').forEach(m=>net({t:'read',id:m.id,from:ME.user}));renderChats()}
 const sub=()=>{const c=CH[openId];if(c)$('#ch-sub').textContent=c.typing?'Typing...':c.guide?'Practice chat':c.group?plural(c.group,'member'):c.on?(c.near?'Online, on your hotspot':'Online'):'Offline'};
 function append(node,kf,o){const old=[...msgs.children].slice(-9).map(e=>[e,e.getBoundingClientRect().top]);const typ=msgs.querySelector('.typing');typ&&node!==typ?typ.before(node):msgs.append(node);msgs.scrollTop=1e6;old.forEach(([e,t])=>{const k=t-e.getBoundingClientRect().top;if(k)an(e,[{translate:`0 ${k}px`},{translate:'0 0'}],{duration:520})});return an(node,kf,o)}
 function add(i,m,from){const c=CH[i];if(!c)return;m.at??=Date.now();c.msgs.push(m);const vis=here==='chat'&&openId===i;if(vis){const n=bubble(m);if(from){append(n,[{opacity:0},{opacity:1}],{duration:1});const a=at(n);an(n,[{translate:`${from.cx-a.cx}px ${from.cy-a.cy}px`,scale:'.25 .4',opacity:.3},{opacity:1,offset:.3},{translate:'0 0',scale:'1 1',opacity:1}],{duration:680})}else append(n,m.me?[{translate:'-60px 74px',scale:'.5 .7',opacity:.2},{translate:'0 0',scale:'1 1',opacity:1}]:[{scale:.4,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}])}else if(m.k==='call'){if(m.call.missed)c.unread++}else if(!m.me&&m.k!=='note'){c.unread++;toast(`${c.name}: ${c.locked?'New message':glimpse({...m,who:''})}`.slice(0,60))}renderChats()}
