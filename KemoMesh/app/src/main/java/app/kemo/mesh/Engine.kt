@@ -813,7 +813,7 @@ class Engine(
             val done = "ghist:${g.id}:${x.pub}"
             if (again) db.set(done, null) else if (db.get(done) != null) continue
             val id = contactId(x.pub)
-            db.queue("h-${g.id}-$id", id, Packet(obj("t" to "ghist", "g" to g.id)).bytes())
+            db.queue("h${g.id.take(20)}-${id.take(32)}", id, Packet(obj("t" to "ghist", "g" to g.id)).bytes())
         }
         pump()
     }
