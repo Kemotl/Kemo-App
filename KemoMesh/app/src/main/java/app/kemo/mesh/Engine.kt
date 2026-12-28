@@ -62,6 +62,8 @@ class Engine(
         set(v) { field = v; lan.fast = v; loop.post { if (v) { cloud.nudge(); openChat?.let { read(it) } } else autoBackup(true) } }
     private var openChat: String? = null
     private var finding: String? = null
+    private var groupsSent = false
+    private val askedGroups = HashSet<String>()
     private val work = Executors.newSingleThreadExecutor() // slow things that must not hold up the chat
     private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
     private val photoBase = server.replaceFirst("ws", "http").removeSuffix("/ws") + "/photo/"
@@ -620,6 +622,8 @@ class Engine(
             else tell("t" to "request", "user" to request(r), "quiet" to true)
         }
         db.groups().forEach { befriendMembers(it) }
+        // An invitation is lost if it reached an old version or arrived before the friendship did, so admins send it again.
+        if (!groupsSent) { groupsSent = true; db.groups().filter { pub in it.admins }.forEach { push(it) } }
         db.contacts().filter { it.friend && (it.uid == null || it.photo == null) }.sortedBy { it.uid != null }.take(20).forEachIndexed { i, c -> loop.later(2000L + i * 700) { cloud.command(obj("t" to "find", "username" to c.user)) } }
     }
 
@@ -786,6 +790,19 @@ class Engine(
             show(g)
         }
         befriendMembers(g)
+    }
+
+    /** A message for a group this phone never got: ask the sender for it. */
+    private fun askForGroup(c: Contact, id: String) {
+        if (db.group(id) != null || !askedGroups.add("$id ${c.pub}")) return
+        db.queue(UUID.randomUUID().toString(), c.id, Packet(obj("t" to "gask", "g" to id)).bytes())
+        pump()
+    }
+
+    private fun resendGroup(c: Contact, id: String) {
+        val g = db.group(id)?.takeIf { pub in it.admins && it.has(c.pub) } ?: return
+        db.queue(UUID.randomUUID().toString(), c.id, Packet(g.json().put("t", "group")).bytes())
+        pump()
     }
 
     private fun forget(g: Group) {
@@ -1065,8 +1082,9 @@ class Engine(
         val time = minOf(j.optLong("at", at), System.currentTimeMillis())
         if (p.type == "group") return groupState(c, j)
         if (p.type == "gleave") return memberLeft(c, j.optString("g"))
+        if (p.type == "gask") return resendGroup(c, j.optString("g"))
         // a group packet counts only from someone who is in that group
-        val g = j.str("g")?.let { db.group(it)?.takeIf { x -> x.has(c.pub) } ?: return }
+        val g = j.str("g")?.let { db.group(it)?.takeIf { x -> x.has(c.pub) } ?: return askForGroup(c, it) }
         val chat = g?.id ?: c.id
         val sender = if (g != null) c.pub else null
         fun theirs(m: Msg) = m.chat == chat && !m.mine && (g == null || m.sender == c.pub)
