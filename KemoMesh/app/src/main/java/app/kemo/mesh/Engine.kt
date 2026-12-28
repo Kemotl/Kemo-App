@@ -80,6 +80,7 @@ class Engine(
     fun start() = loop.post {
         db.get("me")?.let { val j = JSONObject(it); me = Profile(pub, j.getString("user"), j.getString("name"), j.getString("color"), j.str("photo")) }
         db.forgetOldSeen()
+        noAccount = db.get("local") == "1" && db.get("online") != "1"
         if ((me != null || restoring) && db.get("replaced") == null) connect()
         loop.every(4000) { pump(); pull() }
         loop.every(60_000) { autoBackup(false) }
@@ -109,7 +110,15 @@ class Engine(
         if (db.get("online") == "1") cloud.start()
     }
 
-    private fun myProfile() = me
+    @Volatile private var noAccount = false // chatting only with people nearby
+    private fun myProfile() = me?.let { if (noAccount) Profile(it.pub, it.user, it.name, it.color, it.photo, true) else it }
+
+    /** Two people without accounts have no way to look each other up, so being near is enough. Someone removed stays removed. */
+    private fun joinNearby(p: Profile) {
+        if (!noAccount || !p.local || p.name.isBlank() || db.byPub(p.pub)?.friend == true || db.get("gone:${p.pub}") != null) return
+        befriend(db.byPub(p.pub)?.id, p.pub, null, p.user, p.name, p.color, true, p.photo)
+        lanLive(p.pub, Packet(obj("t" to "ask", "me" to person(me!!).put("l", 1)))) {}
+    }
     private fun tell(vararg p: Pair<String, Any?>) { screen?.invoke(obj(*p)) }
 
     // ---------- commands from the screen ----------
@@ -130,6 +139,7 @@ class Engine(
                     val user = name.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }.take(12).ifEmpty { "buzz" } + (1000..9999).random()
                     saveMe(obj("username" to user, "name" to name, "color" to Lan.color(m.optString("color"))))
                     db.set("local", "1")
+                    noAccount = db.get("online") != "1"
                     connect()
                     ok("me" to person(me!!))
                 }
@@ -249,16 +259,18 @@ class Engine(
             "story_remove" -> { removeStory(m.getString("id")); ok() }
             "game_new" -> {
                 val id = m.getString("id")
-                if (!validId(id) || db.contact(chat!!)?.friend != true) no("You are not friends")
+                val kind = m.str("kind") ?: "xo"
+                val start = Game.start(kind, mine = true)
+                if (!validId(id) || start == null || db.contact(chat!!)?.friend != true) no("You are not friends")
                 else {
-                    db.transaction { db.add(Msg(id, chat, true, "game", "X" + "-".repeat(9))); queue(chat, obj("t" to "game", "id" to id, "at" to System.currentTimeMillis()), id = id) }
+                    db.transaction { db.add(Msg(id, chat, true, "game", start)); queue(chat, obj("t" to "game", "id" to id, "k" to kind, "at" to System.currentTimeMillis()), id = id) }
                     tell("t" to "msg", "chat" to chat, "msg" to message(db.msg(id)!!)); ok()
                 }
             }
             "game_move" -> {
                 val old = db.msg(m.getString("id"))
                 val i = m.getInt("i")
-                val next = old?.takeIf { it.kind == "game" }?.let { Game.move(it.text, it.text[0], i) }
+                val next = old?.takeIf { it.kind == "game" }?.let { Game.move(it.text, true, i) }
                 if (old == null || next == null) no("That move is not allowed")
                 else {
                     db.transaction { db.setText(old.id, next); queue(old.chat, obj("t" to "move", "id" to old.id, "i" to i)) }
@@ -547,7 +559,7 @@ class Engine(
                 reply("welcome", m)
             }
             "found" -> {
-                m.optJSONObject("user")?.let { foundPhoto(it) }
+                m.optJSONObject("user")?.let { foundPhoto(it); link(it) }
                 if (m.optString("username").equals(finding, ignoreCase = true)) reply(t, m)
             }
             "check", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready" -> reply(t, m)
@@ -580,7 +592,7 @@ class Engine(
                 val u = m.getJSONObject("user")
                 val r = Request(u.getString("pub"), u.getString("id"), u.getString("username"), u.getString("name"), u.getString("color"), incoming = true, lan = false)
                 db.save(r)
-                if (inMyGroups(r.pub)) cloud.command(obj("t" to "accept", "id" to r.uid))
+                if (isFriend(r.pub) || inMyGroups(r.pub)) cloud.command(obj("t" to "accept", "id" to r.uid))
                 else {
                     tell("t" to "request", "user" to request(r))
                     if (!visible) alerts?.request(r.name)
@@ -604,11 +616,19 @@ class Engine(
         for (i in 0 until rs.length()) rs.getJSONObject(i).let { u ->
             val r = Request(u.getString("pub"), u.getString("id"), u.getString("username"), u.getString("name"), u.getString("color"), incoming = true, lan = false)
             db.save(r)
-            if (inMyGroups(r.pub)) cloud.command(obj("t" to "accept", "id" to r.uid))
+            if (isFriend(r.pub) || inMyGroups(r.pub)) cloud.command(obj("t" to "accept", "id" to r.uid))
             else tell("t" to "request", "user" to request(r), "quiet" to true)
         }
         db.groups().forEach { befriendMembers(it) }
-        db.contacts().filter { it.friend && it.photo == null }.take(20).forEachIndexed { i, c -> loop.later(2000L + i * 700) { cloud.command(obj("t" to "find", "username" to c.user)) } }
+        db.contacts().filter { it.friend && (it.uid == null || it.photo == null) }.sortedBy { it.uid != null }.take(20).forEachIndexed { i, c -> loop.later(2000L + i * 700) { cloud.command(obj("t" to "find", "username" to c.user)) } }
+    }
+
+    private fun isFriend(p: String) = db.byPub(p)?.friend == true
+
+    /** A friend added nearby is unknown to the server, so nothing reaches them from another network until it is told. */
+    private fun link(u: JSONObject) {
+        val c = db.byPub(u.getString("pub"))?.takeIf { it.friend && it.uid == null } ?: return
+        cloud.command(obj("t" to "request", "username" to c.user))
     }
 
     /** A photo is public. It is only taken when the account found has this friend's own key. */
@@ -633,6 +653,7 @@ class Engine(
         db.save(c)
         dirty = true
         db.dropRequest(p)
+        if (c.uid == null && online) cloud.command(obj("t" to "find", "username" to c.user))
         if (before?.friend != true) note(c, "You and $name are friends now. Say hi!")
         tell("t" to "friend", "contact" to contact(c, true), "new" to (isNew && before?.friend != true))
     }
@@ -645,6 +666,7 @@ class Engine(
 
     private fun unfriend(c: Contact) {
         db.save(c.copy(friend = false, uid = null))
+        db.set("gone:${c.pub}", "1")
         c.uid?.let { present -= it }
         tell("t" to "unfriend", "chat" to c.id)
     }
@@ -666,6 +688,7 @@ class Engine(
             }
             return
         }
+        db.set("gone:$near", null)
         val p = lan.peers().firstOrNull { it.profile.pub == near }?.profile ?: return answer(obj("ok" to false, "error" to "offline"))
         db.save(Request(p.pub, null, p.user, p.name, p.color, incoming = false, lan = true))
         lanLive(p.pub, Packet(obj("t" to "ask", "me" to person(me!!)))) { sent -> answer(obj("ok" to sent, "error" to if (sent) null else "offline")) }
@@ -1013,6 +1036,10 @@ class Engine(
         if (who == null || who.name.isBlank()) return false
         when (p.type) {
             "ask" -> {
+                if (noAccount && p.json.optJSONObject("me")?.optInt("l") == 1 && db.get("gone:${who.pub}") == null) {
+                    befriend(db.byPub(who.pub)?.id, who.pub, null, who.user, who.name, who.color, true)
+                    return true
+                }
                 if (db.requests().any { it.pub == who.pub && !it.incoming }) { // both asked
                     befriend(db.byPub(who.pub)?.id, who.pub, null, who.user, who.name, who.color, true)
                     lanLive(who.pub, Packet(obj("t" to "yes", "me" to person(me!!)))) {}
@@ -1057,9 +1084,9 @@ class Engine(
                 db.firstTime(id)
                 if (story(id)?.optString("from") == c.pub) { db.set("story:$id", null); files.delete(id); tell("t" to "stories", "list" to stories()) }
             }
-            "game" -> if (g == null && validId(id) && db.firstTime(id)) arrived(c, Msg(id, chat, false, "game", "O" + "-".repeat(9), at = time, status = Msg.READ, unread = true))
+            "game" -> if (g == null && validId(id) && db.firstTime(id)) Game.start(j.str("k") ?: "xo", mine = false)?.let { arrived(c, Msg(id, chat, false, "game", it, at = time, status = Msg.READ, unread = true)) }
             "move" -> db.msg(id)?.takeIf { it.chat == chat && it.kind == "game" }?.let {
-                val next = Game.move(it.text, if (it.text[0] == 'X') 'O' else 'X', j.getInt("i")) ?: return
+                val next = Game.move(it.text, false, j.getInt("i")) ?: return
                 db.setText(id, next); tell("t" to "update", "chat" to chat, "msg" to message(db.msg(id)!!))
             }
             "wall" -> {
@@ -1202,7 +1229,9 @@ class Engine(
     private fun reachable(c: Contact) = lan.sees(c.pub) || (online && c.uid in present)
 
     private fun peersChanged() {
+        if (db.get("online") == "1") noAccount = false
         for (p in lan.peers()) {
+            joinNearby(p.profile)
             val c = db.byPub(p.profile.pub) ?: continue
             if (p.profile.photo != null && p.profile.photo != c.photo) c.copy(photo = p.profile.photo).let { db.save(it); tell("t" to "contact", "contact" to contact(it, false)) }
         }

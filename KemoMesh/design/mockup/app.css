@@ -329,3 +329,9 @@ html.lg[data-gfx=low] *{backdrop-filter:none!important}
 #tray .ov[aria-pressed=true]{background:var(--pop);color:var(--on-pop)}
 .xo{display:grid;grid-template-columns:repeat(3,58px);gap:6px;margin:6px 0}
 .xo button{height:58px;border-radius:14px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:28px;font-weight:700}
+.xo.c4{grid-template-columns:repeat(7,30px);gap:4px}
+.xo.c4 button{height:30px;width:30px;border-radius:50%}
+.xo.c4 .pX{background:var(--pop)}
+.xo.c4 .pO{background:#fff}
+.xo .win{outline:2.5px solid #ff5d86;outline-offset:1px}
+.xo .on{outline:2.5px solid var(--pop)}

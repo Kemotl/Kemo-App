@@ -116,9 +116,13 @@ export class Hub extends DurableObject {
     this.online = new Map(); // account id -> socket
     this.budget = new WeakMap(); // socket -> { left, at }
     this.busy = new WeakSet(); // sockets in the middle of signing in
+    const newest = new Map();
     for (const ws of ctx.getWebSockets()) { // the object may have slept while phones stayed connected
-      const { id } = ws.deserializeAttachment() ?? {};
-      if (id) this.online.set(id, ws);
+      const { id, since = 0 } = ws.deserializeAttachment() ?? {};
+      // A socket that was replaced or is closing must not take the place of the live one.
+      if (!id || ws.readyState !== WebSocket.OPEN || since < newest.get(id)) continue;
+      newest.set(id, since);
+      this.online.set(id, ws);
     }
   }
 
@@ -343,7 +347,7 @@ export class Hub extends DurableObject {
   welcome(ws, s, id) {
     const old = this.online.get(id);
     this.online.set(id, ws);
-    ws.serializeAttachment({ ...s, id });
+    ws.serializeAttachment({ ...s, id, since: Date.now() });
     if (old) {
       this.say(old, { t: 'replaced' });
       old.close(1000, 'replaced');

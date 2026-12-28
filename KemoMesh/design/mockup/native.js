@@ -173,7 +173,7 @@ function signScreen(){const g=$('#sign');g.innerHTML=`<svg class="mark" viewBox=
  $('#nw').onclick=()=>{const email=$('#le').value.trim(),password=$('#lp').value,w=pair(email,password);if(w)return loginNote(w+' Then tap Create again.');creds={email,password};loginNote('');go('user');syncUser()};
  $('#qrs').onclick=()=>nat({c:'scan'});
  const q=mk('button','','Use without account');q.id='noacc';g.append(q);q.onclick=localSheet}
-function localSheet(){const s=sheet('Without an account','<p class="mut" style="margin-bottom:12px">Works with no internet, only with people near you on the same Wi-Fi or hotspot. You can add an email later.</p><div class="field"><input id="ln2" maxlength="30" placeholder="Your name" aria-label="Your name"></div><div style="height:10px"></div><button class="big a" id="lgo">Start</button>');
+function localSheet(){const s=sheet('Without an account','<p class="mut" style="margin-bottom:12px">Works with no internet, only with people near you on the same Wi-Fi or hotspot. Others without an account appear in your chats by themselves. You can add an email later.</p><div class="field"><input id="ln2" maxlength="30" placeholder="Your name" aria-label="Your name"></div><div style="height:10px"></div><button class="big a" id="lgo">Start</button>');
  s.querySelector('#lgo').onclick=async()=>{const name=s.querySelector('#ln2').value.trim();if(!name)return toast('Type your name first');const r=await nat({c:'local',name,color:col});if(!r.ok)return toast(why(r.error));ME={...r.me,ready:true};closeSheet();joined();netLine();settings()}}
 /* the first connection takes a moment on a slow line */
 async function tryOnline(f){for(let i=0;;i++){const r=await f();if(r.ok||!['connecting','offline'].includes(r.error)||i>7)return r;await wait(900)}}
@@ -343,14 +343,24 @@ loadWalls();
 /* ---- view once, disappearing messages, locked chats, XO, stories, sending the app ---- */
 const plainMsgOf=msgOf;
 msgOf=m=>{const o=plainMsgOf(m);if(m.k==='game')o.txt=m.text;if(m.once){o.k='once';o.once=m.once;o.url=`/media/${m.id}?type=image/jpeg`}return o};
-const xoWin=b=>['012','345','678','036','147','258','048','246'].map(l=>[...l].map(i=>b[i]).join('')).find(t=>t==='XXX'||t==='OOO')?.[0];
+const lineWin=(b,l)=>l.find(x=>b[x[0]]!=='-'&&x.every(i=>b[i]===b[x[0]]));
+const XO_LINES=['012','345','678','036','147','258','048','246'].map(l=>[...l].map(Number));
+const FOUR_LINES=[];for(let r=0;r<6;r++)for(let c=0;c<7;c++)for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]])if(r+3*dr<6&&c+3*dc>=0&&c+3*dc<7)FOUR_LINES.push([0,1,2,3].map(k=>(r+k*dr)*7+c+k*dc));
+const HANDS={r:'\u270A',p:'\u270B',s:'\u270C\uFE0F'};
+/* what the bubble shows, and which move a tap on button n makes */
+function gameView(t){if(t[0]==='R'){const mine=t[1],their=t[2],both=mine!=='-'&&their!=='-';
+  const line=both?mine===their?'Draw':'rs pr sp'.includes(mine+their)?'You won':'You lost':mine==='-'?'Pick one':'Waiting for their pick';
+  return{name:'Rock paper scissors',line,can:mine==='-',cls:'rps',cells:[...'rps'].map((h,i)=>({v:HANDS[h],i,on:h===mine,label:['Rock','Paper','Scissors'][i]})),extra:both?`<div class="sm">They picked ${HANDS[their]}</div>`:''}}
+ const four=t[0]==='4',mark=t[four?1:0],b=t.slice(four?2:1),w=lineWin(b,four?FOUR_LINES:XO_LINES),turn=(b.split('X').length===b.split('O').length?'X':'O')===mark;
+ const line=w?(b[w[0]]===mark?'You won':'You lost'):!b.includes('-')?'Draw':turn?(four?`Your turn (${mark==='X'?'yellow':'white'})`:`Your turn (${mark})`):'Waiting for their move';
+ return{name:four?'Four in a row':'XO',line,can:turn&&!w,cls:four?'c4':'',cells:[...b].map((v,n)=>({v:four||v==='-'?'':v,i:four?n%7:n,piece:four&&v!=='-'?v:'',win:!!w?.includes(n),label:`${four?'Column '+(n%7+1):'Square '+(n+1)} ${v==='-'?'empty':v}`})),extra:''}}
 const plainBubble=bubble;
 bubble=m=>{if(m.k!=='once'&&m.k!=='game')return plainBubble(m);
  const d=mk('div','bub glass'+(m.me?' me':''));d.dataset.id=m.id;d.tabIndex=0;const meta=`<span class="meta">${esc(m.t)} ${ticks(m)}</span>`,who=m.who&&!m.me?`<span class="who" style="color:var(--pop3)">${esc(m.who)}</span>`:'';
  if(m.k==='once'){const label=m.me?'View once photo':m.once==='seen'?'Opened':'Tap to see once';d.innerHTML=who+`<button class="oncebtn">${ic(m.once==='seen'?'ok':'image')}<span>${label}</span></button>`+meta;d.querySelector('button').onclick=()=>{if(!m.me&&m.once!=='seen'&&!sup&&!rx)openOnce(m)}}
- else{const mark=m.txt[0],b=m.txt.slice(1),win=xoWin(b),full=!b.includes('-'),turn=(b.split('X').length===b.split('O').length?'X':'O')===mark;
-  d.innerHTML=`<b>XO</b><div class="sm">${win?(win===mark?'You won':'You lost'):full?'Draw':turn?`Your turn (${mark})`:'Waiting for their move'}</div><div class="xo">${[...b].map((v,i)=>`<button data-x="${i}" aria-label="Square ${i+1} ${v==='-'?'empty':v}">${v==='-'?'':v}</button>`).join('')}</div>`+meta;
-  d.querySelector('.xo').onclick=async e=>{const c=e.target.closest('[data-x]');if(!c||sup||rx||!turn||win||b[c.dataset.x]!=='-')return;const r=await nat({c:'game_move',id:m.id,i:+c.dataset.x});if(!r.ok)toast(why(r.error))}}
+ else{const g=gameView(m.txt);
+  d.innerHTML=`<b>${g.name}</b><div class="sm">${g.line}</div><div class="xo ${g.cls}">${g.cells.map(c=>`<button data-x="${c.i}" class="${c.piece?'p'+c.piece:''}${c.win?' win':''}${c.on?' on':''}" aria-label="${c.label}">${c.v}</button>`).join('')}</div>`+g.extra+meta;
+  d.querySelector('.xo').onclick=async e=>{const c=e.target.closest('[data-x]');if(!c||sup||rx||!g.can)return;const r=await nat({c:'game_move',id:m.id,i:+c.dataset.x});if(!r.ok)toast(why(r.error))}}
  if(m.r){d.classList.add('has');d.append(chip(m))}return d};
 const extraMenu=menuFor;
 menuFor=m=>{extraMenu(m);if(m.k==='once'||m.k==='game'){AC[1].style.display='none';$('#rx-fw').hidden=true}};
@@ -366,10 +376,10 @@ sendPicked=async()=>{const i=openId,l=picked,once=onceOn;onceOn=false;picked=[];
 const TIMES=[[0,'Off'],[3600,'1 hour'],[86400,'24 hours'],[604800,'7 days']];
 const plainOptions=chatOptions;
 chatOptions=(s,c)=>{plainOptions(s,c);const w=s.querySelector('#wp');
- w.insertAdjacentHTML('afterend',`<button class="big q" id="tm" style="margin-bottom:8px">Disappearing messages: ${TIMES.find(t=>t[0]===c.ttl)?.[1]||'Off'}</button><button class="big q" id="lk" style="margin-bottom:8px">${c.locked?'Remove chat lock':'Lock this chat'}</button>${c.group?'':'<button class="big q" id="xg" style="margin-bottom:8px">Play XO</button>'}`);
+ w.insertAdjacentHTML('afterend',`<button class="big q" id="tm" style="margin-bottom:8px">Disappearing messages: ${TIMES.find(t=>t[0]===c.ttl)?.[1]||'Off'}</button><button class="big q" id="lk" style="margin-bottom:8px">${c.locked?'Remove chat lock':'Lock this chat'}</button>${c.group?'':'<button class="big q" id="xg" style="margin-bottom:8px">Play a game</button>'}`);
  s.querySelector('#tm').onclick=()=>closeSheet().then(()=>{const t=sheet('Disappearing messages',`<p class="mut" style="margin-bottom:12px">New messages are removed from both phones after this time. Someone can still take a screenshot.</p>`+TIMES.map(x=>`<button class="choice" role="radio" aria-checked="${x[0]===c.ttl}" data-t="${x[0]}"><span class="dot"></span>${x[1]}</button>`).join(''));t.querySelectorAll('[data-t]').forEach(b=>b.onclick=async()=>{closeSheet();const r=await nat({c:'set_ttl',chat:c.id,secs:+b.dataset.t});if(!r.ok)toast(why(r.error))})});
  s.querySelector('#lk').onclick=async()=>{const on=!c.locked,r=await nat({c:'chat_lock',chat:c.id,on});if(!r.ok){if(r.error)toast(why(r.error));return}c.locked=on;closeSheet();renderChats();toast(on?'Chat locked':'Lock removed')};
- const x=s.querySelector('#xg');if(x)x.onclick=async()=>{await closeSheet();const r=await nat({c:'game_new',chat:c.id,id:id()+id()});if(!r.ok)toast(why(r.error))}};
+ const x=s.querySelector('#xg');if(x)x.onclick=()=>closeSheet().then(()=>{const t=sheet('Play a game',`<p class="mut" style="margin-bottom:12px">Works online, and with no internet on the same Wi-Fi or hotspot.</p>`+[['xo','XO'],['c4','Four in a row'],['rps','Rock paper scissors']].map(x=>`<button class="big q" data-g="${x[0]}" style="margin-bottom:8px">${x[1]}</button>`).join(''));t.querySelectorAll('[data-g]').forEach(b=>b.onclick=async()=>{closeSheet();const r=await nat({c:'game_new',chat:c.id,id:id()+id(),kind:b.dataset.g});if(!r.ok)toast(why(r.error))})})};
 EV.ttl=e=>{if(CH[e.chat])CH[e.chat].ttl=e.secs};
 const unlockedOpen=openChat;
 openChat=async i=>{if(CH[i]?.locked&&!(await nat({c:'chat_unlock',chat:i})).ok)return;unlockedOpen(i)};

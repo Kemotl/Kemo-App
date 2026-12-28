@@ -107,4 +107,4 @@ jobs:
           mv *.apk Buzz.apk
           code=$((100 + GITHUB_RUN_NUMBER))
           gh release create "v$code" Buzz.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Buzz 1.0.$code" \
-            --notes "Disappearing messages, view once photos, stories, chat lock, XO, and send Buzz to a friend without internet. Fixes a wrong message when sending."
+            --notes "Messages and calls now work between networks for friends added nearby. New games (Four in a row, Rock paper scissors), no friend request needed without an account, newest chat first, stories, chat lock, disappearing and view once, send Buzz to a friend."

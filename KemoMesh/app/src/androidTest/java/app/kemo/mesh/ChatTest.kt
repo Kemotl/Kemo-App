@@ -321,6 +321,31 @@ class ChatTest {
         assertNull(b.read { it.msg(id) })
     }
 
+    @Test fun peopleWithoutAccountsNeedNoRequest() {
+        fun local(name: String, port: Int, other: Int) = Person("${name}_$tag", port, listOf(other), "ws://127.0.0.1:9/ws").also { people += it; it.ok("c" to "local", "name" to name, "color" to "#0f7f8c") }
+        val a = local("loa", 47420, 47421)
+        val b = local("lob", 47421, 47420)
+        fun Person.other() = read { db -> db.contacts().firstOrNull { it.friend } }
+        until("both to be in each other's chats") { a.other() != null && b.other() != null }
+        val to = a.other()!!.id
+        a.ok("c" to "send", "chat" to to, "id" to "near1", "text" to "no request needed")
+        until("the message") { b.read { it.msg("near1") } != null }
+
+        a.ok("c" to "game_new", "chat" to to, "id" to "four", "kind" to "c4")
+        until("the game") { b.read { it.msg("four") } != null }
+        a.ok("c" to "game_move", "id" to "four", "i" to 3)
+        until("the move") { b.read { it.msg("four")!!.text } == "4O" + "-".repeat(38) + "X---" }
+        a.ok("c" to "game_new", "chat" to to, "id" to "hands", "kind" to "rps")
+        until("the second game") { b.read { it.msg("hands") } != null }
+        a.ok("c" to "game_move", "id" to "hands", "i" to 0)
+        b.ok("c" to "game_move", "id" to "hands", "i" to 2)
+        until("both choices") { a.read { it.msg("hands")!!.text } == "Rrs" && b.read { it.msg("hands")!!.text } == "Rsr" }
+
+        a.ok("c" to "unfriend", "chat" to to)
+        Thread.sleep(5000)
+        assertNull(a.other())
+    }
+
     @Test fun oldDatabaseIsUpgraded() {
         val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val key = ByteArray(32) { 7 }

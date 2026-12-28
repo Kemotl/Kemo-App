@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
-class Profile(val pub: String, val user: String, val name: String, val color: String, val photo: String? = null)
+class Profile(val pub: String, val user: String, val name: String, val color: String, val photo: String? = null, val local: Boolean = false)
 
 /**
  * Phones on the same Wi-Fi or hotspot, with no internet.
@@ -178,7 +178,7 @@ class Lan(
         if (m.optInt("buzz") != 1) return
         val pub = m.optString("k")
         if (pub == myPub || runCatching { Base64.decode(pub, Base64.NO_WRAP).size }.getOrNull() != 32) return
-        val who = Profile(pub, m.optString("u").take(20), m.optString("n").take(30), color(m.optString("c")), m.optString("i").takeIf { it.length == 32 && it.all { c -> c in "0123456789abcdef" } })
+        val who = Profile(pub, m.optString("u").take(20), m.optString("n").take(30), color(m.optString("c")), m.optString("i").takeIf { it.length == 32 && it.all { c -> c in "0123456789abcdef" } }, m.optInt("l") == 1)
         val now = System.currentTimeMillis()
         learn(who, p.address, m.optInt("p"))
         if (!m.optBoolean("r") && now - (answered[pub] ?: 0) > 1500) { // answer once, never answer an answer
@@ -192,7 +192,7 @@ class Lan(
     private fun hello(reply: Boolean): ByteArray? {
         val me = profile() ?: return null
         val tcp = server?.localPort ?: return null
-        return obj("buzz" to 1, "k" to me.pub, "u" to me.user, "n" to me.name, "c" to me.color, "i" to me.photo, "p" to tcp, "r" to reply).toString().toByteArray()
+        return obj("buzz" to 1, "k" to me.pub, "u" to me.user, "n" to me.name, "c" to me.color, "i" to me.photo, "p" to tcp, "r" to reply, "l" to if (me.local) 1 else null).toString().toByteArray()
     }
 
     private fun announce() {

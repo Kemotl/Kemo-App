@@ -550,6 +550,12 @@ html.lg[data-gfx=low] *{backdrop-filter:none!important}
 #tray .ov[aria-pressed=true]{background:var(--pop);color:var(--on-pop)}
 .xo{display:grid;grid-template-columns:repeat(3,58px);gap:6px;margin:6px 0}
 .xo button{height:58px;border-radius:14px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:28px;font-weight:700}
+.xo.c4{grid-template-columns:repeat(7,30px);gap:4px}
+.xo.c4 button{height:30px;width:30px;border-radius:50%}
+.xo.c4 .pX{background:var(--pop)}
+.xo.c4 .pO{background:#fff}
+.xo .win{outline:2.5px solid #ff5d86;outline-offset:1px}
+.xo .on{outline:2.5px solid var(--pop)}
 
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
@@ -920,11 +926,12 @@ if(!DUO&&!NATIVE){
 }
 const guide=()=>{if(!CH.guide)chat('guide',{name:'Getting started',color:'#6a8f12',on:true,guide:true,msgs:[M('text',{txt:'Welcome! This chat is a safe place to practise. Nobody else sees it.'}),M('text',{txt:'Hold this message to react to it'})]})};
 const low=s=>String(s).toLowerCase();
+const recent=c=>c.msgs.at(-1)?.at||0;
 const lastLine=c=>c.locked?'Locked chat':glimpse(c.msgs.at(-1));
 const face=c=>c.photo&&NATIVE?`${esc((c.name||'?')[0].toUpperCase())}<img class="pf" src="/media/p_${esc(c.photo)}?type=image/jpeg" alt="" onerror="this.remove()">`:c.scene?`<svg class="pic" viewBox="70 20 180 180" preserveAspectRatio="xMidYMid slice">${scene()}</svg>`:esc((c.name||'?')[0].toUpperCase());
 const avatar=(c,x='')=>`<span class="av" style="--c:${esc(c.color)};${x}">${face(c)}${c.on&&!c.group?'<i class="on"></i>':''}</span>`;
 const callText=m=>{const v=m.call.video?'video':'voice';return m.call.missed?`Missed ${v} call`:m.call.secs?`${v[0].toUpperCase()+v.slice(1)} call, ${mmss(m.call.secs)}`:m.me?`${v[0].toUpperCase()+v.slice(1)} call, no answer`:`${v[0].toUpperCase()+v.slice(1)} call declined`};
-const glimpse=m=>!m?'Say hi':(m.me&&m.k!=='call'?'You: ':m.who?m.who+': ':'')+({text:m.txt,photo:'Photo',voice:'Voice message, '+mmss(m.dur||0),file:m.name,note:m.txt,once:'View once photo',game:'XO game',sticker:'Sticker',call:m.k==='call'?callText(m):''}[m.k]);
+const glimpse=m=>!m?'Say hi':(m.me&&m.k!=='call'?'You: ':m.who?m.who+': ':'')+({text:m.txt,photo:'Photo',voice:'Voice message, '+mmss(m.dur||0),file:m.name,note:m.txt,once:'View once photo',game:'Game',sticker:'Sticker',call:m.k==='call'?callText(m):''}[m.k]);
 
 /* ---------------- two-phone link ---------------- */
 const chatOf=u=>CH[u]?u:Object.values(CH).find(c=>c.user&&low(c.user)===low(u))?.id;
@@ -954,7 +961,7 @@ const api={
 };
 
 /* ---------------- chats list and friends ---------------- */
-function renderChats(){const q=$('#chats .search input').value.trim().toLowerCase(),all=Object.values(CH).filter(c=>!q||(c.name+' '+(c.locked?'':c.msgs.map(m=>m.txt||m.name||'').join(' '))).toLowerCase().includes(q));
+function renderChats(){const q=$('#chats .search input').value.trim().toLowerCase(),all=Object.values(CH).sort((a,b)=>recent(b)-recent(a)).filter(c=>!q||(c.name+' '+(c.locked?'':c.msgs.map(m=>m.txt||m.name||'').join(' '))).toLowerCase().includes(q));
  $('#reqs').innerHTML=inbox.map((r,i)=>`<div class="req glass">${avatar(r)}<div><b>${esc(r.name)}</b><div class="sm mut">@${esc(r.user)} wants to be friends</div></div><div class="b"><button class="pill" data-yes="${i}">Accept</button><button class="pill q" data-no="${i}">Decline</button></div></div>`).join('');
  const pins=q?[]:all.filter(c=>c.pin),rest=all.filter(c=>!pins.includes(c));
  $('.pins').innerHTML=pins.map(c=>`<button class="pin glass" data-chat="${c.id}"><span class="r">${avatar(c)}${c.unread?`<span class="badge">${c.unread}</span>`:''}</span><span style="min-width:0;max-width:100%"><b class="ell" style="display:block">${esc(c.name)}</b><span class="sm mut ell" style="display:block">${esc(c.near&&c.on?'On your hotspot':lastLine(c))}</span></span></button>`).join('');$('.pins').hidden=!pins.length;$('.pins').style.display=pins.length?'':'none';
@@ -1018,7 +1025,7 @@ function voice(d,m){if(NATIVE&&m.url)return playVoice(d,m);const p=d.querySelect
 function openChat(i){const c=CH[i];if(!c)return;openId=i;c.unread=0;quote=null;picked=[];tray();inp.value='';micIcon();$('#ch-av').innerHTML=face(c);$('#ch-av').style.setProperty('--c',c.color);$('#ch-name').textContent=c.name;sub();$('#ch-call').hidden=$('#ch-vid').hidden=!!c.guide;msgs.innerHTML='';c.msgs.forEach(m=>msgs.append(bubble(m)));go('chat');msgs.scrollTop=1e6;c.msgs.filter(m=>!m.me&&m.k!=='note').forEach(m=>net({t:'read',id:m.id,from:ME.user}));renderChats()}
 const sub=()=>{const c=CH[openId];if(c)$('#ch-sub').textContent=c.typing?'Typing...':c.guide?'Practice chat':c.group?plural(c.group,'member'):c.on?(c.near?'Online, on your hotspot':'Online'):'Offline'};
 function append(node,kf,o){const old=[...msgs.children].slice(-9).map(e=>[e,e.getBoundingClientRect().top]);const typ=msgs.querySelector('.typing');typ&&node!==typ?typ.before(node):msgs.append(node);msgs.scrollTop=1e6;old.forEach(([e,t])=>{const k=t-e.getBoundingClientRect().top;if(k)an(e,[{translate:`0 ${k}px`},{translate:'0 0'}],{duration:520})});return an(node,kf,o)}
-function add(i,m,from){const c=CH[i];if(!c)return;c.msgs.push(m);const vis=here==='chat'&&openId===i;if(vis){const n=bubble(m);if(from){append(n,[{opacity:0},{opacity:1}],{duration:1});const a=at(n);an(n,[{translate:`${from.cx-a.cx}px ${from.cy-a.cy}px`,scale:'.25 .4',opacity:.3},{opacity:1,offset:.3},{translate:'0 0',scale:'1 1',opacity:1}],{duration:680})}else append(n,m.me?[{translate:'-60px 74px',scale:'.5 .7',opacity:.2},{translate:'0 0',scale:'1 1',opacity:1}]:[{scale:.4,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}])}else if(m.k==='call'){if(m.call.missed)c.unread++}else if(!m.me&&m.k!=='note'){c.unread++;toast(`${c.name}: ${c.locked?'New message':glimpse({...m,who:''})}`.slice(0,60))}renderChats()}
+function add(i,m,from){const c=CH[i];if(!c)return;m.at??=Date.now();c.msgs.push(m);const vis=here==='chat'&&openId===i;if(vis){const n=bubble(m);if(from){append(n,[{opacity:0},{opacity:1}],{duration:1});const a=at(n);an(n,[{translate:`${from.cx-a.cx}px ${from.cy-a.cy}px`,scale:'.25 .4',opacity:.3},{opacity:1,offset:.3},{translate:'0 0',scale:'1 1',opacity:1}],{duration:680})}else append(n,m.me?[{translate:'-60px 74px',scale:'.5 .7',opacity:.2},{translate:'0 0',scale:'1 1',opacity:1}]:[{scale:.4,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}])}else if(m.k==='call'){if(m.call.missed)c.unread++}else if(!m.me&&m.k!=='note'){c.unread++;toast(`${c.name}: ${c.locked?'New message':glimpse({...m,who:''})}`.slice(0,60))}renderChats()}
 function mark(i,mid,st){const m=CH[i]?.msgs.find(x=>x.id===mid);if(!m||m.st>=st)return;m.st=st;const s=nodeOf(mid)?.querySelector('.st');if(s){const n=mk('span');n.innerHTML=ticks(m);s.replaceWith(n.firstChild);an(nodeOf(mid).querySelector('.st'),[{scale:.4},{scale:1}],{duration:420})}}
 let typT;function typing(i,on){const c=CH[i];if(!c)return;c.typing=on;sub();const vis=here==='chat'&&openId===i,ex=msgs.querySelector('.typing');if(!on||!vis){ex?.remove()}else if(!ex)append(mk('div','bub glass typing','<i></i><i></i><i></i>'),[{scale:.3,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}]);clearTimeout(typT);if(on)typT=setTimeout(()=>typing(i,false),4000)}
 function post(i,m,blob){const c=CH[i];if(DUO&&!c.guide){m.st=1;const {url,...w}=m;net({t:'msg',from:ME.user,m:w,blob});return}m.st=0;setTimeout(()=>mark(i,m.id,1),350);setTimeout(()=>mark(i,m.id,2),900);if(c.guide)return setTimeout(()=>mark(i,m.id,3),1200);setTimeout(()=>{mark(i,m.id,3);typing(i,true)},1500);setTimeout(()=>{typing(i,false);const w=c.group?{who:c.scene?'Salma':'Mom'}:{};add(i,M('text',{...w,txt:{text:'Love it. See you soon',voice:'Ha, I can hear the sea in that one',photo:'That looks amazing in full quality',file:'Got it, thanks'}[m.k]}))},3200)}
@@ -1369,7 +1376,7 @@ function signScreen(){const g=$('#sign');g.innerHTML=`<svg class="mark" viewBox=
  $('#nw').onclick=()=>{const email=$('#le').value.trim(),password=$('#lp').value,w=pair(email,password);if(w)return loginNote(w+' Then tap Create again.');creds={email,password};loginNote('');go('user');syncUser()};
  $('#qrs').onclick=()=>nat({c:'scan'});
  const q=mk('button','','Use without account');q.id='noacc';g.append(q);q.onclick=localSheet}
-function localSheet(){const s=sheet('Without an account','<p class="mut" style="margin-bottom:12px">Works with no internet, only with people near you on the same Wi-Fi or hotspot. You can add an email later.</p><div class="field"><input id="ln2" maxlength="30" placeholder="Your name" aria-label="Your name"></div><div style="height:10px"></div><button class="big a" id="lgo">Start</button>');
+function localSheet(){const s=sheet('Without an account','<p class="mut" style="margin-bottom:12px">Works with no internet, only with people near you on the same Wi-Fi or hotspot. Others without an account appear in your chats by themselves. You can add an email later.</p><div class="field"><input id="ln2" maxlength="30" placeholder="Your name" aria-label="Your name"></div><div style="height:10px"></div><button class="big a" id="lgo">Start</button>');
  s.querySelector('#lgo').onclick=async()=>{const name=s.querySelector('#ln2').value.trim();if(!name)return toast('Type your name first');const r=await nat({c:'local',name,color:col});if(!r.ok)return toast(why(r.error));ME={...r.me,ready:true};closeSheet();joined();netLine();settings()}}
 /* the first connection takes a moment on a slow line */
 async function tryOnline(f){for(let i=0;;i++){const r=await f();if(r.ok||!['connecting','offline'].includes(r.error)||i>7)return r;await wait(900)}}
@@ -1539,14 +1546,24 @@ loadWalls();
 /* ---- view once, disappearing messages, locked chats, XO, stories, sending the app ---- */
 const plainMsgOf=msgOf;
 msgOf=m=>{const o=plainMsgOf(m);if(m.k==='game')o.txt=m.text;if(m.once){o.k='once';o.once=m.once;o.url=`/media/${m.id}?type=image/jpeg`}return o};
-const xoWin=b=>['012','345','678','036','147','258','048','246'].map(l=>[...l].map(i=>b[i]).join('')).find(t=>t==='XXX'||t==='OOO')?.[0];
+const lineWin=(b,l)=>l.find(x=>b[x[0]]!=='-'&&x.every(i=>b[i]===b[x[0]]));
+const XO_LINES=['012','345','678','036','147','258','048','246'].map(l=>[...l].map(Number));
+const FOUR_LINES=[];for(let r=0;r<6;r++)for(let c=0;c<7;c++)for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]])if(r+3*dr<6&&c+3*dc>=0&&c+3*dc<7)FOUR_LINES.push([0,1,2,3].map(k=>(r+k*dr)*7+c+k*dc));
+const HANDS={r:'\u270A',p:'\u270B',s:'\u270C\uFE0F'};
+/* what the bubble shows, and which move a tap on button n makes */
+function gameView(t){if(t[0]==='R'){const mine=t[1],their=t[2],both=mine!=='-'&&their!=='-';
+  const line=both?mine===their?'Draw':'rs pr sp'.includes(mine+their)?'You won':'You lost':mine==='-'?'Pick one':'Waiting for their pick';
+  return{name:'Rock paper scissors',line,can:mine==='-',cls:'rps',cells:[...'rps'].map((h,i)=>({v:HANDS[h],i,on:h===mine,label:['Rock','Paper','Scissors'][i]})),extra:both?`<div class="sm">They picked ${HANDS[their]}</div>`:''}}
+ const four=t[0]==='4',mark=t[four?1:0],b=t.slice(four?2:1),w=lineWin(b,four?FOUR_LINES:XO_LINES),turn=(b.split('X').length===b.split('O').length?'X':'O')===mark;
+ const line=w?(b[w[0]]===mark?'You won':'You lost'):!b.includes('-')?'Draw':turn?(four?`Your turn (${mark==='X'?'yellow':'white'})`:`Your turn (${mark})`):'Waiting for their move';
+ return{name:four?'Four in a row':'XO',line,can:turn&&!w,cls:four?'c4':'',cells:[...b].map((v,n)=>({v:four||v==='-'?'':v,i:four?n%7:n,piece:four&&v!=='-'?v:'',win:!!w?.includes(n),label:`${four?'Column '+(n%7+1):'Square '+(n+1)} ${v==='-'?'empty':v}`})),extra:''}}
 const plainBubble=bubble;
 bubble=m=>{if(m.k!=='once'&&m.k!=='game')return plainBubble(m);
  const d=mk('div','bub glass'+(m.me?' me':''));d.dataset.id=m.id;d.tabIndex=0;const meta=`<span class="meta">${esc(m.t)} ${ticks(m)}</span>`,who=m.who&&!m.me?`<span class="who" style="color:var(--pop3)">${esc(m.who)}</span>`:'';
  if(m.k==='once'){const label=m.me?'View once photo':m.once==='seen'?'Opened':'Tap to see once';d.innerHTML=who+`<button class="oncebtn">${ic(m.once==='seen'?'ok':'image')}<span>${label}</span></button>`+meta;d.querySelector('button').onclick=()=>{if(!m.me&&m.once!=='seen'&&!sup&&!rx)openOnce(m)}}
- else{const mark=m.txt[0],b=m.txt.slice(1),win=xoWin(b),full=!b.includes('-'),turn=(b.split('X').length===b.split('O').length?'X':'O')===mark;
-  d.innerHTML=`<b>XO</b><div class="sm">${win?(win===mark?'You won':'You lost'):full?'Draw':turn?`Your turn (${mark})`:'Waiting for their move'}</div><div class="xo">${[...b].map((v,i)=>`<button data-x="${i}" aria-label="Square ${i+1} ${v==='-'?'empty':v}">${v==='-'?'':v}</button>`).join('')}</div>`+meta;
-  d.querySelector('.xo').onclick=async e=>{const c=e.target.closest('[data-x]');if(!c||sup||rx||!turn||win||b[c.dataset.x]!=='-')return;const r=await nat({c:'game_move',id:m.id,i:+c.dataset.x});if(!r.ok)toast(why(r.error))}}
+ else{const g=gameView(m.txt);
+  d.innerHTML=`<b>${g.name}</b><div class="sm">${g.line}</div><div class="xo ${g.cls}">${g.cells.map(c=>`<button data-x="${c.i}" class="${c.piece?'p'+c.piece:''}${c.win?' win':''}${c.on?' on':''}" aria-label="${c.label}">${c.v}</button>`).join('')}</div>`+g.extra+meta;
+  d.querySelector('.xo').onclick=async e=>{const c=e.target.closest('[data-x]');if(!c||sup||rx||!g.can)return;const r=await nat({c:'game_move',id:m.id,i:+c.dataset.x});if(!r.ok)toast(why(r.error))}}
  if(m.r){d.classList.add('has');d.append(chip(m))}return d};
 const extraMenu=menuFor;
 menuFor=m=>{extraMenu(m);if(m.k==='once'||m.k==='game'){AC[1].style.display='none';$('#rx-fw').hidden=true}};
@@ -1562,10 +1579,10 @@ sendPicked=async()=>{const i=openId,l=picked,once=onceOn;onceOn=false;picked=[];
 const TIMES=[[0,'Off'],[3600,'1 hour'],[86400,'24 hours'],[604800,'7 days']];
 const plainOptions=chatOptions;
 chatOptions=(s,c)=>{plainOptions(s,c);const w=s.querySelector('#wp');
- w.insertAdjacentHTML('afterend',`<button class="big q" id="tm" style="margin-bottom:8px">Disappearing messages: ${TIMES.find(t=>t[0]===c.ttl)?.[1]||'Off'}</button><button class="big q" id="lk" style="margin-bottom:8px">${c.locked?'Remove chat lock':'Lock this chat'}</button>${c.group?'':'<button class="big q" id="xg" style="margin-bottom:8px">Play XO</button>'}`);
+ w.insertAdjacentHTML('afterend',`<button class="big q" id="tm" style="margin-bottom:8px">Disappearing messages: ${TIMES.find(t=>t[0]===c.ttl)?.[1]||'Off'}</button><button class="big q" id="lk" style="margin-bottom:8px">${c.locked?'Remove chat lock':'Lock this chat'}</button>${c.group?'':'<button class="big q" id="xg" style="margin-bottom:8px">Play a game</button>'}`);
  s.querySelector('#tm').onclick=()=>closeSheet().then(()=>{const t=sheet('Disappearing messages',`<p class="mut" style="margin-bottom:12px">New messages are removed from both phones after this time. Someone can still take a screenshot.</p>`+TIMES.map(x=>`<button class="choice" role="radio" aria-checked="${x[0]===c.ttl}" data-t="${x[0]}"><span class="dot"></span>${x[1]}</button>`).join(''));t.querySelectorAll('[data-t]').forEach(b=>b.onclick=async()=>{closeSheet();const r=await nat({c:'set_ttl',chat:c.id,secs:+b.dataset.t});if(!r.ok)toast(why(r.error))})});
  s.querySelector('#lk').onclick=async()=>{const on=!c.locked,r=await nat({c:'chat_lock',chat:c.id,on});if(!r.ok){if(r.error)toast(why(r.error));return}c.locked=on;closeSheet();renderChats();toast(on?'Chat locked':'Lock removed')};
- const x=s.querySelector('#xg');if(x)x.onclick=async()=>{await closeSheet();const r=await nat({c:'game_new',chat:c.id,id:id()+id()});if(!r.ok)toast(why(r.error))}};
+ const x=s.querySelector('#xg');if(x)x.onclick=()=>closeSheet().then(()=>{const t=sheet('Play a game',`<p class="mut" style="margin-bottom:12px">Works online, and with no internet on the same Wi-Fi or hotspot.</p>`+[['xo','XO'],['c4','Four in a row'],['rps','Rock paper scissors']].map(x=>`<button class="big q" data-g="${x[0]}" style="margin-bottom:8px">${x[1]}</button>`).join(''));t.querySelectorAll('[data-g]').forEach(b=>b.onclick=async()=>{closeSheet();const r=await nat({c:'game_new',chat:c.id,id:id()+id(),kind:b.dataset.g});if(!r.ok)toast(why(r.error))})})};
 EV.ttl=e=>{if(CH[e.chat])CH[e.chat].ttl=e.secs};
 const unlockedOpen=openChat;
 openChat=async i=>{if(CH[i]?.locked&&!(await nat({c:'chat_unlock',chat:i})).ok)return;unlockedOpen(i)};
