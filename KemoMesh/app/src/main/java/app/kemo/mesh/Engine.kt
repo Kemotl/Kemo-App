@@ -621,7 +621,7 @@ class Engine(
             if (isFriend(r.pub) || inMyGroups(r.pub)) cloud.command(obj("t" to "accept", "id" to r.uid))
             else tell("t" to "request", "user" to request(r), "quiet" to true)
         }
-        db.groups().forEach { befriendMembers(it) }
+        db.groups().forEach { befriendMembers(it); askHistory(it) }
         // An invitation is lost if it reached an old version or arrived before the friendship did, so admins send it again.
         if (!groupsSent) { groupsSent = true; db.groups().filter { pub in it.admins }.forEach { push(it) } }
         db.contacts().filter { it.friend && (it.uid == null || it.photo == null) }.sortedBy { it.uid != null }.take(20).forEachIndexed { i, c -> loop.later(2000L + i * 700) { cloud.command(obj("t" to "find", "username" to c.user)) } }
@@ -783,6 +783,7 @@ class Engine(
             db.save(g)
             groupNote(g, "${c.name} added you")
             show(g, true)
+            askHistory(g, again = true)
         } else {
             if (c.pub !in old.admins || g.v <= old.v) return
             if (mine == null) return forget(old)
@@ -802,6 +803,42 @@ class Engine(
     private fun resendGroup(c: Contact, id: String) {
         val g = db.group(id)?.takeIf { pub in it.admins && it.has(c.pub) } ?: return
         db.queue(UUID.randomUUID().toString(), c.id, Packet(g.json().put("t", "group")).bytes())
+        pump()
+    }
+
+    /** Asks each member once for what they said in this group and this phone never got. */
+    private fun askHistory(g: Group, again: Boolean = false) {
+        for (x in g.members) {
+            if (x.pub == pub) continue
+            val done = "ghist:${g.id}:${x.pub}"
+            if (again) db.set(done, null) else if (db.get(done) != null) continue
+            val id = contactId(x.pub)
+            db.queue("h-${g.id}-$id", id, Packet(obj("t" to "ghist", "g" to g.id)).bytes())
+        }
+        pump()
+    }
+
+    /** Sends my own messages again, only those written since this member joined. Vanishing and view once ones stay gone. */
+    private fun resendHistory(c: Contact, id: String) {
+        val since = db.group(id)?.members?.firstOrNull { it.pub == c.pub }?.since ?: return
+        fun send(j: JSONObject, blob: ByteArray = Packet.NONE) = db.queue(UUID.randomUUID().toString(), c.id, Packet(j.put("g", id).put("h", true), blob).bytes())
+        for (m in db.messages(id, n = HISTORY)) {
+            if (!m.mine || m.local || m.status == Msg.FAILED || m.at < since - 60_000 || db.get("once:${m.id}") != null || db.get("exp:${m.id}") != null) continue
+            if (m.kind == "text") send(obj("t" to "text", "id" to m.id, "text" to m.text, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at))
+            else if (m.kind == "sticker") {
+                if (m.text.isNotEmpty()) send(obj("t" to "sticker", "id" to m.id, "s" to m.text, "at" to m.at))
+                else if (files.of(m.id).exists()) {
+                    val img = files.of(m.id).readBytes()
+                    val snd = if (m.name == "sound" && files.thumb(m.id).exists()) files.thumb(m.id).readBytes() else Packet.NONE
+                    send(obj("t" to "sticker", "id" to m.id, "img" to img.size, "at" to m.at), img + snd)
+                }
+            } else if (m.media && files.of(m.id).exists()) {
+                val inline = m.size <= INLINE
+                val blob = if (inline) files.of(m.id).readBytes() else if (files.thumb(m.id).exists()) files.thumb(m.id).readBytes() else Packet.NONE
+                send(obj("t" to "media", "id" to m.id, "kind" to m.kind, "name" to m.name, "size" to m.size, "mime" to m.mime, "dur" to m.dur, "lv" to m.levels, "inline" to inline, "at" to m.at), blob)
+            }
+        }
+        send(obj("t" to "gdone"))
         pump()
     }
 
@@ -1088,6 +1125,16 @@ class Engine(
         val chat = g?.id ?: c.id
         val sender = if (g != null) c.pub else null
         fun theirs(m: Msg) = m.chat == chat && !m.mine && (g == null || m.sender == c.pub)
+        val old = g != null && j.optBoolean("h") // sent again because this phone missed it
+        if (g != null && p.type == "ghist") return resendHistory(c, g.id)
+        if (g != null && p.type == "gdone") return db.set("ghist:${g.id}:${c.pub}", "1")
+        // an old version showed group messages in the private chat: move such a one to its group
+        if (old) db.msg(id)?.takeIf { !it.mine && it.chat == c.id }?.let {
+            db.toGroup(id, chat, c.pub)
+            tell("t" to "remove", "chat" to c.id, "id" to id)
+            tell("t" to "msg", "chat" to chat, "msg" to message(db.msg(id)!!))
+        }
+        fun isNew() = if (old) db.msg(id) == null else db.firstTime(id)
         when (p.type) {
             "ttl" -> { val s = j.getInt("s"); if (s in TTLS && s != ttlOf(chat)) setTtl(chat, s) }
             "story" -> if (validId(id) && db.firstTime(id)) {
@@ -1114,25 +1161,25 @@ class Engine(
                 files.setWall(chat, preset, jpg)
                 tell("t" to "wallpaper", "chat" to chat, "v" to if (jpg.isEmpty()) 0L else files.wall(chat, "jpg").lastModified(), "preset" to preset)
             }
-            "text" -> if (validId(id) && db.firstTime(id)) arrived(c, Msg(id, chat, false, "text", j.getString("text"), quote = j.optJSONObject("q")?.toString(), at = time, status = Msg.READ, unread = true, sender = sender))
-            "media" -> if (validId(id) && db.firstTime(id)) {
+            "text" -> if (validId(id) && isNew()) arrived(c, Msg(id, chat, false, "text", j.getString("text"), quote = j.optJSONObject("q")?.toString(), at = time, status = Msg.READ, unread = !old, sender = sender))
+            "media" -> if (validId(id) && isNew()) {
                 val inline = j.getBoolean("inline")
                 if (inline && j.optBoolean("once")) db.set("once:$id", "new")
                 val size = if (inline) p.blob.size.toLong() else j.getLong("size").coerceAtLeast(1)
                 val kind = j.getString("kind").takeIf { it in setOf("photo", "file", "voice") } ?: return
                 if (inline) files.of(id).writeBytes(p.blob) else if (p.blob.isNotEmpty()) files.thumb(id).writeBytes(p.blob)
                 arrived(c, Msg(id, chat, false, kind, name = j.getString("name").take(200), size = size, mime = j.getString("mime").take(100), path = files.of(id).path,
-                    got = if (inline) size else 0, dur = j.optInt("dur"), levels = j.str("lv"), at = time, status = Msg.READ, unread = true, sender = sender))
+                    got = if (inline) size else 0, dur = j.optInt("dur"), levels = j.str("lv"), at = time, status = Msg.READ, unread = !old, sender = sender))
                 if (!inline) want(id)
             }
-            "sticker" -> if (validId(id) && db.firstTime(id)) {
+            "sticker" -> if (validId(id) && isNew()) {
                 val n = j.optInt("img")
                 val own = n in 1..p.blob.size
                 val s = j.optString("s")
                 if (!own && !validId(s)) return
                 if (own) { files.of(id).writeBytes(p.blob.copyOf(n)); if (p.blob.size > n) files.thumb(id).writeBytes(p.blob.copyOfRange(n, p.blob.size)) }
                 arrived(c, Msg(id, chat, false, "sticker", if (own) "" else s, name = if (own && p.blob.size > n) "sound" else "", size = n.toLong(), got = n.toLong(), mime = "image/webp",
-                    path = files.of(id).path, at = time, status = Msg.READ, unread = true, sender = sender))
+                    path = files.of(id).path, at = time, status = Msg.READ, unread = !old, sender = sender))
             }
             "edit" -> db.msg(id)?.takeIf { theirs(it) && it.kind == "text" }?.let {
                 val text = j.getString("text").take(20_000)
@@ -1176,6 +1223,7 @@ class Engine(
         db.add(m)
         dirty = true
         tell("t" to "msg", "chat" to c.id, "msg" to message(m))
+        if (!m.unread) return // old messages coming back make no noise
         if (visible && openChat == m.chat) read(m.chat) else if (db.get("mute:${m.chat}") != null) return else if (visible) alerts?.tone()
         else {
             val g = db.group(m.chat)
@@ -1276,6 +1324,7 @@ class Engine(
 
     companion object {
         const val INLINE = 180 * 1024
+        const val HISTORY = 100
         const val ONCE = "View once photo"
         private const val DAY = 24 * 3600_000L
         private val TTLS = setOf(0, 3600, 86400, 604800)

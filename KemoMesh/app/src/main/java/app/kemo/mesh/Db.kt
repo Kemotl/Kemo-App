@@ -133,6 +133,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     fun setText(id: String, text: String) = run("UPDATE messages SET text = ? WHERE id = ?", text, id)
     fun got(id: String, n: Long) = run("UPDATE messages SET got = ? WHERE id = ?", n, id)
     fun markRead(chat: String) = run("UPDATE messages SET unread = 0 WHERE chat = ? AND unread = 1", chat)
+    fun toGroup(id: String, chat: String, sender: String) = run("UPDATE messages SET chat = ?, sender = ? WHERE id = ?", chat, sender, id)
     fun delete(id: String) = run("DELETE FROM messages WHERE id = ?", id)
 
     // ---- things already handled, so a repeat is ignored ----
@@ -142,7 +143,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     // ---- waiting to be delivered ----
     fun queue(id: String, chat: String, body: ByteArray) =
         run("INSERT OR IGNORE INTO outbox (id, chat, body, at, stored) VALUES (?, ?, ?, ?, 0)", id, chat, body, System.currentTimeMillis())
-    fun outbox() = list("SELECT id, chat, body, stored FROM outbox WHERE chat IN (SELECT id FROM contacts WHERE friend = 1) ORDER BY at, rowid LIMIT 200") { Outgoing(it.getString(0), it.getString(1), it.getBlob(2), it.getInt(3) == 1) }
+    fun outbox() = list("SELECT id, chat, body, stored FROM outbox WHERE chat IN (SELECT id FROM contacts WHERE friend = 1) ORDER BY stored, at, rowid LIMIT 200") { Outgoing(it.getString(0), it.getString(1), it.getBlob(2), it.getInt(3) == 1) }
     fun stored(id: String) = run("UPDATE outbox SET stored = 1 WHERE id = ?", id)
     fun resendAll() = run("UPDATE outbox SET stored = 0")
     fun resend(chat: String) = run("UPDATE outbox SET stored = 0 WHERE chat = ?", chat)

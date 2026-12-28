@@ -275,6 +275,11 @@ class ChatTest {
         assertEquals(b.engine.pub, c.read { it.msg(x)!!.sender })
         assertFalse(c.ask("c" to "group_remove", "chat" to g, "pub" to b.engine.pub).getBoolean("ok"))
 
+        // a phone that never got the group gets it from the admin, with what was said since it joined
+        c.read { it.dropGroup(g) }
+        a.post("anyone there")
+        until("the group and its messages to come back") { c.group() != null && "hi all" in c.said() }
+
         // a group call travels as signals between members, with a road through the server for each of them
         b.events.clear()
         a.ok("c" to "signal", "chat" to a.chat(b.space), "s" to obj("k" to "gring", "id" to "gcall", "g" to g, "video" to false))
