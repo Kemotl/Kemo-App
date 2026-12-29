@@ -128,6 +128,7 @@ class Engine(
         fun ok(vararg p: Pair<String, Any?>) = answer(obj("ok" to true, *p))
         fun no(why: String) = answer(obj("ok" to false, "error" to why))
         val chat = m.str("chat")
+        if (chat != null && m.optString("c") in setOf("send", "media", "sticker", "forward", "game_new") && !mayPost(chat)) return@post no("Only admins can send here")
         when (m.optString("c")) {
             "boot" -> ok("me" to me?.let { person(it) }, "restoring" to restoring, "replaced" to (db.get("replaced") != null), "email" to db.get("email"), "cloud" to online, "hasOnline" to (db.get("online") == "1"), "local" to (db.get("local") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) } + db.groups().map { groupJson(it, true) }),
                 "requests" to JSONArray(db.requests().filter { it.incoming }.map { request(it) }), "sent" to JSONArray(db.requests().filter { !it.incoming }.map { it.user }), "peers" to peersJson(), "calls" to JSONArray(db.get("calls") ?: "[]"))
@@ -191,7 +192,8 @@ class Engine(
                     become(Base64.decode(j.getString("k"), Base64.NO_WRAP), j.str("e"))
                 }
             }
-            "logout" -> if (db.get("email") == null) no("Add an email and password first, or you could not get back in.") else backup { saved ->
+            // without an account there is nothing to save: leaving just clears this phone
+            "logout" -> if (db.get("online") != "1") { ok(); leave() } else if (db.get("email") == null) no("Add an email and password first, or you could not get back in.") else backup { saved ->
                 if (!saved) return@backup no("Connect to the internet first, so your chats are saved before you log out.")
                 ok()
                 leave()
@@ -232,7 +234,7 @@ class Engine(
                 db.dropRequest(m.getString("pub")); ok()
             }
             "group_create" -> createGroup(m.getString("name"), strings(m.getJSONArray("chats")), answer)
-            "group_add", "group_remove", "group_admin" -> changeGroup(m, answer)
+            "group_add", "group_remove", "group_admin", "group_edit" -> changeGroup(m, answer)
             "group_leave" -> { db.group(chat!!)?.let { leaveGroup(it) }; ok() }
             "unfriend", "block" -> {
                 val c = db.contact(chat!!)
@@ -316,7 +318,7 @@ class Engine(
             "open" -> { openChat = chat; if (chat != null) read(chat); ok() }
             "mute" -> { db.set("mute:${chat!!}", if (m.getBoolean("on")) "1" else null); ok() }
             "older" -> ok("msgs" to JSONArray(db.messages(chat!!, m.getLong("before")).map { message(it) }))
-            "typing" -> { live(chat!!, Packet(obj("t" to "typing", "on" to m.getBoolean("on")))); ok() }
+            "typing" -> { typing(chat!!, m.getBoolean("on"), m.optBoolean("rec")); ok() }
             "signal" -> { if (db.group(chat!!) != null && m.getJSONObject("s").optString("k") == "hang") quieted = lastRing; live(chat!!, Packet(obj("t" to "call", "s" to m.getJSONObject("s")))); ok() }
             "quiet" -> { quieted = lastRing; alerts?.stopRinging(); ok() }
             "calls" -> { db.set("calls", m.getJSONArray("list").toString()); ok() }
@@ -765,6 +767,11 @@ class Engine(
                 g = old.copy(members = old.members + more)
             }
             "group_remove" -> if (who != pub && old.has(who)) g = old.without(who)
+            "group_edit" -> g = old.copy(
+                name = m.str("name")?.trim()?.take(30)?.ifBlank { null } ?: old.name,
+                desc = m.str("desc")?.trim()?.take(200) ?: old.desc,
+                only = if (m.has("only")) m.getBoolean("only") else old.only,
+                pic = m.str("pic")?.takeIf { it.length <= Group.PIC } ?: old.pic)
             "group_admin" -> if (old.has(who)) g = old.copy(admins = if (m.getBoolean("on")) (old.admins + who).distinct() else (old.admins - who).ifEmpty { old.admins })
         }
         g = g.copy(v = maxOf(old.v + 1, System.currentTimeMillis()))
@@ -867,10 +874,21 @@ class Engine(
         if (pub in g.admins) push(g)
     }
 
-    private fun groupJson(g: Group, msgs: Boolean) = obj("id" to g.id, "name" to g.name, "color" to g.color, "group" to g.members.size, "admin" to (pub in g.admins), "on" to false,
+    private fun groupJson(g: Group, msgs: Boolean) = obj("id" to g.id, "name" to g.name, "color" to g.color, "group" to g.members.size, "admin" to (pub in g.admins), "desc" to g.desc, "only" to g.only, "photo" to groupPhoto(g), "on" to false,
         "muted" to (db.get("mute:${g.id}") != null), "locked" to (db.get("lock:${g.id}") != null), "ttl" to ttlOf(g.id), "unread" to db.unread(g.id).count { it.kind != "note" },
         "members" to JSONArray(g.members.map { obj("pub" to it.pub, "name" to (db.byPub(it.pub)?.name ?: it.name), "user" to it.user, "color" to it.color, "admin" to (it.pub in g.admins), "me" to (it.pub == pub)) }),
         "msgs" to if (msgs) JSONArray(db.messages(g.id).map { message(it) }) else null)
+
+    /** The picture travels inside the group, and is kept where profile photos are. */
+    private fun groupPhoto(g: Group): String? = try {
+        g.pic.takeIf { it.isNotEmpty() }?.let { pic ->
+            val id = Crypto.hex(java.security.MessageDigest.getInstance("SHA-256").digest(pic.toByteArray())).take(32)
+            files.of("p_$id").let { f -> if (!f.exists()) f.writeBytes(Base64.decode(pic, Base64.DEFAULT)) }
+            id
+        }
+    } catch (e: IllegalArgumentException) { null }
+
+    private fun mayPost(chat: String) = db.group(chat)?.let { !it.only || pub in it.admins } != false
 
     // ---------- sending ----------
     fun send(chat: String, id: String, text: String, quote: JSONObject?) {
@@ -1039,6 +1057,14 @@ class Engine(
     private fun delivered(id: String) { val m = base(id); if (db.done(id) && (m == id || !db.pending(m))) status(m, Msg.DELIVERED) }
     private fun status(id: String, st: Int) { if (db.status(id, st)) tell("t" to "status", "id" to id, "st" to st) }
 
+    private fun typing(chat: String, on: Boolean, rec: Boolean) {
+        val j = obj("t" to "typing", "on" to on, "rec" to rec)
+        val g = db.group(chat) ?: return live(chat, Packet(j))
+        if (!mayPost(chat)) return
+        j.put("g", g.id)
+        for (x in g.members) if (x.pub != pub) live(contactId(x.pub), Packet(j))
+    }
+
     /** Now or never: typing, calls and file pieces are not worth keeping. */
     private fun live(chat: String, p: Packet) {
         val c = db.contact(chat) ?: return
@@ -1135,6 +1161,7 @@ class Engine(
             tell("t" to "remove", "chat" to c.id, "id" to id)
             tell("t" to "msg", "chat" to chat, "msg" to message(db.msg(id)!!))
         }
+        if (g != null && g.only && c.pub !in g.admins && p.type in setOf("text", "media", "sticker", "game")) return
         fun isNew() = if (old) db.msg(id) == null else db.firstTime(id)
         when (p.type) {
             "ttl" -> { val s = j.getInt("s"); if (s in TTLS && s != ttlOf(chat)) setTtl(chat, s) }
@@ -1196,7 +1223,7 @@ class Engine(
                 }
             }
             "read" -> { val ids = j.getJSONArray("ids"); for (i in 0 until ids.length()) db.msg(ids.getString(i))?.takeIf { it.chat == c.id && it.mine }?.let { db.done(it.id); status(it.id, Msg.READ) } }
-            "typing" -> if (g == null) tell("t" to "typing", "chat" to c.id, "on" to j.optBoolean("on"))
+            "typing" -> tell("t" to "typing", "chat" to chat, "on" to j.optBoolean("on"), "rec" to j.optBoolean("rec"), "who" to g?.let { c.name })
             "want" -> give(c, id, j.getLong("off"), j.getInt("n"))
             "piece" -> piece(c, id, j.getLong("off"), p.blob)
             "call" -> {

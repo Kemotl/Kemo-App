@@ -12,7 +12,7 @@ function msgOf(m){const o={id:m.id,who:m.who,k:m.k,me:m.me?1:0,at:m.at,t:(m.ed?'
 /* pinned chats and wallpapers belong to this phone */
 const kept=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const WALLS=[['Theme',''],['Night','linear-gradient(160deg,#0b0818,#1c1446)'],['Violet','linear-gradient(160deg,#5b3df5,#8d76ff 60%,#3a2a9c)'],['Ocean','linear-gradient(170deg,#03263d,#0d7c8c)'],['Sunset','linear-gradient(170deg,#3b1650,#c2456b 60%,#f0a35e)'],['Forest','linear-gradient(170deg,#0b2618,#2f6b45)'],['Rose','linear-gradient(170deg,#6b2148,#d77a9c)'],['Black','#000']];
-const contactOf=c=>({group:c.group,admin:c.admin,members:c.members,muted:!!c.muted,locked:!!c.locked,ttl:c.ttl||0,pin:!!kept('pins',[]).includes(c.id),id:c.id,user:c.user,name:c.name,color:c.color,on:c.on,near:c.near,unread:c.unread||0,safety:c.safety,photo:c.photo});
+const contactOf=c=>({group:c.group,admin:c.admin,desc:c.desc,only:c.only,members:c.members,muted:!!c.muted,locked:!!c.locked,ttl:c.ttl||0,pin:!!kept('pins',[]).includes(c.id),id:c.id,user:c.user,name:c.name,color:c.color,on:c.on,near:c.near,unread:c.unread||0,safety:c.safety,photo:c.photo});
 function putContact(c){const old=CH[c.id];CH[c.id]={msgs:[],...old,...contactOf(c)};if(c.msgs)CH[c.id].msgs=c.msgs.map(msgOf)}
 function upsert(i,m){const c=CH[i];if(!c)return;const o=msgOf(m),k=c.msgs.findIndex(x=>x.id===m.id);if(k<0&&c.msgs.length&&o.at<c.msgs.at(-1).at){const j=c.msgs.findIndex(x=>x.at>o.at),n=here==='chat'&&openId===i&&nodeOf(c.msgs[j].id);c.msgs.splice(j,0,o);if(n)n.before(bubble(o));return renderChats()}if(k<0)return add(i,o,o.me&&!$('#tray').hidden?at($('#tray')):null);c.msgs[k]=o;const n=here==='chat'&&openId===i&&nodeOf(m.id);if(n)n.replaceWith(bubble(o));renderChats()}
 function progressTo(i,id,got,all){const m=CH[i]?.msgs.find(x=>x.id===id);if(!m)return;m.p=got>=all?null:got/all;const n=here==='chat'&&openId===i&&nodeOf(id);if(!n)return;const b=n.querySelector('.bar'),z=n.querySelector('.pz');if(m.p==null){b?.remove();if(z)z.textContent=(m.k==='photo'?'Full quality, ':'')+size(m.size);pop(n,7)}else{if(b)b.firstChild.style.width=m.p*100+'%';if(z)z.textContent=xfer(m)}}
@@ -27,7 +27,7 @@ const EV={
  progress(e){progressTo(e.chat,e.id,e.got,e.size)},
  react(e){setReact(e.chat,e.id,e.r||null,false)},
  remove(e){dropMsg(e.chat,e.id)},
- typing(e){typing(e.chat,e.on)},
+ typing(e){const c=CH[e.chat];if(!c)return;const what=e.rec?'recording voice...':'typing...';c.typingText=e.who?`${e.who} is ${what}`:what[0].toUpperCase()+what.slice(1);typing(e.chat,e.on)},
  unread(e){if(CH[e.chat]){CH[e.chat].unread=e.n;renderChats()}},
  presence(e){const c=CH[e.chat];if(!c||(c.on===e.on&&c.near===e.near))return;c.on=e.on;c.near=e.near;if(openId===e.chat)sub();renderChats()},
  contact(e){const c=CH[e.contact.id];if(!c)return;Object.assign(c,{name:e.contact.name,color:e.contact.color,photo:e.contact.photo,user:e.contact.user});renderChats();if(openId===c.id&&here==='chat'){$('#ch-av').innerHTML=face(c);$('#ch-name').textContent=c.name}},
@@ -37,7 +37,7 @@ const EV={
  restore_progress(e){const b=$('#rp');if(b)b.style.width=e.p+'%'},
  signed_in(){location.reload()},
  hangup(){$('#call .ctl .end').click()},
- group(e){const c=e.contact,had=!!CH[c.id];putContact(c);renderChats();if(openId===c.id&&here==='chat'){$('#ch-name').textContent=CH[c.id].name;sub()}if(!had&&!c.admin)toast(`You were added to ${c.name}`)},
+ group(e){const c=e.contact,had=!!CH[c.id];putContact(c);renderChats();if(openId===c.id&&here==='chat'){$('#ch-name').textContent=CH[c.id].name;$('#ch-av').innerHTML=face(CH[c.id]);sub();composer()}if(!had&&!c.admin)toast(`You were added to ${c.name}`)},
  friend(e){const c=e.contact;putContact(c);delete sent[low(c.user)];const k=inbox.findIndex(r=>low(r.user)===low(c.user));if(k>=0)inbox.splice(k,1);renderChats();renderDevs();if(e.new)toast(`You and ${c.name} are friends`)},
  unfriend(e){delete CH[e.chat];if(openId===e.chat&&here==='chat')go('chats');renderChats();renderDevs()},
  request(e){if(!inbox.some(r=>r.pub===e.user.pub))inbox.push(e.user);renderChats();if(!e.quiet)toast(`${e.user.name} wants to be friends`)},
@@ -104,8 +104,12 @@ function pickFriends(title,skip,named,go2){const l=people().filter(c=>!skip.incl
  s.querySelectorAll('.pick').forEach(p=>p.onclick=()=>p.setAttribute('aria-checked',p.getAttribute('aria-checked')!=='true'));
  s.querySelector('#gg').onclick=()=>{const name=named?s.querySelector('#gn').value.trim():'',ids=[...s.querySelectorAll('[aria-checked=true]')].map(x=>x.dataset.u);if(named&&!name||!ids.length){s.querySelector('#gh').textContent=named&&!name?'Give the group a name.':'Pick at least one friend.';return}closeSheet().then(()=>go2(ids,name))}}
 $('#newgroup').onclick=()=>pickFriends('New group',[],true,async(chats,name)=>{const r=await nat({c:'group_create',name,chats});if(answered(r))openChat(r.id)});
-function groupInfo(i){const c=CH[i];const s=sheet(c.name,hero(c,plural(c.group,'member'))+`<div style="max-height:30vh;overflow:auto">${c.members.map((x,n)=>`<button class="pick" data-m="${n}">${avatar(x)}<span class="m"><b>${x.me?'You':esc(x.name)}</b><div class="sm mut">@${esc(x.user)}</div></span><span class="sm mut">${x.admin?'Admin':''}</span></button>`).join('')}</div>${c.admin?'<button class="big a" id="ga" style="margin-top:8px">Add friends</button>':''}`+extras(c));
+function groupInfo(i){const c=CH[i];const s=sheet(c.name,hero(c,plural(c.group,'member'))+(c.desc?`<p dir="auto" style="text-align:center;margin-bottom:10px">${esc(c.desc)}</p>`:'')+(c.admin?`<button class="big q" id="gp">Change group photo</button><button class="big q" id="ge" style="margin:8px 0">Name and description</button><button class="big q" id="go1" style="margin-bottom:8px">${c.only?'Let everyone send':'Only admins can send'}</button>`:'')+`<div style="max-height:30vh;overflow:auto">${c.members.map((x,n)=>`<button class="pick" data-m="${n}">${avatar(x)}<span class="m"><b>${x.me?'You':esc(x.name)}</b><div class="sm mut">@${esc(x.user)}</div></span><span class="sm mut">${x.admin?'Admin':''}</span></button>`).join('')}</div>${c.admin?'<button class="big a" id="ga" style="margin-top:8px">Add friends</button>':''}`+extras(c));
  extrasOn(s,c);s.querySelector('#bf').onclick=()=>bigFace(c);
+ if(c.admin){const edit=async o=>answered(await nat({c:'group_edit',chat:i,...o}));
+  s.querySelector('#gp').onclick=()=>closeSheet().then(()=>{wantFace=async f=>{try{edit({pic:(await squareFrom(`/media/${f.token}?type=${encodeURIComponent(f.mime)}`,192,'image/jpeg',.7)).split(',')[1]})}catch(e){toast('That photo could not be used')}};nat({c:'pick',kind:'avatar'})});
+  s.querySelector('#go1').onclick=()=>{closeSheet();edit({only:!c.only})};
+  s.querySelector('#ge').onclick=()=>closeSheet().then(()=>{const t=sheet('Name and description',`<div class="field"><input id="gn" maxlength="30" aria-label="Group name" dir="auto" value="${esc(c.name)}"></div><div class="field" style="margin:10px 0"><input id="gd" maxlength="200" placeholder="Description" aria-label="Description" dir="auto" value="${esc(c.desc||'')}"></div><button class="big a" id="gs">Save</button>`);t.querySelector('#gs').onclick=()=>{edit({name:t.querySelector('#gn').value,desc:t.querySelector('#gd').value});closeSheet()}})}
  const a=s.querySelector('#ga');if(a)a.onclick=()=>closeSheet().then(()=>pickFriends('Add friends',c.members.map(x=>x.user),false,async chats=>answered(await nat({c:'group_add',chat:i,chats}))));
  s.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const x=c.members[+b.dataset.m];if(c.admin&&!x.me)closeSheet().then(()=>memberSheet(i,x))})}
 function memberSheet(i,x){const s=sheet(x.name,`<button class="big q" id="ad">${x.admin?'Remove as admin':'Make admin'}</button><button class="big risk" id="rm" style="margin-top:8px">Remove from group</button>`);
@@ -192,7 +196,7 @@ $('#r-rec').onclick=async()=>{if(!myEmail)return needLogin(false);const s=sheet(
 const lockState=on=>$('#s-lock').textContent=on?'On, uses your phone lock':'Off';nat({c:'lock'}).then(r=>lockState(r.on));
 $('#r-lock').onclick=async()=>{const now=(await nat({c:'lock'})).on,r=await nat({c:'lock',on:!now});if(!r.ok)return toast(why(r.error));lockState(r.on);toast(r.on?'App lock is on':'App lock is off')};
 function recoverSheet(){const s=sheet('Use a recovery code','<div class="field"><input id="rk" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste your code" aria-label="Recovery code"></div><div class="hint2 bad" id="rkh" role="status"></div><button class="big a" id="rkg">Get my account back</button><p class="sm mut" style="margin-top:10px">After you log in, set a new password in Me, Email and password.</p>');s.querySelector('#rkg').onclick=async()=>{const r=await tryOnline(()=>nat({c:'recovery_use',code:s.querySelector('#rk').value}));if(!r.ok)s.querySelector('#rkh').textContent=why(r.error)}}
-$('#r-logout').onclick=()=>{const s=sheet('Log out?','<p class="mut" style="margin-bottom:14px">Your chats are saved to your account first, then removed from this phone. Log in again with your email and password to get them back.</p><button class="big a" id="lo">Log out</button><button class="big q" id="ln" style="margin-top:8px">Stay</button>');s.querySelector('#ln').onclick=closeSheet;s.querySelector('#lo').onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Saving your chats...';const r=await nat({c:'logout'});if(!r.ok){b.disabled=false;b.textContent='Log out';closeSheet();if(!myEmail)needLogin(false);toast(why(r.error))}}};
+$('#r-logout').onclick=()=>{if(!hasOnline){const l=sheet('Leave this phone?','<p class="mut" style="margin-bottom:14px">You are using Buzz without an account, so your name and chats on this phone are deleted for good.</p><button class="big risk" id="lo">Delete and leave</button><button class="big q" id="ln" style="margin-top:8px">Stay</button>');l.querySelector('#ln').onclick=closeSheet;l.querySelector('#lo').onclick=()=>nat({c:'logout'});return}const s=sheet('Log out?','<p class="mut" style="margin-bottom:14px">Your chats are saved to your account first, then removed from this phone. Log in again with your email and password to get them back.</p><button class="big a" id="lo">Log out</button><button class="big q" id="ln" style="margin-top:8px">Stay</button>');s.querySelector('#ln').onclick=closeSheet;s.querySelector('#lo').onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Saving your chats...';const r=await nat({c:'logout'});if(!r.ok){b.disabled=false;b.textContent='Log out';const t=why(r.error);closeSheet().then(()=>{if(!myEmail)needLogin(false);toast(t)})}}};
 const SN={ring_ripple:'Ripple',ring_marimba:'Marimba',ring_oud:'Oud',ring_arcade:'Arcade',ring_bells:'Bells',note_drop:'Drop',note_pop:'Pop',note_chime:'Chime',note_oud:'Oud',default:"Phone's own sound",silent:'Silent'};
 $('#r-sounds').onclick=async()=>{const r=await nat({c:'sounds'}),l=(k,a,v)=>a.map(x=>`<button class="choice" role="radio" aria-checked="${x===v}" data-k="${k}" data-v="${x}"><span class="dot"></span>${SN[x]}</button>`).join('');const s=sheet('Ringtone and sounds',`<div class="lab">Calls</div>${l('ring',r.rings,r.ring)}<div class="lab" style="margin-top:14px">Messages</div>${l('note',r.notes,r.note)}`);s.querySelectorAll('.choice').forEach(b=>b.onclick=()=>{s.querySelectorAll(`[data-k=${b.dataset.k}]`).forEach(x=>x.setAttribute('aria-checked',x===b));nat({c:'sounds',[b.dataset.k]:b.dataset.v}).then(settings)})};
 
@@ -382,7 +386,7 @@ chatOptions=(s,c)=>{plainOptions(s,c);const w=s.querySelector('#wp');
  const x=s.querySelector('#xg');if(x)x.onclick=()=>closeSheet().then(()=>{const t=sheet('Play a game',`<p class="mut" style="margin-bottom:12px">Works online, and with no internet on the same Wi-Fi or hotspot.</p>`+[['xo','XO'],['c4','Four in a row'],['rps','Rock paper scissors']].map(x=>`<button class="big q" data-g="${x[0]}" style="margin-bottom:8px">${x[1]}</button>`).join(''));t.querySelectorAll('[data-g]').forEach(b=>b.onclick=async()=>{closeSheet();const r=await nat({c:'game_new',chat:c.id,id:id()+id(),kind:b.dataset.g});if(!r.ok)toast(why(r.error))})})};
 EV.ttl=e=>{if(CH[e.chat])CH[e.chat].ttl=e.secs};
 const unlockedOpen=openChat;
-openChat=async i=>{if(CH[i]?.locked&&!(await nat({c:'chat_unlock',chat:i})).ok)return;unlockedOpen(i)};
+openChat=async i=>{if(CH[i]?.locked&&!(await nat({c:'chat_unlock',chat:i})).ok)return;unlockedOpen(i);composer()};
 let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)awayAt=Date.now();else if(here==='chat'&&CH[openId]?.locked&&Date.now()-awayAt>30000){closeSheet();go('chats')}});
 
 /* stories */
@@ -425,3 +429,13 @@ const plainSign=signScreen;signScreen=()=>{plainSign();const b=mk('button','big'
 const plainBack=goBack;goBack=()=>{if($('#once')){closeOnce();return true}if($('#story')){closeStory();return true}return plainBack()};
 const plainStart=startApp;startApp=async()=>{await plainStart();if(ME.ready)loadStories()};
 const plainJoined=joined;joined=()=>{plainJoined();loadStories()};
+
+/* a group where only admins send */
+const lockNote=mk('p','mut glass','Only admins can send messages here');lockNote.style.cssText='position:absolute;left:12px;right:12px;bottom:calc(var(--nb,0px) + 14px);text-align:center;padding:14px;border-radius:24px';lockNote.hidden=true;$('.comp').before(lockNote);
+function composer(){const c=CH[openId],off=!!(c&&c.group&&c.only&&!c.admin);$('.comp').style.display=off?'none':'';lockNote.hidden=!off}
+/* friends see that a voice message is being recorded */
+let recPing=0,recFor=null;
+const plainRecStart=recStart,plainRecStop=recStop,saysRec=on=>nat({c:'typing',chat:recFor,on,rec:true});
+recStart=async(...a)=>{await plainRecStart(...a);if(rec.on&&!recPing&&!CH[openId]?.guide){recFor=openId;saysRec(true);recPing=setInterval(()=>rec.on?saysRec(true):stopPing(),1500)}};
+const stopPing=()=>{if(!recPing)return;clearInterval(recPing);recPing=0;saysRec(false)};
+recStop=(...a)=>{stopPing();return plainRecStop(...a)};

@@ -280,6 +280,13 @@ class ChatTest {
         a.post("anyone there")
         until("the group and its messages to come back") { c.group() != null && "hi all" in c.said() }
 
+        // the admin renames the group, gives it a picture and keeps sending to admins
+        a.ok("c" to "group_edit", "chat" to g, "name" to "Trip", "desc" to "friday", "only" to true, "pic" to "aGVsbG8=")
+        until("the new settings") { c.group()?.let { it.name == "Trip" && it.only && it.pic == "aGVsbG8=" } == true }
+        assertEquals(false, c.ask("c" to "send", "chat" to g, "id" to "nope", "text" to "may I").getBoolean("ok"))
+        a.ok("c" to "group_edit", "chat" to g, "only" to false)
+        until("everyone to send again") { c.group()?.only == false }
+
         // a group call travels as signals between members, with a road through the server for each of them
         b.events.clear()
         a.ok("c" to "signal", "chat" to a.chat(b.space), "s" to obj("k" to "gring", "id" to "gcall", "g" to g, "video" to false))
@@ -349,6 +356,9 @@ class ChatTest {
         a.ok("c" to "unfriend", "chat" to to)
         Thread.sleep(5000)
         assertNull(a.other())
+
+        // no account and no email: logging out just leaves
+        b.ok("c" to "logout")
     }
 
     @Test fun oldDatabaseIsUpgraded() {
