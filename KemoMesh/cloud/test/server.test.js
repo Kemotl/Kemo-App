@@ -498,3 +498,30 @@ test('one network cannot create endless accounts', async () => {
   p.send({ t: 'register', username: name('mass'), name: '', color: '#0f7f8c', proof: { kind: 'google', token: token(p, { sub: 'mass' }) } });
   assert.equal((await p.next('error')).code, 'too_many_accounts');
 });
+
+test('only the admin sees the accounts, posts news and gives a lost account back', async () => {
+  const boss = name('boss');
+  const own = await startServer({ vars: { ...vars(), ADMIN: boss } });
+  try {
+    const a = await new Phone(own).register(boss);
+    const lost = name('lost'), fresh = name('fresh');
+    const b = await new Phone(own).register(lost);
+    await befriend(a, b);
+    b.send({ t: 'admin_list' });
+    assert.equal((await b.next('error')).code, 'not_admin');
+    a.send({ t: 'admin_list' });
+    assert.equal((await a.next('admin_list')).count, 2);
+    a.send({ t: 'admin_news', text: 'hello all' });
+    assert.equal((await b.next('news')).text, 'hello all');
+    await a.next('admin_done');
+    const c = await new Phone(own).register(fresh);
+    a.send({ t: 'admin_move', lost, fresh });
+    await a.next('admin_done');
+    assert.equal((await a.next('key_changed')).pub, c.key.pub);
+    const again = new Phone(own, c.key);
+    const w = await again.login();
+    assert.equal(w.me.username, lost);
+    assert.equal(w.friends.length, 1);
+    assert.equal((await new Phone(own, b.key).login()).t, 'new');
+  } finally { await own.stop(); }
+});

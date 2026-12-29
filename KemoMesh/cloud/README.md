@@ -32,3 +32,12 @@ The address is printed as `https://chat-cloud.<your-name>.workers.dev`. The app 
 - After `key_changed`, warn the user, then encrypt undelivered messages again for the new key.
 - Ask Google for a token with `nonce` set to the phone's public key in base64.
 - Stay under 50 frames a second; a command counts as 4.
+
+## Admin
+
+One account can see the accounts, post news and give a lost account back. Name it once, then deploy:
+
+```
+npx wrangler secret put ADMIN
+npm run deploy
+```

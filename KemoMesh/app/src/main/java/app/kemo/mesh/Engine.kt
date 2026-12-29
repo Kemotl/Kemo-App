@@ -33,6 +33,7 @@ class Engine(
         fun missed(c: Contact, video: Boolean)
         fun clear(chat: String)
         fun request(name: String)
+        fun news(text: String)
         fun ring(c: Contact, video: Boolean, visible: Boolean)
         fun stopRinging()
     }
@@ -130,6 +131,13 @@ class Engine(
         val chat = m.str("chat")
         if (chat != null && m.optString("c") in setOf("send", "media", "sticker", "forward", "game_new") && !mayPost(chat)) return@post no("Only admins can send here")
         when (m.optString("c")) {
+            "admin" -> {
+                val what = m.getString("do")
+                val admin = db.get("admin") == "1"
+                if (what == "am") return@post ok("yes" to admin)
+                if (!admin || what !in setOf("list", "news", "move")) return@post no("not_admin")
+                server(obj("t" to "admin_$what", "text" to m.str("text"), "lost" to m.str("lost"), "fresh" to m.str("fresh")), if (what == "list") "admin_list" else "admin_done", answer)
+            }
             "boot" -> ok("me" to me?.let { person(it) }, "restoring" to restoring, "replaced" to (db.get("replaced") != null), "email" to db.get("email"), "cloud" to online, "hasOnline" to (db.get("online") == "1"), "local" to (db.get("local") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) } + db.groups().map { groupJson(it, true) }),
                 "requests" to JSONArray(db.requests().filter { it.incoming }.map { request(it) }), "sent" to JSONArray(db.requests().filter { !it.incoming }.map { it.user }), "peers" to peersJson(), "calls" to JSONArray(db.get("calls") ?: "[]"))
             "check" -> if (startCloud()) server(obj("t" to "check", "username" to m.getString("username")), "check", answer) else no("connecting")
@@ -519,6 +527,8 @@ class Engine(
     }
 
     private fun saveMe(a: JSONObject) {
+        db.set("admin", if (a.optBoolean("verified")) "1" else null)
+        db.set("admin", if (a.optBoolean("verified")) "1" else null)
         val p = Profile(pub, a.getString("username"), a.getString("name"), a.getString("color"), a.str("photo"))
         me = p
         db.set("me", person(p).toString())
@@ -567,7 +577,8 @@ class Engine(
                 m.optJSONObject("user")?.let { foundPhoto(it); link(it) }
                 if (m.optString("username").equals(finding, ignoreCase = true)) reply(t, m)
             }
-            "check", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready" -> reply(t, m)
+            "check", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready", "admin_list", "admin_done" -> reply(t, m)
+            "news" -> news(m)
             "my_profile" -> {
                 val u = m.getJSONObject("user")
                 newPhoto?.let { b -> u.str("photo")?.takeIf { PHOTO_ID.matches(it) }?.let { files.of("p_$it").writeBytes(b) } }
@@ -676,6 +687,21 @@ class Engine(
         db.set("gone:${c.pub}", "1")
         c.uid?.let { present -= it }
         tell("t" to "unfriend", "chat" to c.id)
+    }
+
+    /** Shown once: the server sends recent news again at every connection. */
+    private fun news(m: JSONObject) {
+        val key = "news:${m.getLong("at")}"
+        if (db.get(key) != null) return
+        db.set(key, "1")
+        val text = m.getString("text").take(500)
+        db.set("news", text)
+        tell("t" to "news", "text" to text)
+        if (!visible) alerts?.news(text)
+    }
+
+    private fun verified(p: String, yes: Boolean) {
+        if (yes) db.set("verified", p) else if (db.get("verified") == p) db.set("verified", null)
     }
 
     private fun keyChanged(c: Contact, p: String) {
@@ -1344,7 +1370,7 @@ class Engine(
     private fun person(p: Profile) = obj("user" to p.user, "name" to p.name, "color" to p.color, "photo" to p.photo)
     private fun request(r: Request) = obj("pub" to r.pub, "user" to r.user, "name" to r.name, "color" to r.color)
     private fun peersJson() = JSONArray(lan.peers().map { p -> person(p.profile).put("photo", p.profile.photo ?: db.byPub(p.profile.pub)?.photo).put("pub", p.profile.pub).put("chat", db.byPub(p.profile.pub)?.takeIf { it.friend }?.id) })
-    private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "on" to reachable(c), "near" to lan.sees(c.pub), "muted" to (db.get("mute:${c.id}") != null), "locked" to (db.get("lock:${c.id}") != null), "ttl" to ttlOf(c.id), "unread" to db.unread(c.id).count { it.kind != "note" }, "photo" to c.photo,
+    private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "verified" to (db.get("verified") == c.pub), "on" to reachable(c), "near" to lan.sees(c.pub), "muted" to (db.get("mute:${c.id}") != null), "locked" to (db.get("lock:${c.id}") != null), "ttl" to ttlOf(c.id), "unread" to db.unread(c.id).count { it.kind != "note" }, "photo" to c.photo,
         "safety" to Crypto.safetyNumber(key.pub, Base64.decode(c.pub, Base64.NO_WRAP)), "msgs" to if (msgs) JSONArray(db.messages(c.id).map { message(it) }) else null)
 
     private fun message(m: Msg) = obj("id" to m.id, "me" to m.mine, "k" to m.kind, "text" to m.text, "name" to m.name, "size" to m.size, "mime" to m.mime, "got" to m.got, "dur" to m.dur,

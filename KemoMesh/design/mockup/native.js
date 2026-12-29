@@ -12,7 +12,7 @@ function msgOf(m){const o={id:m.id,who:m.who,k:m.k,me:m.me?1:0,at:m.at,t:(m.ed?'
 /* pinned chats and wallpapers belong to this phone */
 const kept=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const WALLS=[['Theme',''],['Night','linear-gradient(160deg,#0b0818,#1c1446)'],['Violet','linear-gradient(160deg,#5b3df5,#8d76ff 60%,#3a2a9c)'],['Ocean','linear-gradient(170deg,#03263d,#0d7c8c)'],['Sunset','linear-gradient(170deg,#3b1650,#c2456b 60%,#f0a35e)'],['Forest','linear-gradient(170deg,#0b2618,#2f6b45)'],['Rose','linear-gradient(170deg,#6b2148,#d77a9c)'],['Black','#000']];
-const contactOf=c=>({group:c.group,admin:c.admin,desc:c.desc,only:c.only,members:c.members,muted:!!c.muted,locked:!!c.locked,ttl:c.ttl||0,pin:!!kept('pins',[]).includes(c.id),id:c.id,user:c.user,name:c.name,color:c.color,on:c.on,near:c.near,unread:c.unread||0,safety:c.safety,photo:c.photo});
+const contactOf=c=>({group:c.group,admin:c.admin,verified:!!c.verified,desc:c.desc,only:c.only,members:c.members,muted:!!c.muted,locked:!!c.locked,ttl:c.ttl||0,pin:!!kept('pins',[]).includes(c.id),id:c.id,user:c.user,name:c.name,color:c.color,on:c.on,near:c.near,unread:c.unread||0,safety:c.safety,photo:c.photo});
 function putContact(c){const old=CH[c.id];CH[c.id]={msgs:[],...old,...contactOf(c)};if(c.msgs)CH[c.id].msgs=c.msgs.map(msgOf)}
 function upsert(i,m){const c=CH[i];if(!c)return;const o=msgOf(m),k=c.msgs.findIndex(x=>x.id===m.id);if(k<0&&c.msgs.length&&o.at<c.msgs.at(-1).at){const j=c.msgs.findIndex(x=>x.at>o.at),n=here==='chat'&&openId===i&&nodeOf(c.msgs[j].id);c.msgs.splice(j,0,o);if(n)n.before(bubble(o));return renderChats()}if(k<0)return add(i,o,o.me&&!$('#tray').hidden?at($('#tray')):null);c.msgs[k]=o;const n=here==='chat'&&openId===i&&nodeOf(m.id);if(n)n.replaceWith(bubble(o));renderChats()}
 function progressTo(i,id,got,all){const m=CH[i]?.msgs.find(x=>x.id===id);if(!m)return;m.p=got>=all?null:got/all;const n=here==='chat'&&openId===i&&nodeOf(id);if(!n)return;const b=n.querySelector('.bar'),z=n.querySelector('.pz');if(m.p==null){b?.remove();if(z)z.textContent=(m.k==='photo'?'Full quality, ':'')+size(m.size);pop(n,7)}else{if(b)b.firstChild.style.width=m.p*100+'%';if(z)z.textContent=xfer(m)}}
@@ -30,7 +30,7 @@ const EV={
  typing(e){const c=CH[e.chat];if(!c)return;const what=e.rec?'recording voice...':'typing...';c.typingText=e.who?`${e.who} is ${what}`:what[0].toUpperCase()+what.slice(1);typing(e.chat,e.on)},
  unread(e){if(CH[e.chat]){CH[e.chat].unread=e.n;renderChats()}},
  presence(e){const c=CH[e.chat];if(!c||(c.on===e.on&&c.near===e.near))return;c.on=e.on;c.near=e.near;if(openId===e.chat)sub();renderChats()},
- contact(e){const c=CH[e.contact.id];if(!c)return;Object.assign(c,{name:e.contact.name,color:e.contact.color,photo:e.contact.photo,user:e.contact.user});renderChats();if(openId===c.id&&here==='chat'){$('#ch-av').innerHTML=face(c);$('#ch-name').textContent=c.name}},
+ contact(e){const c=CH[e.contact.id];if(!c)return;Object.assign(c,{name:e.contact.name,color:e.contact.color,photo:e.contact.photo,user:e.contact.user,verified:!!e.contact.verified});renderChats();if(openId===c.id&&here==='chat'){$('#ch-av').innerHTML=face(c);$('#ch-name').textContent=c.name}},
  me(e){ME={...ME,...e.me};showMe();renderDevs()},
  scanned(e){useCode(e.qr)},
  replaced(){away()},
@@ -439,3 +439,18 @@ const plainRecStart=recStart,plainRecStop=recStop,saysRec=on=>nat({c:'typing',ch
 recStart=async(...a)=>{await plainRecStart(...a);if(rec.on&&!recPing&&!CH[openId]?.guide){recFor=openId;saysRec(true);recPing=setInterval(()=>rec.on?saysRec(true):stopPing(),1500)}};
 const stopPing=()=>{if(!recPing)return;clearInterval(recPing);recPing=0;saysRec(false)};
 recStop=(...a)=>{stopPing();return plainRecStop(...a)};
+
+/* the admin account: who is here, news for everyone, and giving a lost account back */
+const newsSheet=text=>{const s=sheet('News',`<p dir="auto" style="margin-bottom:14px;white-space:pre-wrap">${esc(text)}</p><button class="big a" id="nok">OK</button>`);s.querySelector('#nok').onclick=closeSheet};
+EV.news=e=>newsSheet(e.text);
+const adminRow=mk('button','row','<span class="m"><b class="vf">Admin</b></span>');adminRow.id='r-admin';adminRow.hidden=true;$('#r-rec').after(adminRow);
+const adminWhy=e=>e==='not_found'?'No account with that username':e==='not_admin'?'The server does not know you as admin yet':why(e);
+adminRow.onclick=async()=>{const s=sheet('Admin',`<p class="mut" id="adm-count">Counting accounts...</p><div id="adm-list" style="max-height:22vh;overflow:auto"></div>
+ <div class="lab" style="margin-top:14px">News for everyone</div><div class="field"><input id="adm-news" maxlength="500" dir="auto" placeholder="Write it here" aria-label="News"></div><button class="big a" id="adm-send" style="margin-top:8px">Send to everyone</button>
+ <div class="lab" style="margin-top:14px">Give a lost account back</div><p class="sm mut">Your friend makes a new account on their phone first. Check in person that it is really them.</p><div class="field"><input id="adm-lost" autocapitalize="none" placeholder="Lost username" aria-label="Lost username"></div><div class="field" style="margin-top:8px"><input id="adm-fresh" autocapitalize="none" placeholder="Their new username" aria-label="New username"></div><button class="big risk" id="adm-move" style="margin-top:8px">Move the account</button>`);
+ const ask=(what,o)=>nat({c:'admin',do:what,...o}),q=k=>s.querySelector(k);
+ q('#adm-send').onclick=async()=>{const text=q('#adm-news').value.trim();if(!text)return;const r=await ask('news',{text});if(r.ok)q('#adm-news').value='';toast(r.ok?'Sent to everyone':adminWhy(r.error))};
+ let sure=false;q('#adm-move').onclick=async()=>{const lost=tidy(q('#adm-lost').value),fresh=tidy(q('#adm-fresh').value);if(!lost||!fresh)return toast('Type both usernames');if(!sure){sure=true;q('#adm-move').textContent=`Tap again: give @${lost} to @${fresh}`;return}sure=false;q('#adm-move').textContent='Move the account';const r=await ask('move',{lost,fresh});toast(r.ok?'Done. Their phone signs in by itself.':adminWhy(r.error))};
+ const r=await ask('list');if(!r.ok){q('#adm-count').textContent=adminWhy(r.error);return}q('#adm-count').textContent=plural(r.count,'account');
+ q('#adm-list').innerHTML=r.users.map(u=>`<div class="pick">${avatar({name:u.name,color:'#5b3df5',on:u.on})}<span class="m"><b>${esc(u.name)}</b><div class="sm mut">@${esc(u.username)}</div></span></div>`).join('')};
+const plainSettings=settings;settings=async()=>{await plainSettings();adminRow.hidden=!!!(await nat({c:'admin',do:'am'})).yes};

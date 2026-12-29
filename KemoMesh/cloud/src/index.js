@@ -66,13 +66,16 @@ CREATE TABLE IF NOT EXISTS backups (
   account TEXT NOT NULL REFERENCES accounts(id), draft INTEGER NOT NULL, i INTEGER NOT NULL, n INTEGER NOT NULL, part BLOB NOT NULL,
   PRIMARY KEY (account, draft, i)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS news (seq INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, account TEXT NOT NULL UNIQUE REFERENCES accounts(id), jpg BLOB NOT NULL) STRICT;
 `;
 
 const normal = (u) => (typeof u === 'string' ? u.trim().toLowerCase().replace(/\s+/g, '_') : '');
 const validUsername = (u) => /^[a-z0-9_.]{3,20}$/.test(u);
 const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
-const person = ({ id, username, shown, name, color, pub, photo }) => ({ id, username: shown ?? username, name, color, pub, photo });
+// The one account that may see the others, post news and give a lost account back. Set with: wrangler secret put ADMIN
+let admin = '';
+const person = ({ id, username, shown, name, color, pub, photo }) => ({ id, username: shown ?? username, name, color, pub, photo, ...(username === admin && { verified: true }) });
 const normalEmail = (e) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
 const validEmail = (e) => e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 const validAuth = (a) => typeof a === 'string' && /^[0-9a-f]{64}$/.test(a);
@@ -108,6 +111,7 @@ function writeFrame(type, header, payload) {
 export class Hub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    admin = normal(env.ADMIN);
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
     const have = new Set(this.all('PRAGMA table_info(accounts)').map((c) => c.name));
@@ -213,6 +217,7 @@ export class Hub extends DurableObject {
     const after = {
       check: this.check, find: this.find, request: this.request, accept: this.accept, decline: this.decline,
       remove: this.remove, block: this.block, unblock: this.unblock, ack: this.ack, delete_account: this.deleteAccount,
+      admin_list: this.adminList, admin_news: this.adminNews, admin_move: this.adminMove,
       set_login: this.setLogin, set_profile: this.setProfile, handoff_put: this.handoffPut, restore: this.restore,
     };
     const t = m && typeof m === 'object' ? m.t : undefined;
@@ -363,6 +368,61 @@ export class Hub extends DurableObject {
     for (const r of this.sql.exec('SELECT sender, id, at, payload FROM mailbox WHERE receiver = ? ORDER BY seq', id)) {
       this.say(ws, writeFrame(MESSAGE, { from: r.sender, id: r.id, at: r.at }, r.payload));
     }
+    for (const n of this.all('SELECT seq, text, at FROM news WHERE at > ? ORDER BY seq DESC LIMIT 3', Date.now() - KEEP_MESSAGES).reverse()) this.say(ws, { t: 'news', ...n });
+  }
+
+  // ---------- admin ----------
+  mustBeAdmin(id) {
+    if (!admin || this.one('SELECT username FROM accounts WHERE id = ?', id).username !== admin) throw new Refused('not_admin');
+  }
+
+  adminList(ws, s) {
+    this.mustBeAdmin(s.id);
+    const { n } = this.one('SELECT COUNT(*) AS n FROM accounts');
+    const users = this.all('SELECT id, username, shown, name, created FROM accounts ORDER BY created DESC LIMIT 500')
+      .map((a) => ({ username: a.shown ?? a.username, name: a.name, created: a.created, on: this.online.has(a.id) }));
+    this.say(ws, { t: 'admin_list', count: n, users });
+  }
+
+  adminNews(ws, s, m) {
+    this.mustBeAdmin(s.id);
+    const text = typeof m.text === 'string' ? m.text.trim() : '';
+    if (!text || text.length > 500) throw new Refused('bad_request');
+    const at = Date.now();
+    const { seq } = this.one('INSERT INTO news (text, at) VALUES (?, ?) RETURNING seq', text, at);
+    for (const id of this.online.keys()) this.tell(id, { t: 'news', seq, text, at });
+    this.say(ws, { t: 'admin_done' });
+  }
+
+  /**
+   * A friend lost their phone and password: they make a new account, and the old one moves to that phone.
+   * The username and friends stay. The old chat backup was sealed with the lost key, so it goes.
+   */
+  adminMove(ws, s, m) {
+    this.mustBeAdmin(s.id);
+    const lost = this.byName(m.lost);
+    const fresh = this.byName(m.fresh);
+    if (!lost || !fresh) throw new Refused('not_found');
+    if (lost.id === fresh.id || lost.id === s.id || fresh.id === s.id) throw new Refused('bad_request');
+    const phones = [lost.id, fresh.id].map((id) => this.online.get(id));
+    this.tellFriends(fresh.id, { t: 'removed', id: fresh.id });
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM friends WHERE owner = ? OR friend = ?', fresh.id, fresh.id);
+      this.sql.exec('DELETE FROM requests WHERE sender = ? OR receiver = ?', fresh.id, fresh.id);
+      this.sql.exec('DELETE FROM blocks WHERE owner = ? OR blocked = ?', fresh.id, fresh.id);
+      this.sql.exec('DELETE FROM mailbox WHERE sender = ? OR receiver IN (?, ?)', fresh.id, fresh.id, lost.id);
+      for (const t of ['logins', 'backups']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, lost.id);
+      // the new phone's email and password open this account from now on
+      this.sql.exec('UPDATE logins SET account = ? WHERE account = ?', lost.id, fresh.id);
+      for (const t of ['backups', 'photos']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, fresh.id);
+      this.sql.exec('DELETE FROM accounts WHERE id = ?', fresh.id);
+      this.sql.exec('UPDATE accounts SET pub = ?, google = NULL WHERE id = ?', fresh.pub, lost.id);
+    });
+    this.online.delete(fresh.id);
+    this.online.delete(lost.id);
+    for (const phone of phones) phone?.close(1000, 'moved'); // the new phone signs in again, as the old account
+    this.tellFriends(lost.id, { t: 'key_changed', id: lost.id, pub: fresh.pub });
+    this.say(ws, { t: 'admin_done' });
   }
 
   /** The username must be repeated, so a slip in the app cannot delete an account. */
