@@ -378,3 +378,14 @@ html.lg #modal .ms{background:var(--lq),rgba(var(--tint),.94)}
 #cam .shot{position:absolute;inset:0;background:#000}
 #cam .shot .bot{grid-template-columns:1fr 1fr}
 #cam .shot .big{margin:0}
+
+/* ---- lighter to draw ---- */
+/* blur behind every bubble is the heaviest thing while scrolling: bubbles keep their glass colours without it */
+html .bub,html.lg .bub{backdrop-filter:none!important}
+/* under a full screen nobody sees the wallpaper, so it stops working */
+#app:has(#story,#once,#cam,#gc:not(.min),#modal:not([hidden])) #wall *{animation-play-state:paused!important}
+/* Normal: the slow wallpaper moves in small steps, so the glass over it is redrawn far less often */
+html[data-motion=normal] #wall img{animation-timing-function:steps(360)}
+html[data-motion=normal] #dk-pill,html[data-motion=normal] .lens{backdrop-filter:blur(6px) saturate(170%) brightness(1.1)!important}
+/* chats off the screen are not drawn */
+#rows .row,#crow .row{content-visibility:auto;contain-intrinsic-size:auto 72px}

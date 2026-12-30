@@ -601,6 +601,17 @@ html.lg #modal .ms{background:var(--lq),rgba(var(--tint),.94)}
 #cam .shot .bot{grid-template-columns:1fr 1fr}
 #cam .shot .big{margin:0}
 
+/* ---- lighter to draw ---- */
+/* blur behind every bubble is the heaviest thing while scrolling: bubbles keep their glass colours without it */
+html .bub,html.lg .bub{backdrop-filter:none!important}
+/* under a full screen nobody sees the wallpaper, so it stops working */
+#app:has(#story,#once,#cam,#gc:not(.min),#modal:not([hidden])) #wall *{animation-play-state:paused!important}
+/* Normal: the slow wallpaper moves in small steps, so the glass over it is redrawn far less often */
+html[data-motion=normal] #wall img{animation-timing-function:steps(360)}
+html[data-motion=normal] #dk-pill,html[data-motion=normal] .lens{backdrop-filter:blur(6px) saturate(170%) brightness(1.1)!important}
+/* chats off the screen are not drawn */
+#rows .row,#crow .row{content-visibility:auto;contain-intrinsic-size:auto 72px}
+
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
 </head>
@@ -787,7 +798,7 @@ const inkOn=(...bg)=>['#ffffff','#120c20'].map(c=>[c,Math.min(...bg.map(b=>con(r
 function minTint(t){const ti=t.tint.split(',').map(Number),m=rgb(t.mute);for(let g=.05;g<.97;g+=.01)if(t.w.every(p=>con(m,rgb(p).map((v,i)=>{const c=ti[i]*g+v*(1-g);return c+(255-c)*.08}))>=4.5))return g;return .96}
 
 /* ---------------- state ---------------- */
-const LV={low:{amp:0,dur:.55,k:700,c:54,fk:1400,fc:75,bits:0},normal:{amp:1,dur:1,k:330,c:21,fk:800,fc:42,bits:4},high:{amp:1.65,dur:1.15,k:230,c:12.500,fk:620,fc:30,bits:9}};
+const LV={low:{amp:0,dur:.55,k:700,c:54,fk:1400,fc:75,bits:0},normal:{amp:1,dur:1,k:330,c:21,fk:800,fc:42,bits:4},high:{amp:1.35,dur:1,k:290,c:23,fk:720,fc:38,bits:6}};
 const root=document.documentElement;
 let S={theme:'Silk',mat:'liquid',bub:0,font:0,blur:18,ga:46,ref:18,fs:16,acc:null,motion:matchMedia('(prefers-reduced-motion:reduce)').matches?'low':'normal',move:true,touch:true,clone:true,auto:true};
 const hist=[];
