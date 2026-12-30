@@ -47,6 +47,7 @@ class Engine(
     private val cloud = Cloud(server, key, loop, this)
     private val lan = Lan(ctx, pub, ::myProfile, lanPort, lanTargets, { loop.post { peersChanged() } }, ::lanFrame)
     private val senders = ConcurrentHashMap<String, ExecutorService>() // one per friend, so pieces stay in order
+    private val quick = ConcurrentHashMap<String, ExecutorService>() // call sound and picture: late ones are dropped, never queued
     private val picked = ConcurrentHashMap<String, Picked>()
 
     @Volatile private var me: Profile? = null
@@ -98,6 +99,7 @@ class Engine(
         lan.stop()
         loop.ask { cloud.stop() }.get(5, TimeUnit.SECONDS)
         senders.values.forEach { it.shutdownNow() }
+        quick.values.forEach { it.shutdownNow() }
         loop.stop()
         db.close()
     }
@@ -226,7 +228,7 @@ class Engine(
                 if (host == null) return@post no("offline")
                 tunnels.remove(chat!!)?.close()
                 // in a group call each phone sends to several others, so packets are batched longer to stay under the server's speed limit
-                val t = Tunnel(host, if (m.optBoolean("group")) 60 else 20) { b -> loop.post { if (cloud.waiting < 200_000) live(chat, Packet(obj("t" to "udp"), b)) } }
+                val t = Tunnel(host, if (m.optBoolean("group")) 60 else 20) { b -> loop.post { if (cloud.waiting < 40_000) live(chat, Packet(obj("t" to "udp"), b)) } }
                 tunnels[chat] = t
                 ok("host" to host.hostAddress!!.substringBefore('%'), "port" to t.port)
             }
@@ -269,6 +271,7 @@ class Engine(
             "stories" -> ok("list" to stories())
             "story_add" -> { addStory(Packet.NONE, m.optString("text"), m.optString("color")); ok() }
             "story_seen" -> { story(m.getString("id"))?.let { db.set("story:${m.getString("id")}", it.put("seen", true).toString()) }; ok() }
+            "story_like" -> { likeStory(m.getString("id"), m.getBoolean("on")); ok() }
             "story_remove" -> { removeStory(m.getString("id")); ok() }
             "game_new" -> {
                 val id = m.getString("id")
@@ -1016,11 +1019,12 @@ class Engine(
     // ---------- stories: seen by friends for one day ----------
     private fun story(id: String) = db.get("story:$id")?.let { JSONObject(it) }
 
-    private fun stories() = JSONArray(db.keys("story:").map { (id, v) ->
+    private fun stories() = JSONArray(db.keys("story:").filter { (_, v) -> System.currentTimeMillis() - JSONObject(v).getLong("at") < DAY }.map { (id, v) ->
         val s = JSONObject(v)
         val c = s.optString("from").takeIf { it.isNotEmpty() }?.let { db.byPub(it) }
         obj("id" to id, "chat" to c?.id, "me" to s.optString("from").isEmpty(), "name" to c?.name, "color" to c?.color, "photo" to c?.photo,
-            "at" to s.getLong("at"), "text" to s.optString("text"), "bg" to s.optString("color"), "img" to files.of(id).exists(), "seen" to s.optBoolean("seen"))
+            "at" to s.getLong("at"), "text" to s.optString("text"), "bg" to s.optString("color"), "img" to files.of(id).exists(), "seen" to s.optBoolean("seen"), "liked" to s.optBoolean("liked"),
+            "likes" to s.optJSONObject("likes")?.let { l -> JSONArray(l.keys().asSequence().map { nameOf(it) ?: "A friend" }.toList()) })
     }.sortedBy { it.getLong("at") })
 
     fun addStory(jpg: ByteArray, text: String, color: String) = loop.post {
@@ -1037,6 +1041,14 @@ class Engine(
     private fun friendsList() = db.contacts().filter { it.friend }
     private fun toFriends(id: String, p: Packet) {
         friendsList().forEachIndexed { i, c -> db.queue("${id}_s$i", c.id, p.bytes()) }
+        loop.post { pump() }
+    }
+
+    private fun likeStory(id: String, on: Boolean) {
+        val s = story(id) ?: return
+        val c = db.byPub(s.optString("from"))?.takeIf { it.friend } ?: return
+        db.set("story:$id", s.put("liked", on).toString())
+        db.queue(UUID.randomUUID().toString(), c.id, Packet(obj("t" to "slike", "id" to id, "on" to on)).bytes())
         loop.post { pump() }
     }
 
@@ -1078,6 +1090,10 @@ class Engine(
 
     private fun sender(pub: String) = senders.getOrPut(pub) { Executors.newSingleThreadExecutor() }
 
+    private fun quickSender(pub: String) = quick.getOrPut(pub) {
+        java.util.concurrent.ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(6), java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy())
+    }
+
     private fun base(id: String) = id.replace(PER_MEMBER, "")
     /** A group message counts as delivered when every member has it. */
     private fun delivered(id: String) { val m = base(id); if (db.done(id) && (m == id || !db.pending(m))) status(m, Msg.DELIVERED) }
@@ -1095,7 +1111,7 @@ class Engine(
     private fun live(chat: String, p: Packet) {
         val c = db.contact(chat) ?: return
         if (!c.friend) return
-        if (lan.sees(c.pub)) sender(c.pub).execute { if (!lan.send(c.pub, seal(c, p.bytes()))) loop.post { cloudLive(c, p) } }
+        if (lan.sees(c.pub)) (if (p.type == "udp") quickSender(c.pub) else sender(c.pub)).execute { if (!lan.send(c.pub, seal(c, p.bytes()))) loop.post { cloudLive(c, p) } }
         else cloudLive(c, p)
     }
 
@@ -1196,7 +1212,14 @@ class Engine(
                 if (System.currentTimeMillis() - time >= DAY || jpg.size > 200_000) return
                 if (jpg.isNotEmpty() && (jpg.size < 3 || jpg[0] != 0xff.toByte() || jpg[1] != 0xd8.toByte())) return
                 if (jpg.isNotEmpty()) files.of(id).writeBytes(jpg)
-                db.set("story:$id", obj("from" to c.pub, "at" to time, "text" to j.optString("text").take(300), "color" to Lan.color(j.optString("color"))).toString())
+                db.set("story:$id", obj("from" to c.pub, "at" to minOf(time, System.currentTimeMillis()), "text" to j.optString("text").take(300), "color" to Lan.color(j.optString("color"))).toString())
+                tell("t" to "stories", "list" to stories())
+            }
+            "slike" -> if (validId(id)) {
+                val s = story(id)?.takeIf { it.optString("from").isEmpty() } ?: return
+                val likes = s.optJSONObject("likes") ?: JSONObject()
+                if (j.optBoolean("on")) likes.put(c.pub, true) else likes.remove(c.pub)
+                db.set("story:$id", s.put("likes", likes).toString())
                 tell("t" to "stories", "list" to stories())
             }
             "unstory" -> if (validId(id)) {

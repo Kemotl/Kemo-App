@@ -340,6 +340,27 @@ class MainActivity : ComponentActivity() {
                 m.str("chat")?.takeIf { wallName.matches(it) }?.let { val w = m.optString("w").take(30); e.files.setWall(it, w, ByteArray(0)); e.shareWall(it, w) }
                 answer(obj("ok" to true))
             }
+            "shot_part" -> {
+                val f = e.files.of(m.getString("token"))
+                work.execute {
+                    val b = android.util.Base64.decode(m.getString("data"), android.util.Base64.DEFAULT)
+                    if (m.getInt("i") == 0) f.writeBytes(b) else f.appendBytes(b)
+                    answer(obj("ok" to true))
+                }
+            }
+            "shot_done" -> work.execute {
+                val token = m.getString("token")
+                val f = e.files.of(token)
+                if (m.optBoolean("story")) {
+                    val jpg = e.files.wallpaper(f)
+                    f.delete()
+                    if (jpg != null) e.addStory(jpg, "", "")
+                    answer(obj("ok" to (jpg != null), "error" to if (jpg == null) "bad_photo" else null))
+                } else {
+                    e.offer(Picked(token, f, m.getString("name"), m.getString("mime")))
+                    answer(obj("ok" to true, "size" to f.length()))
+                }
+            }
             "share_app" -> { answer(obj("ok" to true)); shareApp() }
             "secure" -> {
                 runOnUiThread { if (m.getBoolean("on")) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }

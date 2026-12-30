@@ -95,9 +95,15 @@ class Files(private val ctx: Context, space: String) {
             BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = maxOf(1, maxOf(o.outWidth, o.outHeight) / 1600) })!!
         }
         // it also travels to the friend inside one message, so keep it small
-        var q = 82
+        var pic = b
+        var q = 92
         var out: ByteArray
-        do { out = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray(); q -= 12 } while (out.size > 180_000 && q > 20)
+        while (true) {
+            out = ByteArrayOutputStream().also { pic.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray()
+            if (out.size <= 180_000 || pic.width < 400) break
+            // lower the quality a little first, then make the picture smaller: a smaller sharp picture looks better than a large blocky one
+            if (q > 68) q -= 8 else pic = Bitmap.createScaledBitmap(pic, pic.width * 85 / 100, pic.height * 85 / 100, true)
+        }
         out
     } catch (e: Exception) {
         null
