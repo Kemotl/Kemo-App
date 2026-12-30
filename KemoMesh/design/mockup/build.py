@@ -19,7 +19,7 @@ print("built prototype.html,", len(html), "characters")
 assets = here.parents[1] / "app/src/main/assets"
 page, n = re.subn(r'<link rel="preconnect"[^>]*>\s*<link href="https://fonts[^>]*>', '<link href="fonts/fonts.css" rel="stylesheet">', html)
 assert n == 1
-page = page.replace("/*NATIVEJS*/", (here / "native.js").read_text(encoding="utf-8")).replace("design prototype", "").replace("<title>Buzz </title>", "<title>Buzz</title>")
+page = page.replace("/*NATIVEJS*/", (here / "native.js").read_text(encoding="utf-8") + (here / "games.js").read_text(encoding="utf-8")).replace("design prototype", "").replace("<title>Buzz </title>", "<title>Buzz</title>")
 assert "https://fonts" not in page
 (assets / "index.html").write_text(page, encoding="utf-8", newline="\n")
 print("built the app page")

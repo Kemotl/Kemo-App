@@ -612,6 +612,26 @@ html[data-motion=normal] #dk-pill,html[data-motion=normal] .lens{backdrop-filter
 /* chats off the screen are not drawn */
 #rows .row,#crow .row{content-visibility:auto;contain-intrinsic-size:auto 72px}
 
+/* ---- chess, the puzzle and the hidden games ---- */
+.bub.chessb{width:min(300px,92%);max-width:92%}
+.chess{display:grid;grid-template-columns:repeat(8,1fr);margin:6px 0;border-radius:8px;overflow:hidden}
+.chess button{aspect-ratio:1;border-radius:0;font-size:27px;line-height:1;padding:0;font-family:serif}
+.chess .lt{background:#e9ddc7}.chess .dk{background:#8c6a4f}
+.chess .wp{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}.chess .bp{color:#111}
+.chess .on{box-shadow:inset 0 0 0 4px #c9ff3a}
+.puz{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:270px;margin:0 auto}
+.puz button{aspect-ratio:1;border-radius:18px;font-size:30px;font-weight:700;background:var(--a);color:var(--on-a)}
+.puz .gap{background:rgba(255,255,255,.08)}
+#game{position:absolute;inset:0;z-index:38;background:#0d0a1d;color:#fff;touch-action:none;user-select:none}
+#game canvas{width:100%;height:100%;display:block}
+#game .gtop{position:absolute;left:12px;right:12px;top:calc(var(--ti,28px) + 6px);display:flex;justify-content:space-between;align-items:center;font-size:20px;text-shadow:0 1px 4px #000;pointer-events:none}
+#game .rbc{pointer-events:auto;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.5);color:#fff}
+#game .gpad{position:absolute;left:10px;right:10px;bottom:calc(14px + var(--nb,0px));display:flex;gap:10px}
+#game .gpad button{flex:1;height:64px;border-radius:22px;background:rgba(255,255,255,.2);color:#fff;font-size:22px;font-weight:700;touch-action:none}
+#game .gend{position:absolute;left:24px;right:24px;top:30%;padding:22px;border-radius:28px;background:rgba(10,6,30,.95);text-align:center;display:grid;gap:10px}
+#game .gend[hidden]{display:none}
+#app:has(#game) #wall *{animation-play-state:paused!important}
+
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
 </head>
