@@ -254,7 +254,7 @@ const rtc={pc:null,st:null,cid:null,peer:null,early:[],auto:null,
   try{if(s.k==='accept'&&!this.pc){$('#call-s').textContent='Connecting...';this.make();await this.offer()}
    if(s.k==='offer'&&s.n&&s.n===this.got){const d=this.pc?.localDescription;if(d?.type==='answer')this.send(chat,{k:'answer',id:this.cid,sdp:d.sdp})}
    else if(s.k==='offer'){this.got=this.peerN=s.n;if(s.re)await this.road();await this.pc.setRemoteDescription({type:'offer',sdp:s.sdp});await this.pc.setLocalDescription(await this.pc.createAnswer());this.send(chat,{k:'answer',id:this.cid,sdp:this.pc.localDescription.sdp});this.drain()}
-   if(s.k==='answer'&&this.pc?.signalingState==='have-local-offer'){await this.pc.setRemoteDescription({type:'answer',sdp:s.sdp});this.drain()}
+   if(s.k==='answer'&&this.pc?.signalingState==='have-local-offer'&&!this.pc.answering){const pc=this.pc;pc.answering=true;/* the same answer may arrive twice at once */try{await pc.setRemoteDescription({type:'answer',sdp:s.sdp})}finally{pc.answering=false}this.drain()}
    if(s.k==='ice'){if(this.pc?.remoteDescription)await this.pc.addIceCandidate(s.c);else this.early.push(s.c)}}catch(e){console.error('call setup failed: '+e);this.send(chat,{k:'hang',why:'Connection lost'});finish('Could not connect the call')}},
  async drain(){for(const c of this.early.splice(0))await this.pc.addIceCandidate(c)},
  end(){nat({c:'quiet'});this.audio(false,false);nat({c:'tunnel_close'});this.pc?.close();this.st?.getTracks().forEach(t=>t.stop());this.pc=this.st=this.cid=this.peer=this.vs=this.tun=null;this.early=[];this.fixing=false;$('#their').srcObject=$('#mine').srcObject=null;$('#vt').hidden=$('#vm').hidden=true;cs.classList.remove('vid','front','bare')},
@@ -342,7 +342,7 @@ async function gcSignal(chat,s){if(s.k==='gring')return gcRing(chat,s);if(!gc.id
     if(low(ME.user)<low(theirs)){if(old)return;/* its own retries are already saying the offer again */const p=gcPeer(chat);p.n=id();await gcTracks(p);await p.pc.setLocalDescription(await p.pc.createOffer());gcSend(chat,'goffer',{n:p.n,sdp:p.pc.localDescription.sdp})}else if(!old&&!s.reply)gcSend(chat,'gjoin',{reply:true})}
   if(s.k==='goffer'){const had=gc.peers.get(chat);if(had&&had.n===s.n){const d=had.pc.localDescription;if(d?.type==='answer')gcSend(chat,'ganswer',{sdp:d.sdp});return}const p=gcPeer(chat);p.n=s.n;await p.pc.setRemoteDescription({type:'offer',sdp:s.sdp});await gcTracks(p);await p.pc.setLocalDescription(await p.pc.createAnswer());gcSend(chat,'ganswer',{sdp:p.pc.localDescription.sdp});await gcDrain(p)}
   const p=gc.peers.get(chat);
-  if(s.k==='ganswer'&&p&&p.pc.signalingState==='have-local-offer'){await p.pc.setRemoteDescription({type:'answer',sdp:s.sdp});await gcDrain(p)}
+  if(s.k==='ganswer'&&p&&p.pc.signalingState==='have-local-offer'&&!p.answering){p.answering=true;try{await p.pc.setRemoteDescription({type:'answer',sdp:s.sdp})}finally{p.answering=false}await gcDrain(p)}
   if(s.k==='gice'){if(p?.pc.remoteDescription)await p.pc.addIceCandidate(s.c);else if(p)p.early.push(s.c);else gc.early.set(chat,[...(gc.early.get(chat)||[]),s.c])}
   if(s.k==='gvid'&&p)p.tile.classList.toggle('v',!!s.on)}catch(e){console.error('group call setup failed: '+e);gcDrop(chat)}}
 function gcLeave(why){if(!gc.id)return;if(!gc.ringing){const n=gc.peers.size;for(const m of gcMembers())gcSend(m,'gleave',{n})}
