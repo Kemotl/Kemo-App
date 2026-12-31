@@ -107,4 +107,4 @@ jobs:
           mv *.apk Buzz.apk
           code=$((100 + GITHUB_RUN_NUMBER))
           gh release create "v$code" Buzz.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Buzz 1.0.$code" \
-            --notes "See-through liquid glass with its own options. Deep Dungeon is now a dark maze and Desert Run looks better. Lighter Normal and High animations."
+            --notes "Group messages now show in the group, not in private chats. New game controls you can choose. A better looking car race. The hidden games no longer show in settings."

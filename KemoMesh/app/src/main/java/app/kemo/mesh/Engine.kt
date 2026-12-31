@@ -1299,7 +1299,7 @@ class Engine(
     private fun arrived(c: Contact, m: Msg) {
         db.add(m)
         dirty = true
-        tell("t" to "msg", "chat" to c.id, "msg" to message(m))
+        tell("t" to "msg", "chat" to m.chat, "msg" to message(m)) // a group message belongs to its group, not to the chat with whoever said it
         if (!m.unread) return // old messages coming back make no noise
         if (visible && openChat == m.chat) read(m.chat) else if (db.get("mute:${m.chat}") != null) return else if (visible) alerts?.tone()
         else {

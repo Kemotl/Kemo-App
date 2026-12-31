@@ -273,6 +273,8 @@ class ChatTest {
         until("everyone to get it") { "hi all" in a.said() && "hi all" in c.said() }
         until("delivered to all") { b.status(x) == Msg.DELIVERED }
         assertEquals(b.engine.pub, c.read { it.msg(x)!!.sender })
+        // what is shown while the app is open goes to the group, not to the private chat with the one who said it
+        assertEquals(g, c.events.first { it.optString("t") == "msg" && it.getJSONObject("msg").optString("id") == x }.getString("chat"))
         assertFalse(c.ask("c" to "group_remove", "chat" to g, "pub" to b.engine.pub).getBoolean("ok"))
 
         // a phone that never got the group gets it from the admin, with what was said since it joined
