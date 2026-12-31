@@ -65,12 +65,24 @@ ring = {
     # Hijaz: D, E flat, F sharp, G
     "ring_oud": (line(["D4", "D#4", "F#4", "G4", "F#4", "D#4", "D4", None, "G4", "A4", "A#4", "A4", "G4", "F#4", "D#4", "D4"], .17, .8, "oud") + line(["D3", None, None, None, None, None, None, None, "G3"], .17, 1.3, "oud", .4), 3.6),
     "ring_arcade": (line(["C5", "G5", "C6", "E6", "C6", "G5", "D5", "A5", "D6", "F6", "D6", "A5"], .11, .16, "chip", .4), 2.0),
+    # Bayati on oud with a hand drum under it
+    "ring_cairo": (line(["D4", "F4", "G4", "A4", "G4", "F4", "D#4", "D4", "C4", "D4", None, "A4", "C5", "A#4", "A4", "G4"], .16, .7, "oud") + line(["D2", None, "A2", "D2", None, "D2", "A2", None] * 2, .16, .3, "wood", .7), 2.9),
+    "ring_lofi": (line(["E4", "G4", "B4", "D5", "C5", "B4", "G4", "E4"], .32, 1.1, "wood", .5) + line(["C3", None, "G3", None, "A3", None, "E3"], .32, 1.6, "pad", .5), 3.4),
+    "ring_space": (line(["A4", "E5", "B5", "C6", "B5", "E5"], .24, 1.6, "pad", .5) + line(["A5", None, "E6", None, "B6"], .24, .9, "water", .35), 3.2),
+    "ring_rush": (line(["A4", "A4", "C5", "A4", "D5", "A4", "E5", "G5"] * 2, .12, .2, "chip", .35) + line(["A2", None] * 8, .12, .2, "wood", .8), 2.2),
+    "ring_harp": (line(["C5", "D5", "E5", "G5", "A5", "C6", "D6", "E6", "G6"], .09, 1.8, "bell", .4) + line([None] * 14 + ["E6", "C6", "G5"], .09, 1.6, "bell", .35), 2.9),
     "ring_bells": (line(["G5", "D6", "B5", "G6"], .42, 1.8, "bell") + line(["G4", None, "E4"], .42, 2.0, "bell", .3), 3.4),
 }
 note = {
     "note_drop": ([(0, 620, .35, "water", .6), (.09, 930, .35, "water", .5)], .55),
     "note_pop": ([(0, "A5", .16, "wood", .6), (.07, "E6", .2, "wood", .6)], .4),
     "note_chime": (line(["E6", "B6"], .1, .8, "bell"), 1.0),
+    "note_spark": (line(["G6", "C7", "E7"], .05, .5, "bell", .4), .7),
+    "note_bubble": ([(0, 420, .2, "water", .6), (.08, 560, .2, "water", .6), (.16, 760, .3, "water", .6)], .5),
+    "note_knock": ([(0, "G3", .14, "wood", .8), (.13, "G3", .14, "wood", .8)], .4),
+    "note_coin": (line(["B5", "E6"], .07, .35, "chip", .35), .5),
+    "note_soft": (line(["C5", "G5"], .12, .7, "pad", .5), .9),
+    "note_glass": ([(0, "D7", .9, "bell", .5)], .9),
     "note_oud": (line(["D5", "F#5"], .11, .6, "oud"), .8),
 }
 OUT.mkdir(parents=True, exist_ok=True)

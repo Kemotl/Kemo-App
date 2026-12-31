@@ -71,7 +71,6 @@ class MainActivity : ComponentActivity() {
     private var cover: android.view.View? = null
     private var onConfirm: ((Boolean) -> Unit)? = null
     private val confirmOwner = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> onConfirm?.invoke(r.resultCode == RESULT_OK); onConfirm = null }
-    private var storyPick = false
 
     /** Asks for the phone's fingerprint, face or PIN. */
     @Suppress("DEPRECATION")
@@ -180,13 +179,14 @@ class MainActivity : ComponentActivity() {
         val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context)).build()
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                if (r.url.host != HOST && player2 && SONG_HOSTS.any { h -> r.url.host == h || r.url.host.orEmpty().endsWith(".$h") } && r.url.scheme == "https") return null // the song's own player, only while a story shows it
                 if (r.url.host != HOST) return WebResourceResponse("text/plain", null, 403, "Blocked", emptyMap(), "".byteInputStream())
                 if (r.url.path?.startsWith("/wall/") == true) return wall(r.url.lastPathSegment.orEmpty())
                 return if (r.url.path?.startsWith("/media/") == true) media(r) else assets.shouldInterceptRequest(r.url)
             }
             override fun onPageFinished(v: WebView, url: String) = js(insets)
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
-                if (r.url.host == HOST) return false
+                if (r.url.host == HOST || !r.isForMainFrame) return false
                 if (r.url.scheme in setOf("http", "https")) startActivity(Intent(Intent.ACTION_VIEW, r.url))
                 return true
             }
@@ -265,13 +265,13 @@ class MainActivity : ComponentActivity() {
         fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
         fun glass(r: Int) = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(0x55FFFFFF, 0x1FFFFFFF, 0x38FFFFFF)).apply { cornerRadius = dp(r).toFloat(); setStroke(dp(1), 0x66FFFFFF) }
         fun icon(res: Int, label: String, f: () -> Unit) = android.widget.ImageButton(this).apply { setImageResource(res); contentDescription = label; background = glass(26); scaleType = android.widget.ImageView.ScaleType.CENTER; setOnClickListener { f() } }
-        fun act(f: () -> Unit) = try { f() } catch (x: Exception) { Log.w("buzz", "video action failed", x); toast("No app on this phone could do that") }
+        fun tryTo(f: () -> Unit) = try { f() } catch (x: Exception) { Log.w("buzz", "video action failed", x); toast("No app on this phone could do that") }
         val top = android.widget.LinearLayout(this).apply { setPadding(dp(14), 0, dp(14), 0) }
         fun round() = android.widget.LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(10) }
         top.addView(icon(R.drawable.ic_close, "Close") { closeVideo() }, android.widget.LinearLayout.LayoutParams(dp(52), dp(52)))
         top.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
-        top.addView(icon(R.drawable.ic_share, "Share") { act { startActivity(e.files.share(msg)) } }, round())
-        top.addView(icon(R.drawable.ic_save, "Save") { act { e.files.save(msg); toast("Saved to Downloads/Buzz") } }, round())
+        top.addView(icon(R.drawable.ic_share, "Share") { tryTo { startActivity(e.files.share(msg)) } }, round())
+        top.addView(icon(R.drawable.ic_save, "Save") { tryTo { e.files.save(msg); toast("Saved to Downloads/Buzz") } }, round())
         box.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(48) })
         lateinit var toggle: android.widget.ImageButton
         fun showPlaying(on: Boolean) { toggle.setImageResource(if (on) R.drawable.ic_pause else R.drawable.ic_play); toggle.contentDescription = if (on) "Pause" else "Play" }
@@ -305,7 +305,7 @@ class MainActivity : ComponentActivity() {
         }
         v.post(tick)
         v.setOnPreparedListener { Log.i("buzz", "video ready, ${it.duration} ms"); v.start() }
-        v.setOnErrorListener { _, what, extra -> Log.w("buzz", "video error $what $extra"); closeVideo(); act { startActivity(e.files.open(msg)) }; true }
+        v.setOnErrorListener { _, what, extra -> Log.w("buzz", "video error $what $extra"); closeVideo(); tryTo { startActivity(e.files.open(msg)) }; true }
         v.setVideoPath(e.files.of(msg.id).path)
         addContentView(box, FrameLayout.LayoutParams(-1, -1))
         player = v
@@ -313,6 +313,8 @@ class MainActivity : ComponentActivity() {
         v.requestFocus()
     }
 
+    private fun act(f: () -> Unit) = runOnUiThread { try { f() } catch (x: android.content.ActivityNotFoundException) { toast("No app on this phone could open that") } }
+    private var player2 = false // a story is showing a song's player
     private fun toast(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show()
 
     private fun closeVideo() {
@@ -351,16 +353,25 @@ class MainActivity : ComponentActivity() {
             "shot_done" -> work.execute {
                 val token = m.getString("token")
                 val f = e.files.of(token)
-                if (m.optBoolean("story")) {
-                    val jpg = e.files.wallpaper(f)
-                    f.delete()
-                    if (jpg != null) e.addStory(jpg, "", "")
-                    answer(obj("ok" to (jpg != null), "error" to if (jpg == null) "bad_photo" else null))
-                } else {
-                    e.offer(Picked(token, f, m.getString("name"), m.getString("mime")))
-                    answer(obj("ok" to true, "size" to f.length()))
-                }
+                e.offer(Picked(token, f, m.getString("name"), m.getString("mime")))
+                answer(obj("ok" to true, "size" to f.length()))
             }
+            "song_player" -> { player2 = m.getBoolean("on"); answer(obj("ok" to true)) }
+            "song_open" -> { if (Engine.SONG.matches(m.getString("url"))) act { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(m.getString("url")))) }; answer(obj("ok" to true)) }
+            "song_find" -> work.execute { answer(try { Songs.find(m.getString("text")) } catch (x: java.io.IOException) { obj("ok" to false, "error" to "offline") }) }
+            "google_open" -> {
+                val state = Crypto.hex(Box.random(16)) // only the answer to this very request is accepted
+                getSharedPreferences("google", Context.MODE_PRIVATE).edit().putString("state", state).putLong("at", System.currentTimeMillis()).apply()
+                act { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Config.WEB + "/google/start").buildUpon().appendQueryParameter("key", e.pub).appendQueryParameter("state", state).build())) }
+                answer(obj("ok" to true))
+            }
+            "link_open" -> { val u = Uri.parse(m.getString("url")); if (u.scheme in setOf("http", "https")) act { startActivity(Intent(Intent.ACTION_VIEW, u)) }; answer(obj("ok" to true)) }
+            "ai_save" -> {
+                val id = m.getString("id")
+                if (!id.startsWith("ai_") || !validId(id) || !e.files.of(id).exists()) return answer(obj("ok" to false, "error" to "That picture is no longer on this phone"))
+                work.execute { answer(try { e.files.save(Msg(id, "", true, "photo", name = "Buzz AI ${System.currentTimeMillis()}.jpg", mime = "image/jpeg")); obj("ok" to true) } catch (x: Exception) { Log.w("buzz", "could not save", x); obj("ok" to false, "error" to "It could not be saved") }) }
+            }
+            "widget_add" -> answer(obj("ok" to Widgets.add(this, m.getString("kind"))))
             "share_app" -> { answer(obj("ok" to true)); shareApp() }
             "secure" -> {
                 runOnUiThread { if (m.getBoolean("on")) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
@@ -464,9 +475,7 @@ class MainActivity : ComponentActivity() {
 
     private fun pick(kind: String) {
         ownPhoto = false
-        storyPick = false
         when (kind) {
-            "story" -> { storyPick = true; one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             "avatar_me" -> { ownPhoto = true; one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             "avatar", "wallpaper" -> one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             "photo" -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
@@ -483,22 +492,6 @@ class MainActivity : ComponentActivity() {
         val chat = wallFor
         wallFor = null
         if (uris.isEmpty()) return
-        if (storyPick) {
-            storyPick = false
-            work.execute {
-                try {
-                    val e = engine!!
-                    val p = e.files.import(uris.first())
-                    val jpg = e.files.wallpaper(p.file)
-                    p.file.delete()
-                    e.addStory(jpg!!, "", "")
-                } catch (x: Exception) {
-                    Log.w("buzz", "could not use that picture", x)
-                    runOnUiThread { if (!isDestroyed) js("window.fromEngine&&fromEngine({t:'toast',text:'That photo could not be used'})") }
-                }
-            }
-            return
-        }
         if (chat != null) { // a picture of my own behind one chat; the others in it see it too
             work.execute {
                 try {
@@ -573,11 +566,38 @@ class MainActivity : ComponentActivity() {
 
     // ---------- life of the screen ----------
     private fun route(i: Intent) {
-        val chat = i.getStringExtra("chat") ?: return
-        goto = obj("t" to "goto", "chat" to chat, "accept" to i.getBooleanExtra("accept", false))
+        if (i.data?.scheme == "buzzchat") {
+            val p = getSharedPreferences("google", Context.MODE_PRIVATE)
+            val fresh = System.currentTimeMillis() - p.getLong("at", 0) < 15 * 60_000
+            val mine = fresh && p.getString("state", null)?.let { it == i.getStringExtra("state") } == true
+            p.edit().clear().apply()
+            if (!mine) return // another app, or an old page: nobody else can put a Google account into this one
+            goto = obj("t" to "google", "token" to i.getStringExtra("token"))
+        } else if (i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE) {
+            @Suppress("DEPRECATION")
+            val files = if (i.action == Intent.ACTION_SEND) listOfNotNull(i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)) else i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            i.action = Intent.ACTION_MAIN // once is enough
+            if (files.isEmpty()) goto = obj("t" to "shared", "text" to (i.getStringExtra(Intent.EXTRA_TEXT) ?: return).take(4000))
+            else return receive(files.take(20))
+        } else if (i.getStringExtra("tab") != null) goto = obj("t" to "tab", "tab" to i.getStringExtra("tab"))
+        else goto = obj("t" to "goto", "chat" to (i.getStringExtra("chat") ?: return), "accept" to i.getBooleanExtra("accept", false))
         js("window.fromEngine&&fromEngine({t:'intent'})") // a page that is still loading asks for it itself
     }
-    private var goto: JSONObject? = null
+    @Volatile private var goto: JSONObject? = null
+
+    /** Files another app shared into Buzz. They wait here until the person picks who gets them. */
+    private fun receive(uris: List<Uri>) = work.execute {
+        val list = JSONArray()
+        for (u in uris) try {
+            if (u.scheme != "content") continue // a path could point into this app's own files
+            val p = engine!!.files.import(u)
+            engine!!.offer(p)
+            list.put(obj("token" to p.token, "name" to p.name, "size" to p.file.length(), "mime" to p.mime))
+        } catch (x: Exception) { Log.w("buzz", "could not read a shared file", x) }
+        if (list.length() == 0) return@execute
+        goto = obj("t" to "shared", "list" to list)
+        runOnUiThread { if (!isDestroyed) js("window.fromEngine&&fromEngine({t:'intent'})") }
+    }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (::web.isInitialized) route(intent) }
     override fun onStart() {
@@ -598,6 +618,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val HOST = "appassets.androidplatform.net"
+        val SONG_HOSTS = listOf("spotify.com", "spotifycdn.com", "scdn.co")
         var unlocked = false // kept while the app's process lives, so turning the phone does not ask again
         var leftAt = 0L
         private val wallName = Regex("[\\w-]{1,64}")

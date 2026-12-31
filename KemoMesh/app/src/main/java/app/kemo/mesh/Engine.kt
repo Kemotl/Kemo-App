@@ -36,6 +36,8 @@ class Engine(
         fun news(text: String)
         fun ring(c: Contact, video: Boolean, visible: Boolean)
         fun stopRinging()
+        /** Something a home screen widget shows has changed. */
+        fun changed()
     }
 
     val loop = Loop("engine-$space")
@@ -58,6 +60,7 @@ class Engine(
     private val pulls = HashMap<String, Long>()      // incoming file -> last progress
     private val replies = HashMap<String, (JSONObject) -> Unit>() // server commands waiting for an answer
     private var nearIds = emptySet<String>()
+    private val asking = HashMap<String, (JSONObject) -> Unit>() // questions Buzz AI has not answered yet
     private val shownPresence = HashMap<String, Pair<Boolean, Boolean>>() // what the screen already knows; it is told only about changes
 
     @Volatile var screen: ((JSONObject) -> Unit)? = null
@@ -141,7 +144,7 @@ class Engine(
                 if (!admin || what !in setOf("list", "news", "move")) return@post no("not_admin")
                 server(obj("t" to "admin_$what", "text" to m.str("text"), "lost" to m.str("lost"), "fresh" to m.str("fresh")), if (what == "list") "admin_list" else "admin_done", answer)
             }
-            "boot" -> { shownPresence.clear(); ok("me" to me?.let { person(it) }, "restoring" to restoring, "replaced" to (db.get("replaced") != null), "email" to db.get("email"), "cloud" to online, "hasOnline" to (db.get("online") == "1"), "local" to (db.get("local") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) } + db.groups().map { groupJson(it, true) }),
+            "boot" -> { shownPresence.clear(); ok("me" to me?.let { person(it) }, "restoring" to restoring, "replaced" to (db.get("replaced") != null), "email" to db.get("email"), "cloud" to online, "hasOnline" to (db.get("online") == "1"), "local" to (db.get("local") == "1"), "google" to (db.get("google") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) } + db.groups().map { groupJson(it, true) }),
                 "requests" to JSONArray(db.requests().filter { it.incoming }.map { request(it) }), "sent" to JSONArray(db.requests().filter { !it.incoming }.map { it.user }), "peers" to peersJson(), "calls" to JSONArray(db.get("calls") ?: "[]")) }
             "check" -> if (startCloud()) server(obj("t" to "check", "username" to m.getString("username")), "check", answer) else no("connecting")
             "signup" -> signup(m, answer)
@@ -167,8 +170,20 @@ class Engine(
                     become(priv, m.getString("email").trim().lowercase())
                 }
             }
+            "mail_code" -> if (!startCloud()) no("connecting") else server(obj("t" to "mail_code", "email" to m.getString("email")), "code_sent", answer)
+            "google_in" -> google(m.getString("token"), answer)
+            "server" -> ok("mail" to cloud.mail, "google" to cloud.google, "linked" to (db.get("google") == "1"))
+            "ai" -> ask(m, answer)
+            "ai_log" -> { if (m.has("log")) db.set("ai", m.getJSONArray("log").toString().takeIf { it.length < 400_000 }); ok("log" to JSONArray(db.get("ai") ?: "[]")) }
+            "ai_drop" -> { for (id in strings(m.getJSONArray("ids"))) if (id.startsWith("ai_") && validId(id)) files.delete(id); ok() }
+            // a picture from Buzz AI becomes an ordinary picked file, to send, use as a story or save
+            "ai_use" -> {
+                val src = m.getString("id").takeIf { it.startsWith("ai_") && validId(it) }?.let { files.of(it) }
+                if (src?.exists() != true) no("That picture is no longer on this phone")
+                else { val p = Picked(UUID.randomUUID().toString(), files.of(UUID.randomUUID().toString()), "Buzz AI ${System.currentTimeMillis()}.jpg", "image/jpeg"); src.copyTo(p.file); offer(p); ok("token" to p.token, "name" to p.name, "size" to p.file.length(), "mime" to p.mime) }
+            }
             "set_login" -> passwordKeys(m) { k ->
-                server(obj("t" to "set_login", "email" to m.getString("email"), "auth" to k.auth, "vault" to vault(k)), "login_set") { r ->
+                server(obj("t" to "set_login", "email" to m.getString("email"), "auth" to k.auth, "vault" to vault(k), "code" to m.str("code")), "login_set") { r ->
                     if (r.optBoolean("ok")) { db.set("email", r.getString("email")); dirty = true; autoBackup(true) }
                     answer(r)
                 }
@@ -204,7 +219,7 @@ class Engine(
                 }
             }
             // without an account there is nothing to save: leaving just clears this phone
-            "logout" -> if (db.get("online") != "1") { ok(); leave() } else if (db.get("email") == null) no("Add an email and password first, or you could not get back in.") else backup { saved ->
+            "logout" -> if (db.get("online") != "1" || (m.optBoolean("lose_chats") && db.get("google") == "1")) { ok(); leave() } else if (db.get("email") == null) no("Add an email and password first, or you could not get back in.") else backup { saved ->
                 if (!saved) return@backup no("Connect to the internet first, so your chats are saved before you log out.")
                 ok()
                 leave()
@@ -270,7 +285,10 @@ class Engine(
                 if (s !in TTLS) no("bad_time") else { setTtl(chat!!, s); queue(chat, obj("t" to "ttl", "s" to s)); ok() }
             }
             "stories" -> ok("list" to stories())
-            "story_add" -> { addStory(Packet.NONE, m.optString("text"), m.optString("color")); ok() }
+            "story_add" -> {
+                fun part(k: String) = m.str(k)?.let { Base64.decode(it, Base64.DEFAULT) } ?: Packet.NONE
+                if (addStory(part("img"), m.optString("text"), m.optString("color"), part("snd"), m.optString("song"), m.optString("title"), m.optString("bg"))) ok() else no("That story is empty or too large")
+            }
             "story_seen" -> { story(m.getString("id"))?.let { db.set("story:${m.getString("id")}", it.put("seen", true).toString()) }; ok() }
             "story_like" -> { likeStory(m.getString("id"), m.getBoolean("on")); ok() }
             "story_remove" -> { removeStory(m.getString("id")); ok() }
@@ -507,18 +525,56 @@ class Engine(
 
     private fun signup(m: JSONObject, answer: (JSONObject) -> Unit) {
         if (!startCloud()) return answer(obj("ok" to false, "error" to "connecting"))
-        passwordKeys(m) { k ->
-            val proof = obj("kind" to "email", "email" to m.getString("email"), "auth" to k.auth, "vault" to vault(k))
+        fun register(proof: JSONObject) {
             server(obj("t" to "register", "username" to m.getString("username"), "name" to m.getString("name"), "color" to Lan.color(m.getString("color")), "proof" to proof), "welcome") { r ->
                 if (!r.optBoolean("ok")) return@server answer(r)
                 db.set("online", "1")
                 db.set("email", r.str("login"))
+                db.set("google", if (r.optBoolean("google")) "1" else null)
                 saveMe(r.getJSONObject("me"))
                 connect()
                 m.str("photo")?.let { b -> newPhoto = Base64.decode(b, Base64.DEFAULT).also { cloud.photo(it) } }
                 answer(obj("ok" to true, "me" to person(me!!)))
             }
         }
+        val token = m.str("google")
+        if (token != null) register(obj("kind" to "google", "token" to token))
+        else passwordKeys(m) { k -> register(obj("kind" to "email", "email" to m.getString("email"), "auth" to k.auth, "vault" to vault(k), "code" to m.str("code"))) }
+    }
+
+    /** With an account open, Google is added to it. Without one, Google opens the account it belongs to; "not_found" means there is none yet. */
+    private fun google(token: String, answer: (JSONObject) -> Unit) {
+        if (!startCloud()) return answer(obj("ok" to false, "error" to "connecting"))
+        if (me != null) return server(obj("t" to "set_google", "token" to token), "google_set") { r -> if (r.optBoolean("ok")) db.set("google", "1"); answer(r) }
+        server(obj("t" to "recover", "proof" to obj("kind" to "google", "token" to token)), "welcome") { r ->
+            if (!r.optBoolean("ok")) return@server answer(r)
+            db.set("online", "1")
+            db.set("google", "1")
+            saveMe(r.getJSONObject("me"))
+            connect()
+            answer(obj("ok" to true, "me" to person(me!!)))
+        }
+    }
+
+    // ---------- Buzz AI ----------
+    private fun ask(m: JSONObject, answer: (JSONObject) -> Unit) {
+        val id = m.getString("id")
+        require(validId(id))
+        val q = obj("turns" to m.getJSONArray("turns"), "image" to m.str("image"), "mode" to m.str("mode"), "style" to m.str("style")).toString().toByteArray()
+        if (q.size > 250 * 1024) return answer(obj("ok" to false, "error" to "That picture is too large"))
+        asking[id] = answer
+        if (!cloud.ask(id, q)) { asking.remove(id); return answer(obj("ok" to false, "error" to "offline")) }
+        loop.later(75_000) { asking.remove(id)?.invoke(obj("ok" to false, "error" to "ai_failed")) }
+    }
+
+    override fun cloudAi(id: String, head: JSONObject, body: ByteArray) {
+        val answer = asking.remove(id) ?: return
+        head.str("error")?.let { return answer(obj("ok" to false, "error" to it)) }
+        val words = head.getInt("words")
+        val said = JSONObject(String(body, 0, words))
+        val picture = body.size > words
+        if (picture) files.of("ai_$id").writeBytes(body.copyOfRange(words, body.size))
+        answer(obj("ok" to true, "text" to said.optString("text"), "sources" to said.optJSONArray("sources"), "prompt" to said.str("prompt"), "image" to if (picture) "ai_$id" else null, "left" to head.optJSONObject("left")))
     }
 
     /** Answers only after the server has really saved it. */
@@ -548,7 +604,7 @@ class Engine(
 
     override fun cloudState(online: Boolean) {
         this.online = online
-        if (!online) present.clear()
+        if (!online) { present.clear(); asking.values.toList().also { asking.clear() }.forEach { it(obj("ok" to false, "error" to "offline")) } }
         tell("t" to "cloud", "on" to online)
         contactsChanged()
         if (online && !restoring) { db.resendAll(); pump(); pull() }
@@ -574,13 +630,14 @@ class Engine(
                     cloud.command(obj("t" to "restore"))
                 } else { if (me != null) saveMe(m.getJSONObject("me")); welcome(m) }
                 m.str("login")?.let { db.set("email", it) }
+                db.set("google", if (m.optBoolean("google")) "1" else null)
                 reply("welcome", m)
             }
             "found" -> {
                 m.optJSONObject("user")?.let { foundPhoto(it); link(it) }
                 if (m.optString("username").equals(finding, ignoreCase = true)) reply(t, m)
             }
-            "check", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready", "admin_list", "admin_done" -> reply(t, m)
+            "check", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready", "code_sent", "google_set", "admin_list", "admin_done" -> reply(t, m)
             "news" -> news(m)
             "my_profile" -> {
                 val u = m.getJSONObject("user")
@@ -1030,19 +1087,24 @@ class Engine(
         val s = JSONObject(v)
         val c = s.optString("from").takeIf { it.isNotEmpty() }?.let { db.byPub(it) }
         obj("id" to id, "chat" to c?.id, "me" to s.optString("from").isEmpty(), "name" to c?.name, "color" to c?.color, "photo" to c?.photo,
-            "at" to s.getLong("at"), "text" to s.optString("text"), "bg" to s.optString("color"), "img" to files.of(id).exists(), "seen" to s.optBoolean("seen"), "liked" to s.optBoolean("liked"),
+            "at" to s.getLong("at"), "text" to s.optString("text"), "bg" to s.optString("color"), "look" to s.str("bg"), "song" to s.str("song"), "title" to s.str("title"), "snd" to files.thumb(id).exists(), "img" to files.of(id).exists(), "seen" to s.optBoolean("seen"), "liked" to s.optBoolean("liked"),
             "likes" to s.optJSONObject("likes")?.let { l -> JSONArray(l.keys().asSequence().map { nameOf(it) ?: "A friend" }.toList()) })
     }.sortedBy { it.getLong("at") })
 
-    fun addStory(jpg: ByteArray, text: String, color: String) = loop.post {
+    /** [snd] is a short sound of the owner's own; [song] is a link to a song, which plays from its own service. */
+    private fun addStory(jpg: ByteArray, text: String, color: String, snd: ByteArray, song: String, title: String, bg: String): Boolean {
         val words = text.trim().take(300)
-        if (jpg.isEmpty() && words.isEmpty() || jpg.size > 200_000) return@post
+        if (jpg.isEmpty() && words.isEmpty() || jpg.size > STORY || snd.size > STORY || jpg.size + snd.size > INLINE + 40_000) return false
         val id = UUID.randomUUID().toString()
         val at = System.currentTimeMillis()
         if (jpg.isNotEmpty()) files.of(id).writeBytes(jpg)
-        db.set("story:$id", obj("from" to "", "at" to at, "text" to words, "color" to Lan.color(color)).toString())
-        toFriends(id, Packet(obj("t" to "story", "id" to id, "at" to at, "text" to words, "color" to Lan.color(color)), jpg))
+        if (snd.isNotEmpty()) files.thumb(id).writeBytes(snd)
+        val link = song.takeIf { SONG.matches(it) }
+        val look = bg.takeIf { LOOK.matches(it) }
+        db.set("story:$id", obj("from" to "", "at" to at, "text" to words, "color" to Lan.color(color), "song" to link, "title" to title.take(80), "bg" to look).toString())
+        toFriends(id, Packet(obj("t" to "story", "id" to id, "at" to at, "text" to words, "color" to Lan.color(color), "song" to link, "title" to title.take(80), "bg" to look, "snd" to snd.size.takeIf { it > 0 }), jpg + snd))
         tell("t" to "stories", "list" to stories())
+        return true
     }
 
     /** Stories are for friends. People known only from a shared group do not get them. */
@@ -1217,11 +1279,15 @@ class Engine(
         when (p.type) {
             "ttl" -> { val s = j.getInt("s"); if (s in TTLS && s != ttlOf(chat)) setTtl(chat, s) }
             "story" -> if (validId(id) && db.firstTime(id)) {
-                val jpg = p.blob
-                if (System.currentTimeMillis() - time >= DAY || jpg.size > 200_000) return
+                val n = j.optInt("snd")
+                if (n !in 0..p.blob.size) return
+                val jpg = p.blob.copyOf(p.blob.size - n)
+                if (System.currentTimeMillis() - time >= DAY || jpg.size > STORY || n > STORY) return
                 if (jpg.isNotEmpty() && (jpg.size < 3 || jpg[0] != 0xff.toByte() || jpg[1] != 0xd8.toByte())) return
                 if (jpg.isNotEmpty()) files.of(id).writeBytes(jpg)
-                db.set("story:$id", obj("from" to c.pub, "at" to minOf(time, System.currentTimeMillis()), "text" to j.optString("text").take(300), "color" to Lan.color(j.optString("color"))).toString())
+                if (n > 0) files.thumb(id).writeBytes(p.blob.copyOfRange(jpg.size, p.blob.size))
+                db.set("story:$id", obj("from" to c.pub, "at" to minOf(time, System.currentTimeMillis()), "text" to j.optString("text").take(300), "color" to Lan.color(j.optString("color")),
+                    "song" to j.optString("song").takeIf { SONG.matches(it) }, "title" to j.optString("title").take(80), "bg" to j.optString("bg").takeIf { LOOK.matches(it) }).toString())
                 tell("t" to "stories", "list" to stories())
             }
             "slike" -> if (validId(id)) {
@@ -1308,6 +1374,7 @@ class Engine(
     private fun arrived(c: Contact, m: Msg) {
         db.add(m)
         dirty = true
+        alerts?.changed()
         tell("t" to "msg", "chat" to m.chat, "msg" to message(m)) // a group message belongs to its group, not to the chat with whoever said it
         if (!m.unread) return // old messages coming back make no noise
         if (visible && openChat == m.chat) read(m.chat) else if (db.get("mute:${m.chat}") != null) return else if (visible) alerts?.tone()
@@ -1321,6 +1388,21 @@ class Engine(
         }
     }
 
+    /** For the home screen: the newest chats, the friends written to most, and what I sent last. Locked chats never show their words. */
+    fun glance(): JSONObject {
+        fun line(m: Msg, locked: Boolean) = if (locked) "Locked chat" else when (m.kind) { "text" -> m.text; "photo" -> if (m.mime.startsWith("video/")) "Video" else "Photo"; "voice" -> "Voice message"; "file" -> m.name; "sticker" -> "Sticker"; "game" -> "Game"; "call" -> "Call"; else -> "" }.take(90)
+        val chats = db.contacts().filter { it.friend && db.get("via:${it.pub}") == null }.map { Triple(it.id, it.name, it.color) } + db.groups().map { Triple(it.id, it.name, it.color) }
+        val all = chats.mapNotNull { (id, name, color) ->
+            val msgs = db.messages(id, n = 12).filter { it.kind != "note" && db.get("once:${it.id}") == null }
+            val last = msgs.lastOrNull() ?: return@mapNotNull null
+            val locked = db.get("lock:$id") != null
+            val mine = msgs.lastOrNull { it.mine }
+            obj("id" to id, "name" to name, "color" to color, "text" to (if (last.mine) "You: " else "") + line(last, locked), "at" to last.at, "unread" to db.unread(id).count { it.kind != "note" },
+                "sent" to mine?.let { line(it, locked) }, "sentAt" to mine?.at, "st" to mine?.status)
+        }.sortedByDescending { it.getLong("at") }
+        return obj("chats" to JSONArray(all.take(6)), "sent" to JSONArray(all.filter { it.has("sent") }.sortedByDescending { it.getLong("sentAt") }.take(4)), "unread" to all.sumOf { it.getInt("unread") })
+    }
+
     /** Sends the newest message to the screen again, after a reply from a notification. */
     fun refresh(chat: String) { db.messages(chat, n = 1).lastOrNull()?.let { tell("t" to "msg", "chat" to chat, "msg" to message(it)) } }
 
@@ -1328,6 +1410,7 @@ class Engine(
         val ids = db.unread(chat).filter { !it.local }.map { it.id }
         alerts?.clear(chat)
         db.markRead(chat)
+        alerts?.changed()
         if (ids.isNotEmpty() && db.group(chat) == null) queue(chat, obj("t" to "read", "ids" to JSONArray(ids)))
         tell("t" to "unread", "chat" to chat, "n" to 0)
     }
@@ -1414,6 +1497,10 @@ class Engine(
     companion object {
         const val INLINE = 180 * 1024
         const val HISTORY = 100
+        private const val STORY = 200_000
+        /** The only song links that are kept; anything else in a story is dropped. */
+        val SONG = Regex("https://(open\\.spotify\\.com/track/[A-Za-z0-9]{10,30}|play\\.anghami\\.com/song/[0-9]{1,15})")
+        private val LOOK = Regex("[a-z]{2,12}")
         const val ONCE = "View once photo"
         private const val DAY = 24 * 3600_000L
         private val TTLS = setOf(0, 3600, 86400, 604800)

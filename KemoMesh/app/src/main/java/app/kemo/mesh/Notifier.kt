@@ -134,6 +134,8 @@ class Notifier(private val ctx: Context, private val sounds: Sounds) : Engine.Al
         .setContentText(if (video) "Video call" else "Voice call").setCategory(NotificationCompat.CATEGORY_CALL).setOngoing(true).setOnlyAlertOnce(true)
         .setFullScreenIntent(open(c.id, call = true), true).setContentIntent(open(c.id, call = true)).setTimeoutAfter(45_000).build())
 
+    override fun changed() = Widgets.refresh(ctx)
+
     override fun stopRinging() { sounds.stop(); nm.cancel("call", CALL) }
 
     fun running(): Notification = base(BACKGROUND).setContentTitle("Buzz is connected").setContentText("Ready to receive messages").setOngoing(true).setContentIntent(open(null)).build()

@@ -104,13 +104,14 @@ test('a Google account moves to a new phone, keeps its friends, and friends are 
 test('the Google page asks for a token tied to this phone, and hands it only to Buzz', async () => {
   const at = `http://127.0.0.1:${server.port}`;
   const key = newKey().pub;
-  const go = await fetch(`${at}/google/start?key=${encodeURIComponent(key)}`, { redirect: 'manual' });
+  const state = 'ab'.repeat(16);
+  const go = await fetch(`${at}/google/start?key=${encodeURIComponent(key)}&state=${state}`, { redirect: 'manual' });
   const to = new URL(go.headers.get('location'));
   assert.equal(to.origin, 'https://accounts.google.com');
-  assert.deepEqual([to.searchParams.get('nonce'), to.searchParams.get('client_id')], [key, 'test-client']);
+  assert.deepEqual([to.searchParams.get('nonce'), to.searchParams.get('state'), to.searchParams.get('client_id')], [key, state, 'test-client']);
   assert.equal((await fetch(`${at}/google/start?key=x`, { redirect: 'manual' })).status, 400);
-  const back = (id_token) => fetch(`${at}/google/done`, { method: 'POST', body: new URLSearchParams({ id_token }) });
-  assert.match(await (await back('aa.bb.cc')).text(), /intent:\/\/google#Intent;scheme=buzzchat;package=app\.kemo\.mesh;S\.token=aa\.bb\.cc;end/);
+  const back = (id_token) => fetch(`${at}/google/done`, { method: 'POST', body: new URLSearchParams({ id_token, state }) });
+  assert.match(await (await back('aa.bb.cc')).text(), /intent:\/\/google#Intent;scheme=buzzchat;package=app\.kemo\.mesh;S\.token=aa\.bb\.cc;S\.state=(ab){16};end/);
   const bad = await back('a.b."><script>alert(1)</script>');
   assert.equal(bad.status, 400);
   assert.doesNotMatch(await bad.text(), /alert/);

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/box" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center" android:padding="8dp" android:background="@drawable/w_back">
+    <TextView android:id="@+id/empty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Your friends show here" android:textColor="#CBC5E8" android:textSize="13sp" />
+    <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+        <FrameLayout android:id="@+id/f1" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:visibility="invisible">
+            <TextView android:id="@+id/c1" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:textSize="21sp" android:textStyle="bold" />
+        </FrameLayout>
+    </FrameLayout>
+    <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+        <FrameLayout android:id="@+id/f2" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:visibility="invisible">
+            <TextView android:id="@+id/c2" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:textSize="21sp" android:textStyle="bold" />
+        </FrameLayout>
+    </FrameLayout>
+    <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+        <FrameLayout android:id="@+id/f3" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:visibility="invisible">
+            <TextView android:id="@+id/c3" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:textSize="21sp" android:textStyle="bold" />
+        </FrameLayout>
+    </FrameLayout>
+    <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+        <FrameLayout android:id="@+id/f4" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:visibility="invisible">
+            <TextView android:id="@+id/c4" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:textSize="21sp" android:textStyle="bold" />
+        </FrameLayout>
+    </FrameLayout>
+</LinearLayout>

@@ -79,7 +79,7 @@ class Sounds(private val ctx: Context) {
     }
 
     companion object {
-        val RINGS = listOf("ring_ripple", "ring_marimba", "ring_oud", "ring_arcade", "ring_bells", "default", "silent")
-        val NOTES = listOf("note_drop", "note_pop", "note_chime", "note_oud", "default", "silent")
+        val RINGS = listOf("ring_ripple", "ring_cairo", "ring_lofi", "ring_space", "ring_rush", "ring_harp", "ring_marimba", "ring_oud", "ring_arcade", "ring_bells", "default", "silent")
+        val NOTES = listOf("note_drop", "note_spark", "note_bubble", "note_knock", "note_coin", "note_soft", "note_glass", "note_pop", "note_chime", "note_oud", "default", "silent")
     }
 }

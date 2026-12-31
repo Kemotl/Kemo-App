@@ -22,6 +22,8 @@ class Cloud(private val url: String, private val me: Crypto.KeyPair, private val
         /** The account was opened on another phone, so this one must stop. */
         fun cloudReplaced()
         fun cloudPart(i: Int, n: Int, part: ByteArray)
+        /** What Buzz AI said, or why it could not. */
+        fun cloudAi(id: String, head: JSONObject, body: ByteArray)
         fun cloudFrame(live: Boolean, from: String, id: String, at: Long, sealed: ByteArray)
     }
 
@@ -32,6 +34,8 @@ class Cloud(private val url: String, private val me: Crypto.KeyPair, private val
     private var retry: Loop.Timer? = null
     var ready = false; private set       // signed in to an account
     var proven = false; private set      // key accepted; may still need to register
+    var mail = false; private set        // this server proves email addresses with a code
+    var google = false; private set      // this server has Google sign-in
 
     fun start() { wanted = true; connect() }
 
@@ -83,6 +87,8 @@ class Cloud(private val url: String, private val me: Crypto.KeyPair, private val
     private fun text(m: JSONObject) {
         when (m.optString("t")) {
             "challenge" -> {
+                mail = m.optBoolean("mail")
+                google = m.str("google") != null
                 val tag = Crypto.authTag(me.priv, Base64.decode(m.getString("spub"), Base64.NO_WRAP), m.getString("nonce"))
                 command(obj("t" to "hello", "pub" to Base64.encodeToString(me.pub, Base64.NO_WRAP), "tag" to tag))
             }
@@ -104,6 +110,7 @@ class Cloud(private val url: String, private val me: Crypto.KeyPair, private val
         val h = JSONObject(String(ByteArray(buf.short.toInt() and 0xffff).also { buf.get(it) }))
         val body = ByteArray(buf.remaining()).also { buf.get(it) }
         if (type == BACKUP) on.cloudPart(h.getInt("i"), h.getInt("n"), body)
+        else if (type == AI) on.cloudAi(h.getString("id"), h, body)
         else on.cloudFrame(type == LIVE, h.getString("from"), h.getString("id"), h.optLong("at", System.currentTimeMillis()), body)
     }
 
@@ -114,6 +121,7 @@ class Cloud(private val url: String, private val me: Crypto.KeyPair, private val
 
     fun part(i: Int, n: Int, body: ByteArray) = send(BACKUP, obj("i" to i, "n" to n), body)
     fun photo(jpg: ByteArray) = send(PHOTO, obj(), jpg)
+    fun ask(id: String, question: ByteArray) = send(AI, obj("id" to id), question)
     /** Bytes not yet handed to the network; a slow line shows up here first. */
     val waiting: Long get() = ws?.queueSize() ?: 0
 
@@ -131,5 +139,6 @@ class Cloud(private val url: String, private val me: Crypto.KeyPair, private val
         const val LIVE = 2
         const val BACKUP = 3
         const val PHOTO = 4
+        const val AI = 5
     }
 }

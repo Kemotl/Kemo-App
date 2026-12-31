@@ -10,15 +10,17 @@ export async function googlePage(request, env) {
   if (!env.GOOGLE_CLIENT_ID) return page('<h1>Google sign-in is not set up yet</h1>', 404);
   if (url.pathname === '/google/start') {
     const key = url.searchParams.get('key') ?? '';
-    if (!/^[A-Za-z0-9+/]{43}=$/.test(key)) return page('<h1>Open this from Buzz</h1>', 400);
+    const state = url.searchParams.get('state') ?? '';
+    if (!/^[A-Za-z0-9+/]{43}=$/.test(key) || !/^[0-9a-f]{32}$/.test(state)) return page('<h1>Open this from Buzz</h1>', 400);
     const to = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    for (const [k, v] of Object.entries({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: `${url.origin}/google/done`, response_type: 'id_token', response_mode: 'form_post', scope: 'openid', nonce: key, prompt: 'select_account' })) to.searchParams.set(k, v);
+    for (const [k, v] of Object.entries({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: `${url.origin}/google/done`, response_type: 'id_token', response_mode: 'form_post', scope: 'openid', nonce: key, state, prompt: 'select_account' })) to.searchParams.set(k, v);
     return Response.redirect(to.href, 302);
   }
   if (url.pathname === '/google/done' && request.method === 'POST') {
-    const token = (await request.formData()).get('id_token');
-    if (typeof token !== 'string' || token.length > 4096 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) return page('<h1>Google sign-in was cancelled</h1><p>Go back to Buzz and try again.</p>', 400);
-    const back = `intent://google#Intent;scheme=buzzchat;package=${PACKAGE};S.token=${token};end`;
+    const form = await request.formData();
+    const token = form.get('id_token'), state = form.get('state');
+    if (typeof token !== 'string' || token.length > 4096 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token) || !/^[0-9a-f]{32}$/.test(state ?? '')) return page('<h1>Google sign-in was cancelled</h1><p>Go back to Buzz and try again.</p>', 400);
+    const back = `intent://google#Intent;scheme=buzzchat;package=${PACKAGE};S.token=${token};S.state=${state};end`;
     return page(`<h1>Almost done</h1><p>Go back to Buzz to finish.</p><p><a href="${back}">Open Buzz</a></p><script>location.href=${JSON.stringify(back)}</script>`);
   }
   return page('<h1>Nothing here</h1>', 404);
