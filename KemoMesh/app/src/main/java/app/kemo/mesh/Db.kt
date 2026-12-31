@@ -72,10 +72,16 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     fun set(k: String, v: String?) = if (v == null) run("DELETE FROM kv WHERE k = ?", k) else run("INSERT OR REPLACE INTO kv VALUES (?, ?)", k, v)
 
     fun keys(prefix: String) = list("SELECT k, v FROM kv WHERE k >= ? AND k < ?", prefix, prefix + "\uffff") { it.getString(0).removePrefix(prefix) to it.getString(1) }
-    fun groups() = list("SELECT v FROM kv WHERE k LIKE 'group:%' ORDER BY k") { Group.read(org.json.JSONObject(it.getString(0))) }.filterNotNull()
-    fun group(id: String) = get("group:$id")?.let { Group.read(org.json.JSONObject(it)) }
-    fun save(g: Group) = set("group:${g.id}", g.json().toString())
-    fun dropGroup(id: String) = transaction { set("group:$id", null); run("DELETE FROM messages WHERE chat = ?", id) }
+    // Groups carry their picture, so they are read once and kept: every message of every chat asks for them.
+    private var groupCache: LinkedHashMap<String, Group>? = null
+    private fun groupMap() = groupCache ?: LinkedHashMap<String, Group>().also { m ->
+        list("SELECT v FROM kv WHERE k LIKE 'group:%' ORDER BY k") { Group.read(org.json.JSONObject(it.getString(0))) }.filterNotNull().forEach { g -> m[g.id] = g }
+        groupCache = m
+    }
+    fun groups() = groupMap().values.toList()
+    fun group(id: String) = groupMap()[id]
+    fun save(g: Group) { set("group:${g.id}", g.json().toString()); groupCache = null }
+    fun dropGroup(id: String) = transaction { groupCache = null; set("group:$id", null); run("DELETE FROM messages WHERE chat = ?", id) }
 
     // ---- contacts ----
     private fun contact(c: Cursor) = Contact(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getInt(6) == 1, c.getString(7))
@@ -144,6 +150,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     fun queue(id: String, chat: String, body: ByteArray) =
         run("INSERT OR IGNORE INTO outbox (id, chat, body, at, stored) VALUES (?, ?, ?, ?, 0)", id, chat, body, System.currentTimeMillis())
     fun outbox() = list("SELECT id, chat, body, stored FROM outbox WHERE chat IN (SELECT id FROM contacts WHERE friend = 1) ORDER BY stored, at, rowid LIMIT 200") { Outgoing(it.getString(0), it.getString(1), it.getBlob(2), it.getInt(3) == 1) }
+    fun waitingFor(id: String) = list("SELECT chat FROM outbox WHERE id = ?", id) { it.getString(0) }.firstOrNull()
     fun stored(id: String) = run("UPDATE outbox SET stored = 1 WHERE id = ?", id)
     fun resendAll() = run("UPDATE outbox SET stored = 0")
     fun resend(chat: String) = run("UPDATE outbox SET stored = 0 WHERE chat = ?", chat)
@@ -153,7 +160,7 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
     fun pending(id: String) = list("SELECT 1 FROM outbox WHERE id LIKE ? ESCAPE '!' LIMIT 1", id.replace("_", "!_") + "!_g%") { 1 }.isNotEmpty()
     fun cancel(id: String) = run("DELETE FROM outbox WHERE id = ? OR id LIKE ? ESCAPE '!'", id, id.replace("_", "!_") + "!_g%")
 
-    fun wipe() = transaction { for (t in listOf("kv", "contacts", "requests", "messages", "seen", "outbox")) run("DELETE FROM $t") }
+    fun wipe() = transaction { groupCache = null; for (t in listOf("kv", "contacts", "requests", "messages", "seen", "outbox")) run("DELETE FROM $t") }
 
     companion object {
         init { System.loadLibrary("sqlcipher") }

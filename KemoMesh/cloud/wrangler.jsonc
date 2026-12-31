@@ -4,6 +4,8 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // The free daily allowance of Workers AI. When it is used up, Buzz AI rests until midnight UTC; nothing is ever charged on the free plan.
+  "ai": { "binding": "AI" },
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
   "vars": {

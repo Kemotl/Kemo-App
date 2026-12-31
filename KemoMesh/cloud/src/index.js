@@ -6,13 +6,25 @@
 //   type 2  live data (calls, typing, file pieces): passed on now or refused, never stored
 //   type 3  one part of the owner's encrypted chat backup
 //   type 4  the owner's profile photo (JPEG, visible to anyone who gets its address)
+//   type 5  a question for Buzz AI, and its answer
 import { DurableObject } from 'cloudflare:workers';
 import { newChallenge, ownsKey, googleAccount } from './identity.js';
+import { googlePage } from './google.js';
+import { AiError, readQuestion, answer } from './ai.js';
+import { mailReady, sendCode } from './mail.js';
 
 const MESSAGE = 1;
 const LIVE = 2;
 const BACKUP = 3;
 const PHOTO = 4;
+const AI = 5;
+// The free allowance is shared by everyone, so each person gets a fair part of it. Days are UTC, like the allowance.
+const AI_CHATS_PER_DAY = 80;
+const AI_IMAGES_PER_DAY = 12;
+const MAX_AI_ANSWER = 900 * 1024;
+const CODE_LIFE = 15 * 60_000;
+const CODES_PER_HOUR = 5;
+const TRIES_PER_CODE = 5;
 const MAX_PARTS = 40;
 const MAX_PHOTO = 60 * 1024;
 const HOUR = 3600_000;
@@ -66,6 +78,8 @@ CREATE TABLE IF NOT EXISTS backups (
   account TEXT NOT NULL REFERENCES accounts(id), draft INTEGER NOT NULL, i INTEGER NOT NULL, n INTEGER NOT NULL, part BLOB NOT NULL,
   PRIMARY KEY (account, draft, i)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS ai_use (account TEXT NOT NULL REFERENCES accounts(id), day INTEGER NOT NULL, chats INTEGER NOT NULL, images INTEGER NOT NULL, PRIMARY KEY (account, day)) STRICT;
+CREATE TABLE IF NOT EXISTS codes (email TEXT NOT NULL, pub TEXT NOT NULL, code TEXT NOT NULL, tries INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (email, pub)) STRICT;
 CREATE TABLE IF NOT EXISTS news (seq INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, account TEXT NOT NULL UNIQUE REFERENCES accounts(id), jpg BLOB NOT NULL) STRICT;
 `;
@@ -145,7 +159,7 @@ export class Hub extends DurableObject {
     const c = await newChallenge();
     this.ctx.acceptWebSocket(ws);
     ws.serializeAttachment({ at: Date.now(), ip: request.headers.get('CF-Connecting-IP') ?? 'unknown', nonce: c.nonce, spriv: c.spriv });
-    this.say(ws, { t: 'challenge', spub: c.spub, nonce: c.nonce });
+    this.say(ws, { t: 'challenge', spub: c.spub, nonce: c.nonce, mail: mailReady(this.env), google: this.env.GOOGLE_CLIENT_ID || undefined });
     const alarm = await this.ctx.storage.getAlarm();
     if (alarm === null || alarm > Date.now() + LOGIN_WINDOW) await this.ctx.storage.setAlarm(Date.now() + LOGIN_WINDOW);
     return new Response(null, { status: 101, webSocket: client });
@@ -193,6 +207,8 @@ export class Hub extends DurableObject {
     this.sql.exec('DELETE FROM signups WHERE at < ?', now - DAY);
     this.sql.exec('DELETE FROM tries WHERE at < ?', now - HOUR);
     this.sql.exec('DELETE FROM handoffs WHERE at < ?', now - HANDOFF_LIFE);
+    this.sql.exec('DELETE FROM codes WHERE at < ?', now - HOUR);
+    this.sql.exec('DELETE FROM ai_use WHERE day < ?', Math.floor(now / DAY) - 1);
     await this.ctx.storage.setAlarm(now + (waiting ? LOGIN_WINDOW : DAY / 4));
   }
 
@@ -213,12 +229,12 @@ export class Hub extends DurableObject {
 
   // ---------- commands ----------
   async onCommand(ws, s, m) {
-    const before = { hello: this.hello, check: this.check, register: this.register, recover: this.recover, login: this.login, handoff_get: this.handoffGet };
+    const before = { hello: this.hello, check: this.check, register: this.register, recover: this.recover, login: this.login, handoff_get: this.handoffGet, mail_code: this.mailCode };
     const after = {
       check: this.check, find: this.find, request: this.request, accept: this.accept, decline: this.decline,
       remove: this.remove, block: this.block, unblock: this.unblock, ack: this.ack, delete_account: this.deleteAccount,
       admin_list: this.adminList, admin_news: this.adminNews, admin_move: this.adminMove,
-      set_login: this.setLogin, set_profile: this.setProfile, handoff_put: this.handoffPut, restore: this.restore,
+      set_login: this.setLogin, set_profile: this.setProfile, handoff_put: this.handoffPut, restore: this.restore, mail_code: this.mailCode, set_google: this.setGoogle,
     };
     const t = m && typeof m === 'object' ? m.t : undefined;
     if (s.id) {
@@ -251,7 +267,11 @@ export class Hub extends DurableObject {
 
   /** Checks who may own the account. Returns { google } or { login }, either may be missing for a device-only account. */
   async proof(p, s) {
-    if (p?.kind === 'email') return { login: await this.loginOf(p) };
+    if (p?.kind === 'email') {
+      const login = await this.loginOf(p);
+      await this.checkCode(login.email, s.pub, p.code);
+      return { login };
+    }
     if (p?.kind === 'google') {
       const id = await googleAccount(p.token, s.pub, this.env);
       if (!id) throw new Refused('bad_proof');
@@ -260,6 +280,38 @@ export class Hub extends DurableObject {
     if (p?.kind !== 'device') throw new Refused('bad_proof');
     if (this.env.ALLOW_DEVICE_ACCOUNTS !== 'true') throw new Refused('login_required');
     return {};
+  }
+
+  /** Emails a code to prove the address is real. Accounts that already exist never need one. */
+  async mailCode(ws, s, m) {
+    const email = normalEmail(m.email);
+    if (!validEmail(email)) throw new Refused('bad_email');
+    if (!mailReady(this.env)) return this.say(ws, { t: 'code_sent', needed: false });
+    const pub = s.pub ?? this.one('SELECT pub FROM accounts WHERE id = ?', s.id).pub;
+    const owner = this.one('SELECT account FROM logins WHERE email = ?', email);
+    if (owner && owner.account !== s.id) throw new Refused('email_taken');
+    const since = Date.now() - HOUR;
+    for (const who of ['m:' + email, 'n:' + s.ip]) if (this.one('SELECT COUNT(*) AS n FROM tries WHERE who = ? AND at > ?', who, since).n >= CODES_PER_HOUR * (who[0] === 'n' ? 4 : 1)) throw new Refused('too_many_codes');
+    this.sql.exec('INSERT INTO tries (who, at) VALUES (?, ?), (?, ?)', 'm:' + email, Date.now(), 'n:' + s.ip, Date.now());
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
+    this.sql.exec('INSERT OR REPLACE INTO codes (email, pub, code, tries, at) VALUES (?, ?, ?, 0, ?)', email, pub, await sha256(email + code), Date.now());
+    try { await sendCode(this.env, email, code); } catch (e) {
+      console.error('could not send the code', e.message);
+      throw new Refused('mail_failed');
+    }
+    this.say(ws, { t: 'code_sent', needed: true });
+  }
+
+  async checkCode(email, pub, code) {
+    if (!mailReady(this.env)) return;
+    const given = await sha256(email + (typeof code === 'string' ? code.trim() : ''));
+    const row = this.one('SELECT code, tries FROM codes WHERE email = ? AND pub = ? AND at > ?', email, pub, Date.now() - CODE_LIFE);
+    if (!code || !row) throw new Refused('code_needed');
+    if (row.tries >= TRIES_PER_CODE) throw new Refused('code_needed');
+    if (row.code !== given) {
+      this.sql.exec('UPDATE codes SET tries = tries + 1 WHERE email = ? AND pub = ?', email, pub);
+      throw new Refused('bad_code');
+    }
   }
 
   /** The phone sends a value derived from the password, never the password. The vault is the account's key, sealed by the same password. */
@@ -287,8 +339,21 @@ export class Hub extends DurableObject {
 
   async setLogin(ws, s, m) {
     const l = await this.loginOf(m);
+    const now = this.one('SELECT email FROM logins WHERE account = ?', s.id)?.email;
+    if (now !== l.email) await this.checkCode(l.email, this.one('SELECT pub FROM accounts WHERE id = ?', s.id).pub, m.code); // a new password for the same email needs no code
     this.saveLogin(s.id, l);
     this.say(ws, { t: 'login_set', email: l.email });
+  }
+
+  /** An account that already exists can also be opened with Google from now on. */
+  async setGoogle(ws, s, m) {
+    const { pub } = this.one('SELECT pub FROM accounts WHERE id = ?', s.id);
+    const google = await googleAccount(m.token, pub, this.env);
+    if (!google) throw new Refused('bad_proof');
+    const owner = this.one('SELECT id FROM accounts WHERE google = ?', google);
+    if (owner && owner.id !== s.id) throw new Refused('google_taken');
+    this.sql.exec('UPDATE accounts SET google = ? WHERE id = ?', google, s.id);
+    this.say(ws, { t: 'google_set' });
   }
 
   saveLogin(id, l) {
@@ -362,6 +427,7 @@ export class Hub extends DurableObject {
       t: 'welcome',
       me: person(this.one('SELECT * FROM accounts WHERE id = ?', id)),
       login: this.one('SELECT email FROM logins WHERE account = ?', id)?.email ?? null,
+      google: !!this.one('SELECT google FROM accounts WHERE id = ?', id).google,
       friends: friends.map((f) => ({ ...person(f), on: this.online.has(f.id) })),
       requests: this.all('SELECT a.* FROM requests r JOIN accounts a ON a.id = r.sender WHERE r.receiver = ? ORDER BY r.at', id).map(person),
     });
@@ -414,7 +480,7 @@ export class Hub extends DurableObject {
       for (const t of ['logins', 'backups']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, lost.id);
       // the new phone's email and password open this account from now on
       this.sql.exec('UPDATE logins SET account = ? WHERE account = ?', lost.id, fresh.id);
-      for (const t of ['backups', 'photos']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, fresh.id);
+      for (const t of ['backups', 'photos', 'ai_use']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, fresh.id);
       this.sql.exec('DELETE FROM accounts WHERE id = ?', fresh.id);
       this.sql.exec('UPDATE accounts SET pub = ?, google = NULL WHERE id = ?', fresh.pub, lost.id);
     });
@@ -434,7 +500,7 @@ export class Hub extends DurableObject {
       this.sql.exec('DELETE FROM requests WHERE sender = ? OR receiver = ?', s.id, s.id);
       this.sql.exec('DELETE FROM blocks WHERE owner = ? OR blocked = ?', s.id, s.id);
       this.sql.exec('DELETE FROM mailbox WHERE sender = ? OR receiver = ?', s.id, s.id);
-      for (const t of ['logins', 'backups', 'photos']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, s.id);
+      for (const t of ['logins', 'backups', 'photos', 'ai_use']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, s.id);
       this.sql.exec('DELETE FROM accounts WHERE id = ?', s.id);
     });
     this.online.delete(s.id);
@@ -495,6 +561,44 @@ export class Hub extends DurableObject {
       this.say(ws, writeFrame(BACKUP, { i: b.i, n: b.n }, b.part));
     }
     if (!any) throw new Refused('no_backup');
+  }
+
+  // ---------- Buzz AI ----------
+  aiLeft(me) {
+    const u = this.one('SELECT chats, images FROM ai_use WHERE account = ? AND day = ?', me, Math.floor(Date.now() / DAY)) ?? { chats: 0, images: 0 };
+    return { chats: AI_CHATS_PER_DAY - u.chats, images: AI_IMAGES_PER_DAY - u.images };
+  }
+
+  aiSpend(me, kind) {
+    if (this.aiLeft(me)[kind] <= 0) throw new AiError(kind === 'images' ? 'ai_no_images' : 'ai_no_chats');
+    this.sql.exec(`INSERT INTO ai_use (account, day, chats, images) VALUES (?, ?, ?, ?) ON CONFLICT (account, day) DO UPDATE SET ${kind} = ${kind} + 1`, me, Math.floor(Date.now() / DAY), kind === 'chats' ? 1 : 0, kind === 'images' ? 1 : 0);
+  }
+
+  /** The answer comes back with the id of its question. The question and answer are never stored or logged. */
+  async ask(me, ws, f) {
+    if (!validId(f.id)) throw new Refused('bad_id');
+    const say = (head, body = new Uint8Array()) => this.say(ws, writeFrame(AI, { id: f.id, ...head }, body));
+    this.asking ??= new Set();
+    if (this.asking.has(me)) return say({ error: 'ai_busy' });
+    this.asking.add(me);
+    try {
+      if (f.payload.byteLength > MAX_PAYLOAD) throw new AiError('too_big');
+      const q = readQuestion(f.payload);
+      this.aiSpend(me, 'chats');
+      const a = await answer(this.env, q, () => this.aiSpend(me, 'images'));
+      const image = a.image ?? new Uint8Array();
+      if (image.byteLength > MAX_AI_ANSWER) throw new Error('the picture is too large');
+      const words = new TextEncoder().encode(JSON.stringify({ text: a.text, sources: a.sources, prompt: a.prompt }));
+      const body = new Uint8Array(words.length + image.byteLength);
+      body.set(words);
+      body.set(image, words.length);
+      say({ words: words.length, left: this.aiLeft(me) }, body);
+    } catch (e) {
+      if (!(e instanceof AiError)) console.error('ai failed', String(e).slice(0, 300));
+      say({ error: e instanceof AiError ? e.code : 'ai_failed' });
+    } finally {
+      this.asking.delete(me);
+    }
   }
 
   // ---------- friends ----------
@@ -580,6 +684,7 @@ export class Hub extends DurableObject {
     const f = readFrame(data);
     if (f?.type === BACKUP) return this.saveBackup(me, ws, f);
     if (f?.type === PHOTO) return this.setPhoto(me, f.payload);
+    if (f?.type === AI) return this.ask(me, ws, f);
     if (!f || (f.type !== MESSAGE && f.type !== LIVE)) throw new Refused('bad_request');
     const refuse = (code) => this.say(ws, { t: f.type === MESSAGE ? 'send_error' : 'relay_error', to: String(f.to).slice(0, 64), id: String(f.id).slice(0, 64), code });
     if (!validId(f.id)) return refuse('bad_id');
@@ -611,6 +716,7 @@ export class Hub extends DurableObject {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (pathname.startsWith('/google/')) return googlePage(request, env);
     const photo = pathname.startsWith('/photo/');
     if (pathname !== '/ws' && !photo) return new Response('Chat server is running\n');
     if (!photo && request.headers.get('Upgrade') !== 'websocket') return new Response('This address is for the app\n', { status: 426 });

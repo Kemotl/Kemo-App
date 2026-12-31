@@ -58,6 +58,7 @@ class Engine(
     private val pulls = HashMap<String, Long>()      // incoming file -> last progress
     private val replies = HashMap<String, (JSONObject) -> Unit>() // server commands waiting for an answer
     private var nearIds = emptySet<String>()
+    private val shownPresence = HashMap<String, Pair<Boolean, Boolean>>() // what the screen already knows; it is told only about changes
 
     @Volatile var screen: ((JSONObject) -> Unit)? = null
     @Volatile var visible = false
@@ -140,8 +141,8 @@ class Engine(
                 if (!admin || what !in setOf("list", "news", "move")) return@post no("not_admin")
                 server(obj("t" to "admin_$what", "text" to m.str("text"), "lost" to m.str("lost"), "fresh" to m.str("fresh")), if (what == "list") "admin_list" else "admin_done", answer)
             }
-            "boot" -> ok("me" to me?.let { person(it) }, "restoring" to restoring, "replaced" to (db.get("replaced") != null), "email" to db.get("email"), "cloud" to online, "hasOnline" to (db.get("online") == "1"), "local" to (db.get("local") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) } + db.groups().map { groupJson(it, true) }),
-                "requests" to JSONArray(db.requests().filter { it.incoming }.map { request(it) }), "sent" to JSONArray(db.requests().filter { !it.incoming }.map { it.user }), "peers" to peersJson(), "calls" to JSONArray(db.get("calls") ?: "[]"))
+            "boot" -> { shownPresence.clear(); ok("me" to me?.let { person(it) }, "restoring" to restoring, "replaced" to (db.get("replaced") != null), "email" to db.get("email"), "cloud" to online, "hasOnline" to (db.get("online") == "1"), "local" to (db.get("local") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) } + db.groups().map { groupJson(it, true) }),
+                "requests" to JSONArray(db.requests().filter { it.incoming }.map { request(it) }), "sent" to JSONArray(db.requests().filter { !it.incoming }.map { it.user }), "peers" to peersJson(), "calls" to JSONArray(db.get("calls") ?: "[]")) }
             "check" -> if (startCloud()) server(obj("t" to "check", "username" to m.getString("username")), "check", answer) else no("connecting")
             "signup" -> signup(m, answer)
             // no account and no internet: a name on this phone, for chatting with people nearby
@@ -531,7 +532,6 @@ class Engine(
 
     private fun saveMe(a: JSONObject) {
         db.set("admin", if (a.optBoolean("verified")) "1" else null)
-        db.set("admin", if (a.optBoolean("verified")) "1" else null)
         val p = Profile(pub, a.getString("username"), a.getString("name"), a.getString("color"), a.str("photo"))
         me = p
         db.set("me", person(p).toString())
@@ -603,6 +603,9 @@ class Engine(
             "delivered" -> delivered(m.getString("id"))
             "send_error" -> if (m.getString("code") != "mailbox_full") {
                 val id = m.getString("id")
+                val member = db.waitingFor(id)?.let { db.contact(it) }
+                // two members whose friendship is not there yet: ask for it and keep the message, it goes out at the next connection
+                if (base(id) != id && m.getString("code") == "not_friends" && member != null && db.groups().any { it.has(member.pub) }) { cloud.command(obj("t" to "request", "username" to member.user)); return }
                 db.done(id)
                 if (base(id) == id) { db.failed(id); tell("t" to "status", "id" to id, "st" to Msg.FAILED) } // one member of a group does not fail it for all
             }
@@ -670,13 +673,15 @@ class Engine(
 
     private fun befriend(id: String?, p: String, uid: String?, user: String, name: String, color: String, isNew: Boolean, photo: String? = null) {
         val before = id?.let { db.contact(it) }
+        val viaGroup = before?.friend != true && inMyGroups(p) && db.requests().none { it.pub == p }
+        if (viaGroup) db.set("via:$p", "1")
         val c = Contact(id ?: Crypto.idOf(Base64.decode(p, Base64.NO_WRAP)), p, uid ?: before?.uid, user, name, Lan.color(color), true, photo ?: before?.photo)
         db.save(c)
         dirty = true
         db.dropRequest(p)
         if (c.uid == null && online) cloud.command(obj("t" to "find", "username" to c.user))
-        if (before?.friend != true) note(c, "You and $name are friends now. Say hi!")
-        tell("t" to "friend", "contact" to contact(c, true), "new" to (isNew && before?.friend != true))
+        if (before?.friend != true && !viaGroup) note(c, "You and $name are friends now. Say hi!")
+        tell("t" to "friend", "contact" to contact(c, true), "new" to (isNew && before?.friend != true && !viaGroup))
     }
 
     private fun note(c: Contact, text: String) {
@@ -747,7 +752,7 @@ class Engine(
     private fun contactId(p: String) = db.byPub(p)?.id ?: Crypto.idOf(Base64.decode(p, Base64.NO_WRAP))
     private fun from(m: Msg) = m.sender?.let { db.byPub(it) } ?: db.contact(m.chat)
     private fun nameOf(p: String?) = p?.let { k -> db.byPub(k)?.name ?: db.groups().flatMap { it.members }.firstOrNull { it.pub == k }?.name }
-    private fun inMyGroups(p: String) = db.byPub(p) == null && db.groups().any { it.has(p) }
+    private fun inMyGroups(p: String) = !isFriend(p) && db.groups().any { it.has(p) }
     private fun member(c: Contact) = Member(c.pub, c.user, c.name, c.color, System.currentTimeMillis())
     private fun groupNote(g: Group, text: String) {
         val n = Msg(UUID.randomUUID().toString(), g.id, false, "note", text, status = Msg.READ)
@@ -757,7 +762,7 @@ class Engine(
 
     /** Members must be friends to reach each other, so their phones add each other. The server joins two requests by itself. */
     private fun befriendMembers(g: Group) {
-        for (x in g.members) if (x.pub != pub && db.byPub(x.pub) == null) cloud.command(obj("t" to "request", "username" to x.user))
+        for (x in g.members) if (x.pub != pub && !isFriend(x.pub)) cloud.command(obj("t" to "request", "username" to x.user))
     }
 
     private fun show(g: Group, new: Boolean = false) { dirty = true; tell("t" to "group", "contact" to groupJson(g, new), "new" to new) }
@@ -838,8 +843,10 @@ class Engine(
     }
 
     private fun resendGroup(c: Contact, id: String) {
-        val g = db.group(id)?.takeIf { pub in it.admins && it.has(c.pub) } ?: return
-        db.queue(UUID.randomUUID().toString(), c.id, Packet(g.json().put("t", "group")).bytes())
+        val g = db.group(id)?.takeIf { it.has(c.pub) } ?: return
+        if (pub in g.admins) db.queue(UUID.randomUUID().toString(), c.id, Packet(g.json().put("t", "group")).bytes())
+        // only an admin's word counts about who is in a group, so a member passes the question on
+        else for (a in g.admins) db.queue(UUID.randomUUID().toString(), contactId(a), Packet(obj("t" to "gmiss", "g" to id, "to" to c.pub)).bytes())
         pump()
     }
 
@@ -1038,7 +1045,8 @@ class Engine(
         tell("t" to "stories", "list" to stories())
     }
 
-    private fun friendsList() = db.contacts().filter { it.friend }
+    /** Stories are for friends. People known only from a shared group do not get them. */
+    private fun friendsList() = db.contacts().filter { it.friend && db.get("via:${it.pub}") == null }
     private fun toFriends(id: String, p: Packet) {
         friendsList().forEachIndexed { i, c -> db.queue("${id}_s$i", c.id, p.bytes()) }
         loop.post { pump() }
@@ -1189,6 +1197,7 @@ class Engine(
         if (p.type == "group") return groupState(c, j)
         if (p.type == "gleave") return memberLeft(c, j.optString("g"))
         if (p.type == "gask") return resendGroup(c, j.optString("g"))
+        if (p.type == "gmiss") { if (db.group(j.optString("g"))?.let { it.has(c.pub) && pub in it.admins } == true) db.byPub(j.optString("to"))?.let { resendGroup(it, j.optString("g")) }; return }
         // a group packet counts only from someone who is in that group
         val g = j.str("g")?.let { db.group(it)?.takeIf { x -> x.has(c.pub) } ?: return askForGroup(c, it) }
         val chat = g?.id ?: c.id
@@ -1386,14 +1395,17 @@ class Engine(
     }
 
     private fun contactsChanged() {
-        for (c in db.contacts()) if (c.friend) tell("t" to "presence", "chat" to c.id, "on" to reachable(c), "near" to lan.sees(c.pub))
+        for (c in db.contacts()) if (c.friend) {
+            val now = reachable(c) to lan.sees(c.pub)
+            if (shownPresence.put(c.id, now) != now) tell("t" to "presence", "chat" to c.id, "on" to now.first, "near" to now.second)
+        }
     }
 
     // ---------- what the screen gets ----------
     private fun person(p: Profile) = obj("user" to p.user, "name" to p.name, "color" to p.color, "photo" to p.photo)
     private fun request(r: Request) = obj("pub" to r.pub, "user" to r.user, "name" to r.name, "color" to r.color)
     private fun peersJson() = JSONArray(lan.peers().map { p -> person(p.profile).put("photo", p.profile.photo ?: db.byPub(p.profile.pub)?.photo).put("pub", p.profile.pub).put("chat", db.byPub(p.profile.pub)?.takeIf { it.friend }?.id) })
-    private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "verified" to (db.get("verified") == c.pub), "on" to reachable(c), "near" to lan.sees(c.pub), "muted" to (db.get("mute:${c.id}") != null), "locked" to (db.get("lock:${c.id}") != null), "ttl" to ttlOf(c.id), "unread" to db.unread(c.id).count { it.kind != "note" }, "photo" to c.photo,
+    private fun contact(c: Contact, msgs: Boolean) = obj("id" to c.id, "user" to c.user, "name" to c.name, "color" to c.color, "verified" to (db.get("verified") == c.pub), "via" to (db.get("via:${c.pub}") != null), "on" to reachable(c), "near" to lan.sees(c.pub), "muted" to (db.get("mute:${c.id}") != null), "locked" to (db.get("lock:${c.id}") != null), "ttl" to ttlOf(c.id), "unread" to db.unread(c.id).count { it.kind != "note" }, "photo" to c.photo,
         "safety" to Crypto.safetyNumber(key.pub, Base64.decode(c.pub, Base64.NO_WRAP)), "msgs" to if (msgs) JSONArray(db.messages(c.id).map { message(it) }) else null)
 
     private fun message(m: Msg) = obj("id" to m.id, "me" to m.mine, "k" to m.kind, "text" to m.text, "name" to m.name, "size" to m.size, "mime" to m.mime, "got" to m.got, "dur" to m.dur,

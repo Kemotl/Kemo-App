@@ -136,17 +136,19 @@ html[data-mat=neon]{--sbg:rgba(var(--tint),max(var(--ga),.8));--sbf:blur(6px);--
 .glass{background:var(--sbg);backdrop-filter:var(--sbf);border:1px solid var(--sbd);box-shadow:var(--ssh)}
 
 /* ---- liquid dock ---- */
-.dock{position:absolute;left:12px;right:12px;bottom:14px;height:68px;padding:5px;display:flex;z-index:20;touch-action:none;user-select:none}
-.dsurf{position:absolute;inset:-40px 0 -20px;background:var(--sbg);backdrop-filter:var(--sbf);pointer-events:none}
-.drim{position:absolute;inset:-40px 0 -20px;width:100%;height:128px;pointer-events:none;overflow:visible;fill:none;stroke:var(--sbd);stroke-width:1.3;filter:drop-shadow(0 6px 10px rgba(0,0,0,.25))}
-.goo{position:absolute;left:-20px;right:-20px;top:-130px;bottom:-24px;pointer-events:none;filter:url(#goo);opacity:.94}
-html[data-motion=low] .goo{filter:none}
-.goo i{position:absolute;left:0;top:0;border-radius:99px;background:linear-gradient(170deg,var(--a),var(--a2));will-change:transform}
-#dk-pill{position:absolute;left:0;top:0;border-radius:99px;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,0) 46%,rgba(255,255,255,.09));box-shadow:inset 0 1.5px 1px rgba(255,255,255,.7),inset 0 -1.5px 2px rgba(255,255,255,.25);backdrop-filter:url(#lgl) saturate(150%)}
+.dock{position:absolute;left:12px;right:12px;bottom:14px;height:var(--dh,68px);padding:5px;display:flex;z-index:20;touch-action:none;user-select:none}
+.dsurf{position:absolute;inset:0;backdrop-filter:blur(12px) saturate(170%);pointer-events:none}
+#dk-cv{position:absolute;left:-24px;top:-100px;pointer-events:none}
 #dk-tip{position:absolute;left:0;top:0;width:62px;height:62px;margin:-31px;display:grid;place-items:center;color:var(--on-a);pointer-events:none;opacity:0;z-index:3}
 #dk-tip svg.i{width:29px;height:29px}
-.dock button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative;z-index:2;font-size:12px;font-weight:600;color:var(--fg);will-change:transform}
-.dock button.in{color:var(--on-a)}
+.dock button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative;z-index:2;font-size:12px;font-weight:600;color:var(--dt,var(--fg));will-change:transform}
+.dock button span{max-width:100%;overflow:hidden;text-overflow:clip;white-space:nowrap}
+.dock button.in{color:var(--di,var(--fg));font-weight:700}
+.dock[data-shape=notch] button.in span{color:var(--dt)}
+.dock[data-label=no] button span,.dock[data-label=one] button:not(.on) span,.dock[data-shape=isles] button span{display:none}
+.dock[data-size=s] svg.i{width:21px;height:21px}.dock[data-size=s] button{font-size:11px;gap:1px}
+.dock[data-size=l] svg.i{width:29px;height:29px}.dock[data-size=l] button{font-size:13px}
+.dock[data-shape=notch] button.in span{translate:0 13px}
 .nodock .dock{translate:0 130px;visibility:hidden;transition:translate .35s ease-in,visibility 0s .35s}
 .dock{transition:translate .6s var(--spring)}
 
@@ -164,7 +166,7 @@ html[data-motion=low] button:active{scale:1}
 html:not([data-motion=low]) #wall svg{animation:drift 24s ease-in-out infinite alternate var(--mv)}
 html[data-motion=high] #wall svg{animation-duration:13s}
 @keyframes drift{from{transform:translate(-2%,-1.5%) scale(1.02)}to{transform:translate(2.500%,2%) rotate(2.500deg) scale(1.1)}}
-html:not([data-motion=low]) .badge{animation:beat 3.2s ease-in-out infinite}
+html:not([data-motion=low]) .badge{animation:beat 3.2s ease-in-out 2}
 @keyframes beat{0%,86%,100%{scale:1}92%{scale:1.2}}
 html:not([data-motion=low]) .radar .ping{animation:ping 3.6s cubic-bezier(.2,.6,.4,1) infinite}
 .radar .ping{position:absolute;left:50%;top:50%;width:346px;height:346px;margin:-173px;border-radius:50%;border:2px solid var(--pop);opacity:0}
@@ -437,13 +439,6 @@ html.native #stk{bottom:calc(76px + var(--nb))}
 .choice .dot{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);flex:none}.choice[aria-checked=true] .dot{border:7px solid var(--pop)}
 #cover{position:absolute;inset:0;z-index:45;display:grid;place-content:center;gap:12px;padding:30px;text-align:center;background:rgba(var(--tint),.94)}
 
-/* ---- the menu is glass, not paint ---- */
-.goo{opacity:.3}
-.goo i{background:color-mix(in srgb,var(--a) 28%,#fff)}
-#dk-pill{background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,.04) 45%,rgba(255,255,255,.12));box-shadow:inset 0 1.5px 1px rgba(255,255,255,.85),inset 0 -1.5px 2px rgba(255,255,255,.35),inset 0 0 12px rgba(255,255,255,.12),0 5px 16px rgba(0,0,0,.22);backdrop-filter:url(#lgl) saturate(180%) brightness(1.14)}
-#dk-tip{border-radius:50%;color:var(--fg);background:linear-gradient(160deg,rgba(255,255,255,.34),rgba(255,255,255,.06) 50%,rgba(255,255,255,.16)),rgba(var(--tint),.38);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.85),inset 0 -1.5px 2px rgba(255,255,255,.3),0 8px 22px rgba(0,0,0,.3);backdrop-filter:blur(7px) saturate(180%)}
-.dock button.in{color:var(--fg);font-weight:700}
-
 /* ---- as much beauty as this phone can draw smoothly: data-gfx is high, mid or low ---- */
 #wall img{width:100%;height:100%;display:block;object-fit:cover;will-change:transform}
 html:not([data-motion=low]) #wall img{animation:drift 24s ease-in-out infinite alternate var(--mv)}
@@ -451,9 +446,8 @@ html[data-motion=high] #wall img{animation-duration:13s}
 html[data-gfx=mid] .bub,html[data-gfx=mid] .pin,html[data-gfx=mid] .req,html[data-gfx=mid] .note,html[data-gfx=mid] .search,html[data-gfx=mid] #rec{backdrop-filter:none}
 html[data-gfx=mid]{--blur:12px}
 html[data-gfx=low]{--sbf:none;--sbg:linear-gradient(150deg,rgba(var(--edge),.13),rgba(var(--edge),.03)),rgba(var(--tint),.86);--ssh:inset 0 1px 0 rgba(var(--edge),.3)}
-html[data-gfx=low] .glass,html[data-gfx=low] .dsurf,html[data-gfx=low] #dk-pill,html[data-gfx=low] #dk-tip,html[data-gfx=low] #call .ctl button{backdrop-filter:none!important}
-html[data-gfx=low] .goo,html[data-gfx=low] .halo,html[data-gfx=low] #att .goo2,html[data-gfx=low] #rx .cap,html[data-gfx=low] .drim{filter:none}
-html[data-gfx=low] .goo{opacity:.22}
+html[data-gfx=low] .glass,html[data-gfx=low] #call .ctl button{backdrop-filter:none!important}
+html[data-gfx=low] .halo,html[data-gfx=low] #att .goo2,html[data-gfx=low] #rx .cap{filter:none}
 html[data-gfx=low] #wall img,html[data-gfx=low] .badge,html[data-gfx=low] .bar i{animation:none!important}
 html[data-gfx=low] .msgs.focus>*:not(.lift){filter:none}
 html[data-gfx=low] #cback{filter:none;opacity:.35}
@@ -515,7 +509,7 @@ html:not([data-motion=low]) #dec:not(.held) span{animation:nudge-down 1.2s ease-
 
 /* liquid glass, switched on in Me */
 html.lg{--lq:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,.06) 38%,rgba(255,255,255,.02) 62%,rgba(255,255,255,.17));--lqs:inset 0 1.5px 1px rgba(255,255,255,.7),inset 0 -1.5px 1px rgba(255,255,255,.28),inset 0 0 18px rgba(255,255,255,.08),0 10px 28px rgba(0,0,0,.26)}
-html.lg :is(.glass,.big:not([style*=background]):not(.a):not(.risk),.rb:not(.pop),.note,#modal .ms,#tour .cardt,#toast,#rx .act2,#cmin,#gcmin,#call .ctl,.dsurf){background:var(--lq),rgba(var(--tint),var(--lga,.14));backdrop-filter:blur(var(--lgb,6px)) saturate(190%);border:1px solid rgba(255,255,255,.3);box-shadow:var(--lqs)}
+html.lg :is(.glass,.big:not([style*=background]):not(.a):not(.risk),.rb:not(.pop),.note,#modal .ms,#tour .cardt,#toast,#rx .act2,#cmin,#gcmin,#call .ctl){background:var(--lq),rgba(var(--tint),var(--lga,.14));backdrop-filter:blur(var(--lgb,6px)) saturate(190%);border:1px solid rgba(255,255,255,.3);box-shadow:var(--lqs)}
 html.lg #toast{color:var(--fg)}
 html.lg :is(.bub.me,.big.a,.rb.pop,#callpill){box-shadow:var(--lqs);border:1px solid rgba(255,255,255,.4)}
 html.lg :is(.bub.me,.big.a){background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 62%,transparent),color-mix(in srgb,var(--a2) 72%,transparent));backdrop-filter:blur(var(--lgb,6px)) saturate(190%)}
@@ -610,10 +604,6 @@ html .bub,html.lg .bub{backdrop-filter:none!important}
 /* Normal: the slow wallpaper moves in small steps, so the glass over it is redrawn far less often */
 html[data-motion=normal] #wall img{animation-timing-function:steps(240)}
 html[data-motion=high] #wall img{animation-timing-function:steps(390)}
-/* bending the picture behind the dock, and a shadow under a moving line, cost more than they show */
-html:not([data-gfx=low]) #dk-pill,html:not([data-gfx=low]) .lens{backdrop-filter:blur(4px) saturate(170%) brightness(1.1)!important}
-.drim{filter:none}
-html[data-motion=normal] .goo{filter:none}
 /* chats off the screen are not drawn */
 #rows .row,#crow .row{content-visibility:auto;contain-intrinsic-size:auto 72px}
 
@@ -660,6 +650,10 @@ html[data-motion=normal] .goo{filter:none}
 #r-glassadv[hidden]{display:none}
 #game .gtop{z-index:4}
 
+/* choosing the menu */
+.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 0 22%;padding:0 8px}
+.tabrow{display:flex;align-items:center;gap:8px}.tabrow .tg{flex:1}.tabrow .tg:disabled{opacity:.55}.tabrow .rb:disabled{opacity:.25}
+
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
 </head>
@@ -697,8 +691,9 @@ html[data-motion=normal] .goo{filter:none}
  <div class="top" style="margin-bottom:0"><h1>Make it yours</h1><button class="rb glass" id="undo" aria-label="Undo" data-i="undo"></button><button class="rb pop" id="mixit" aria-label="Surprise me with a random look" data-i="dice"></button></div>
  <div class="prev"><div class="bub glass">How does this one look?<span class="meta">9:12</span></div><div class="bub me glass">Way better. Keep it<span class="meta">9:12 <span data-i="ticks"></span></span></div><div class="bub glass">Sharing my theme with you<span class="meta">9:13</span></div></div>
  <div class="sheet glass"><button class="grab" aria-label="Expand or shrink the panel"></button>
-  <div class="tabs"><button class="on">Themes</button><button>Color</button><button>Surface</button><button>Text</button><button>Motion</button></div>
+  <div class="tabs"><button class="on">Themes</button><button>Menu</button><button>Color</button><button>Surface</button><button>Text</button><button>Motion</button></div>
   <div class="pane on"><div class="ths" id="ths"></div></div>
+  <div class="pane" id="dockpane"></div>
   <div class="pane"><div class="lab">Accent</div><div class="sws" id="sws"></div><p class="sm mut">Tap the plus to pick any color.</p></div>
   <div class="pane"><div class="lab">Material</div><div class="seg" data-seg="mat"></div>
    <label class="sl">Blur<input type="range" min="0" max="40" data-v="blur"><output></output></label>
@@ -713,6 +708,9 @@ html[data-motion=normal] .goo{filter:none}
    <button class="tg" role="switch" data-tg="touch"><span>Ripples when I tap</span><span class="sw"></span></button></div>
  </div>
 </section>
+
+<section class="scr" id="ai"></section>
+<section class="scr" id="games"></section>
 
 <section class="scr" id="calls">
  <div class="top"><h1>Calls</h1><button class="rb pop" id="newcall" aria-label="Start a call" data-i="phone"></button></div>
@@ -761,7 +759,7 @@ html[data-motion=normal] .goo{filter:none}
  <div class="ctl"><button aria-label="Flip camera" id="flip" data-i="flip"></button><button aria-label="Video" aria-pressed="false" data-c="vid" data-i="video"></button><button aria-label="Mute" aria-pressed="false" data-c="mute" data-i="mute"></button><button aria-label="Speaker" aria-pressed="false" data-c="spk" data-i="spk"></button><button class="end" aria-label="End call" data-i="end"></button></div>
 </section>
 
-<nav class="dock" id="dock" aria-label="Sections"><div class="dsurf"></div><svg class="drim" aria-hidden="true"><path/></svg><div class="goo"></div><i id="dk-pill"></i><span id="dk-tip" aria-hidden="true"></span></nav>
+<nav class="dock" id="dock" aria-label="Sections"><div class="dsurf" hidden></div><canvas id="dk-cv" aria-hidden="true"></canvas><span id="dk-tip" aria-hidden="true"></span></nav>
 <div id="modal" hidden><button class="dim" aria-label="Close" tabindex="-1"></button><div class="ms glass" role="dialog" aria-modal="true" aria-labelledby="mt"></div></div>
 <div id="tour" hidden><svg class="sh"><path class="shade"/><path class="hole"/></svg><div class="fin" hidden></div><div class="cardt glass" role="dialog" aria-label="Tour"></div></div>
 <div id="view" hidden role="dialog" aria-label="Photo or video"><div class="stage"></div><div class="vtop"><button class="ic" id="vx" aria-label="Close" data-i="x"></button><span class="ell" id="vn"></span><button class="ic" id="vsh" aria-label="Share" data-i="share"></button><button class="ic" id="vs" aria-label="Save" data-i="down"></button></div></div>
@@ -864,7 +862,7 @@ function render(){const t=T[S.theme],[a,a2]=S.acc||[t.a,t.a2],b=BUBS[S.bub],g=Ma
  $$('[data-v]').forEach(r=>{const k=r.dataset.v;if(k==='ga')r.min=Math.ceil(minTint(t)*100);r.value=k==='ga'?Math.round(g*100):S[k];r.nextElementSibling.value=r.value});
  $$('[data-tg]').forEach(e=>e.setAttribute('aria-checked',S[e.dataset.tg]));
  try{localStorage.setItem('look',JSON.stringify(S))}catch(e){/* storage is blocked in some previews; the look then lasts for this visit */}
- if(window.wake)wake()}
+ if(window.dressDock)dressDock()}
 function set(ch,ev,keep){if(!keep)hist.push({...S});if(hist.length>60)hist.shift();const go=()=>{Object.assign(S,ch);render()};
  const big=ch.theme&&ch.theme!==S.theme;
  if(!big||!L().amp||!document.startViewTransition)return go();
@@ -889,7 +887,7 @@ $$('[data-seg=font] button').forEach((b,i)=>b.onclick=()=>set({font:i}));
 $$('[data-v]').forEach(r=>{r.onpointerdown=()=>hist.push({...S});r.oninput=()=>set({[r.dataset.v]:+r.value},null,true)});
 $$('[data-tg]').forEach(b=>b.onclick=()=>set({[b.dataset.tg]:!S[b.dataset.tg]}));
 $$('.tabs button').forEach((b,i)=>b.onclick=()=>{$$('.tabs button').forEach(x=>x.classList.toggle('on',x===b));$$('.pane').forEach((p,j)=>p.classList.toggle('on',i===j));enter([...$$('.pane')[i].children].flatMap(c=>c.id==='ths'?[...c.children].slice(0,16):[c]))});
-$('#undo').onclick=()=>{const h=hist.pop();if(h){S=h;render()}};
+$('#undo').onclick=()=>{const h=hist.pop();if(h){S=h;render();dockPane()}};
 $('#mixit').onclick=e=>{const k=Object.keys(T),r=n=>Math.random()*n|0;useTheme(k[r(k.length)],e,{mat:MATS[r(6)][0],bub:r(5),font:r(7)})};
 /* sheet: drag the handle to grow or shrink it */
 (()=>{const g=$('.grab'),s=$('.sheet');let y0,t0;const top=()=>s.offsetTop;g.onpointerdown=e=>{y0=e.clientY;t0=top();g.setPointerCapture(e.pointerId)};g.onpointermove=e=>{if(y0!=null)s.style.setProperty('--st',Math.max(96,Math.min(430,t0+e.clientY-y0))+'px')};g.onpointerup=e=>{if(y0==null)return;const from=top(),moved=Math.abs(e.clientY-y0)>6,to=moved?(from<225?108:330):(from<225?330:108);y0=null;s.style.setProperty('--st',to+'px');if(L().amp)s.animate([{translate:`0 ${from-to}px`},{translate:'0 0'}],{duration:620,easing:SP})}})();
@@ -900,52 +898,99 @@ function enter(els,dx=0){const l=L();els.filter(Boolean).forEach((e,i)=>e.animat
 function burst(x,y,cols,n){const box=$('#app').getBoundingClientRect();for(let i=0;i<n;i++){const b=document.createElement('i'),a=i/n*6.283+Math.random()*.5,d=(34+Math.random()*46)*L().amp,s=5+Math.random()*8;b.className='bit';b.style.cssText=`left:${x-box.left-s/2}px;top:${y-box.top-s/2}px;width:${s}px;height:${s}px;background:${cols[i%cols.length]}`;$('#app').append(b);b.animate([{transform:'none',opacity:1},{transform:`translate(${Math.cos(a)*d}px,${Math.sin(a)*d-18}px) scale(1)`,opacity:1,offset:.55},{transform:`translate(${Math.cos(a)*d*1.200}px,${Math.sin(a)*d+30}px) scale(0)`,opacity:0}],{duration:760,easing:'cubic-bezier(.15,.7,.3,1)'}).onfinish=()=>b.remove()}}
 $('#app').addEventListener('pointerdown',e=>{if(!S.touch||!L().amp||!e.target.closest('button,.bub')||e.target.closest('.dock'))return;const b=$('#app').getBoundingClientRect();for(let i=0;i<(S.motion==='high'?3:1);i++){const r=document.createElement('i');r.className='rip';r.style.left=e.clientX-b.left+'px';r.style.top=e.clientY-b.top+'px';$('#app').append(r);r.animate([{transform:'scale(.3)',opacity:.8},{transform:`scale(${3.200*L().amp})`,opacity:0}],{duration:620,delay:i*110,fill:'backwards',easing:'cubic-bezier(.2,.7,.3,1)'}).onfinish=()=>r.remove()}});
 
-/* ---------------- navigation ---------------- */
-const tabs=[['chats','chat','Chats'],['nearby','near','Nearby'],['calls','phone','Calls'],['style','brush','Style'],['me','me','Me']];
-const dk=$('#dock');dk.insertAdjacentHTML('beforeend',tabs.map(t=>`<button data-tab="${t[0]}">${ic(t[1])}<span>${t[2]}</span></button>`).join(''));
-const B=[...dk.querySelectorAll('button')],order=['sign','code','user','chats','nearby','calls','style','me','chat','call'];let here=null;
-const parts=s=>({chat:()=>[$('.chead'),...[...$$('.msgs>*')].slice(-9),$('.comp')],chats:()=>[...$$('#chats>.top,#chats>.search,#reqs>*,#chats .pin,#rows'),...$$('#rows .row')],style:()=>[$('#style .top'),...$$('.prev .bub'),$('.sheet')],sign:()=>[$('.mark'),...$$('#sign .w1'),...$$('#sign>p,#sign>button,#sign>div')]}[s]||(()=>[...$('#'+s).children]))();
+/* ---------------- navigation and the bottom menu ----------------
+   The menu is one small canvas under real buttons. Its shape, size, colour, marker and tabs are the user's choice (S.dock).
+   The surface is 41 water columns joined by springs; the marker, the drops and the lifted drop are springs drawn over it. */
+P.spark='M12 3l1.900 5.600L19.500 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16.500l.8 2.200 2.200.8-2.200.8L19 22.500l-.8-2.200-2.200-.8 2.200-.8z';
+P.pad='M7.500 7h9a5.500 5.500 0 0 1 5.300 6.900l-.8 2.900a2.600 2.600 0 0 1-4.600.9L15 16H9l-1.400 1.700a2.600 2.600 0 0 1-4.600-.9l-.8-2.900A5.500 5.500 0 0 1 7.500 7zM8 10v3.500M6.200 11.700h3.500M15.500 10.500h.01M17.500 13h.01';
+const TABS={chats:['chat','Chats'],nearby:['near','Nearby'],ai:['spark','AI'],calls:['phone','Calls'],games:['pad','Games'],style:['brush','Style'],me:['me','Me']};
+const DOCK={shape:[['pill','Liquid'],['soft','Soft'],['tile','Tile'],['bar','Full width'],['hill','Hill'],['notch','Notch'],['isles','Islands'],['bare','Floating']],size:[['s','Small'],['m','Medium'],['l','Large']],mark:[['glass','Glass'],['solid','Filled'],['glow','Glow'],['line','Line'],['dot','Dot'],['none','None']],tone:[['glass','Glass'],['solid','Solid'],['accent','Colour'],['dark','Black'],['light','White']],label:[['all','All names'],['one','Only the open tab'],['no','Icons only']],tabs:['chats','nearby','ai','calls','style','me']};
+const DOCK_START={shape:'pill',size:'m',mark:'glass',tone:'glass',label:'all',tabs:DOCK.tabs};
+/* what is saved may come from another version, so every choice is checked; Me always stays, or settings could not be reached */
+const dockNow=()=>{const s=S.dock||{},o={};for(const k of['shape','size','mark','tone','label'])o[k]=DOCK[k].some(x=>x[0]===s[k])?s[k]:DOCK_START[k];const t=[...new Set(Array.isArray(s.tabs)?s.tabs:DOCK.tabs)].filter(x=>TABS[x]).slice(0,6);if(!t.includes('me'))t[Math.min(5,t.length)]='me';o.tabs=t.length>1?t:DOCK.tabs;return o};
+const dk=$('#dock');let tabs=[],B=[],order=[],here=null;
+const parts=s=>({chat:()=>[$('.chead'),...[...$$('.msgs>*')].slice(-9),$('.comp')],chats:()=>[...$$('#chats>.top,#chats>.search,#reqs>*,#chats .pin,#rows'),...[...$$('#rows .row')].slice(0,9)],style:()=>[$('#style .top'),...$$('.prev .bub'),$('.sheet')],sign:()=>[$('.mark'),...$$('#sign .w1'),...$$('#sign>p,#sign>button,#sign>div')]}[s]||(()=>[...$('#'+s).children].slice(0,12)))();
 function go(s){if(s===here)return;const old=here&&$('#'+here),dir=Math.sign(order.indexOf(s)-order.indexOf(here||s));here=s;
  $$('.scr').forEach(x=>{if(x!==old)x.classList.toggle('on',x.id===s)});
  if(old){old.style.pointerEvents='none';const done=()=>{old.style.pointerEvents='';if(here!==old.id)old.classList.remove('on')};const l=L();if(l.amp)old.animate([{opacity:1,translate:'0 0',scale:1},{opacity:0,translate:`${-dir*46*l.amp}px 0`,scale:.96}],{duration:190,easing:'ease-in',fill:'forwards'}).onfinish=e=>{done();e.target.cancel()};else done()}
- $('#app').classList.toggle('nodock',['chat','sign','call','code','user'].includes(s));B.forEach(b=>{const o=b.dataset.tab===s;b.classList.toggle('on',o);if(o)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
- enter(parts(s),dir);if(window.wake)wake()}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});B.forEach(b=>b.addEventListener('click',()=>go(b.dataset.tab)));
+ if(s==='chats'&&chatsStale)renderChats();$('#app').classList.toggle('nodock',['chat','sign','call','code','user'].includes(s));markTab();enter(parts(s),dir);if(window.wake)wake()}
+function markTab(){B.forEach(b=>{const o=b.dataset.tab===here;b.classList.toggle('on',o);if(o)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
 
-/* ---------------- liquid dock ----------------
-   Surface: 41 water columns joined by springs. Blob, trailing drops and lifted drop: springs merged by the #goo filter. */
-(()=>{const N=41,H=new Float32Array(N),V=new Float32Array(N),goo=$('.goo'),surf=$('.dsurf'),rim=$('.drim path'),lens=$('#dk-pill'),tip=$('#dk-tip');
- const sp=x=>({x,v:0}),step=(s,to,k,c,d)=>{s.v+=((to-s.x)*k-s.v*c)*d;s.x+=s.v*d};
- const X=sp(0),A=sp(0),Z=sp(0),PR=sp(0),UP=sp(0);let W=0,C=[],BW=70,down=false,fx=0,t0=0,last=0,raf=0,idx=-1,ready=false,drops=[];
- const el=[...Array(5)].map(()=>goo.appendChild(document.createElement('i')));
- const measure=()=>{W=dk.offsetWidth;C=B.map(b=>b.offsetLeft+b.offsetWidth/2);BW=B[0].offsetWidth};
- const near=x=>C.reduce((b,c,i)=>Math.abs(c-x)<Math.abs(C[b]-x)?i:b,0);
- const put=(e,x,y,w,h)=>{e.style.width=w+'px';e.style.height=h+'px';e.style.transform=`translate(${x-w/2+20}px,${y-h/2+130}px)`};
- function shape(){const r=34,h=68,o=40,s=(W-2*r)/(N-1);let d=`M${r} ${o-H[0]*0}`;const y=i=>o-H[i]*Math.sin(Math.PI*i/(N-1))**.5,yb=i=>o+h+Math.max(-6,Math.min(14,H[i]*.22))*Math.sin(Math.PI*i/(N-1))**.5;
-  for(let i=1;i<N;i++)d+=`Q${(r+(i-1)*s).toFixed(1)} ${y(i-1).toFixed(2)} ${(r+(i-.5)*s).toFixed(1)} ${((y(i-1)+y(i))/2).toFixed(2)}`;
-  d+=`L${W-r} ${o}A${r} ${r} 0 0 1 ${W-r} ${o+h}`;for(let i=N-1;i>0;i--)d+=`Q${(r+i*s).toFixed(1)} ${yb(i).toFixed(2)} ${(r+(i-.5)*s).toFixed(1)} ${((yb(i)+yb(i-1))/2).toFixed(2)}`;
-  d+=`L${r} ${o+h}A${r} ${r} 0 0 1 ${r} ${o}z`;surf.style.clipPath=`path("${d}")`;rim.setAttribute('d',d)}
+(()=>{const N=41,H=new Float32Array(N),V=new Float32Array(N),cv=$('#dk-cv'),x=cv.getContext('2d'),tip=$('#dk-tip'),PAD=24,AIR=100,BELOW=44;
+ const sp=v=>({x:v,v:0}),step=(s,to,k,c,d)=>{s.v+=((to-s.x)*k-s.v*c)*d;s.x+=s.v*d};
+ const X=sp(0),A=sp(0),Z=sp(0),PR=sp(0),UP=sp(0);let W=0,HT=68,C=[],BW=70,down=false,fx=0,t0=0,last=0,raf=0,idx=-1,ready=false,drops=[],D=dockNow(),ink={},built='';
+ const near=v=>C.reduce((b,c,i)=>Math.abs(c-v)<Math.abs(C[b]-v)?i:b,0);
+ /* buttons are made again only when the tabs or names change */
+ function build(){D=dockNow();const key=JSON.stringify(D);if(key===built)return;built=key;
+  tabs=D.tabs.map(t=>[t,...TABS[t]]);order=['sign','code','user',...D.tabs,...Object.keys(TABS).filter(t=>!D.tabs.includes(t)),'chat','call'];
+  dk.querySelectorAll('button').forEach(b=>b.remove());dk.insertAdjacentHTML('beforeend',tabs.map(t=>`<button data-tab="${t[0]}" aria-label="${t[2]}">${ic(t[1])}<span>${t[2]}</span></button>`).join(''));
+  B=[...dk.querySelectorAll('button')];B.forEach(b=>b.addEventListener('click',()=>go(b.dataset.tab)));
+  for(const k of['shape','size','mark','tone','label'])dk.dataset[k]=D[k];HT={s:56,m:68,l:80}[D.size];$('#app').style.setProperty('--dh',HT+'px');markTab();W=0;ready=false;idx=-1}
+ function measure(){W=dk.offsetWidth;if(!W)return;C=B.map(b=>b.offsetLeft+b.offsetWidth/2);BW=B[0].offsetWidth;const k=Math.min(document.documentElement.dataset.gfx==='low'?1.5:2,devicePixelRatio||1),w=Math.round((W+PAD*2)*k),h=Math.round((AIR+HT+BELOW)*k);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;cv.style.width=W+PAD*2+'px';cv.style.height=AIR+HT+BELOW+'px'}x.setTransform(k,0,0,k,PAD*k,AIR*k)}
+ /* colours are read once for each look, not for each frame */
+ function colours(){const s=getComputedStyle(root),v=n=>s.getPropertyValue(n).trim(),tint=v('--tint'),a=v('--a'),a2=v('--a2'),glass=root.classList.contains('lg')&&root.dataset.gfx==='high',edge=v('--edge');
+  const fill={glass:`rgba(${tint},${glass?.42:.86})`,solid:`rgb(${tint})`,accent:a2,dark:'rgba(4,3,10,.94)',light:'rgba(250,249,255,.95)'}[D.tone],text=D.tone==='accent'?v('--on-a'):D.tone==='dark'?'#fff':D.tone==='light'?'#1b1732':v('--fg');
+  ink={fill,a,a2,pop:v('--pop'),on:v('--on-a'),pale:D.tone==='light'?'20,12,50':edge,accent:D.tone==='accent'};
+  const lit=D.shape==='isles'||D.shape==='notch'||D.mark==='solid';dk.style.setProperty('--dt',text);dk.style.setProperty('--di',lit?(ink.accent?'#1b1732':ink.on):text);ink.lit=ink.accent?'#fff':null;
+  /* blur behind the menu is only for strong phones, and only where the menu keeps one simple outline */
+  const b=$('.dsurf');b.hidden=!(glass&&D.tone==='glass'&&['pill','soft','tile'].includes(D.shape));b.style.borderRadius={pill:HT/2,soft:24,tile:12}[D.shape]+'px'}
+ function outline(){const bar=D.shape==='bar'||D.shape==='notch',r={pill:HT/2,hill:HT/2,soft:24,tile:12,notch:6}[D.shape]??26,l=bar?-12:0,R=bar?W+12:W,bot=bar?HT+BELOW:HT,s=(R-l-2*r)/(N-1);
+  const top=i=>{const px=l+r+i*s,edge=Math.sin(Math.PI*i/(N-1))**.5,q=(px-X.x);let y=-H[i]*edge;if(D.shape==='hill')y-=17*Math.exp(-q*q/1500)*Math.min(1,edge*2);if(D.shape==='notch')y+=30*Math.exp(-((q/34)**4));return y};
+  x.beginPath();x.moveTo(l+r,top(0));for(let i=1;i<N;i++){const px=l+r+(i-1)*s;x.quadraticCurveTo(px,top(i-1),px+s/2,(top(i-1)+top(i))/2)}x.lineTo(R-r,top(N-1));x.arcTo(R,0,R,r,r);
+  if(bar){x.lineTo(R,bot);x.lineTo(l,bot)}else{x.lineTo(R,HT-r);x.arcTo(R,HT,R-r,HT,r);for(let i=N-1;i>=0;i--)x.lineTo(l+r+i*s,HT+Math.max(-4,Math.min(10,H[i]*.2))*Math.sin(Math.PI*i/(N-1))**.5);x.arcTo(l,HT,l,HT-r,r)}
+  x.lineTo(l,r);x.arcTo(l,0,l+r,0,r);x.closePath()}
+ const accent=(y0,y1)=>{if(ink.lit)return ink.lit;const g=x.createLinearGradient(0,y0,0,y1);g.addColorStop(0,ink.a);g.addColorStop(1,ink.a2);return g};
+ const disc=(cx,cy,r,f)=>{if(r<=.3)return;x.fillStyle=f;x.beginPath();x.arc(cx,cy,r,0,7);x.fill()};
+ const pillPath=(cx,cy,w,h,r)=>{x.beginPath();x.roundRect(cx-w/2,cy-h/2,w,h,Math.min(r,h/2,w/2))};
+ function draw(w,h,tx,uy,u,amp){x.clearRect(-PAD,-AIR,W+PAD*2,AIR+HT+BELOW);const mid=HT/2,pale=k=>`rgba(${ink.pale},${k})`;
+  if(D.shape==='isles'){const r=Math.min(BW/2-3,HT/2-2);C.forEach((c,i)=>{const near=Math.max(0,1-Math.abs(c-X.x)/BW),y=mid-near*7;disc(c,y,r+near*3,ink.fill);x.strokeStyle=pale(.28);x.lineWidth=1.2;x.stroke();if(near>.02){x.globalAlpha=near;disc(c,y,r+near*3,accent(y-r,y+r));x.globalAlpha=1}})}
+  else if(D.shape!=='bare'){outline();x.fillStyle=ink.fill;x.fill();const g=x.createLinearGradient(0,-10,0,HT);g.addColorStop(0,pale(.2));g.addColorStop(.45,pale(.03));g.addColorStop(1,pale(.09));x.fillStyle=g;x.fill();x.strokeStyle=pale(.34);x.lineWidth=1.3;x.stroke()}
+  if(D.shape==='notch')disc(X.x,-2+PR.x*2,26,accent(-28,24));
+  else if(D.shape!=='isles'){
+   const far=Math.min(1,Math.abs(A.x-X.x)/26)*(amp?1:0),far2=Math.min(1,Math.abs(Z.x-X.x)/40)*(amp?1:0);
+   if(D.mark==='glass'||D.mark==='solid'){const solid=D.mark==='solid',f=solid?accent(mid-h/2,mid+h/2):pale(.17),r=D.shape==='tile'?10:99;disc(A.x,mid,21*far,f);disc(Z.x,mid,13*far2,f);pillPath(X.x,mid,w,h,r);x.fillStyle=f;x.fill();
+     if(!solid){const g=x.createLinearGradient(0,mid-h/2,0,mid+h/2);g.addColorStop(0,pale(.42));g.addColorStop(.5,pale(.02));g.addColorStop(1,pale(.16));x.fillStyle=g;x.fill();x.strokeStyle=pale(.6);x.lineWidth=1.2;x.stroke()}}
+   else if(D.mark==='glow'){const g=x.createRadialGradient(X.x,mid,2,X.x,mid,w*.62);g.addColorStop(0,ink.accent?'#fff':ink.a);g.addColorStop(1,'rgba(0,0,0,0)');x.globalAlpha=.75;x.fillStyle=g;x.fillRect(X.x-w,-AIR/3,w*2,HT+AIR/2);x.globalAlpha=1}
+   else if(D.mark==='line'){pillPath(X.x,HT-5,w*.46,4,2);x.fillStyle=ink.accent?'#fff':ink.pop;x.fill();disc(A.x,HT-5,2*far,x.fillStyle)}
+   else if(D.mark==='dot'){disc(X.x,HT-6,3.4,ink.accent?'#fff':ink.pop);disc(A.x,HT-6,2.4*far,x.fillStyle)}}
+  /* the lifted drop: a neck of liquid that thins until it lets go */
+  if(u>.02){const f=accent(uy-31,uy+31),n=Math.max(0,24*(1.05-u)),y1=uy+16*u;if(amp&&n>1){x.fillStyle=f;x.beginPath();x.moveTo(X.x-26,4);x.quadraticCurveTo((X.x+tx)/2-n*.4,(y1+4)/2,tx-20*u,y1);x.lineTo(tx+20*u,y1);x.quadraticCurveTo((X.x+tx)/2+n*.4,(y1+4)/2,X.x+26,4);x.fill()}disc(tx,uy,31*Math.max(0,u),f);x.strokeStyle='rgba(255,255,255,.45)';x.lineWidth=1.3;x.stroke()}
+  for(const p of drops)disc(p.x,p.y,p.r/2,ink.lit||ink.a)}
  function tick(now){raf=0;const l=L(),dt=Math.min(.033,(now-last)/1000||.016);last=now;const on=B.findIndex(b=>b.classList.contains('on')),goal=down?Math.max(BW/2,Math.min(W-BW/2,fx)):C[Math.max(0,on)],n=4,d=dt/n,held=down&&now-t0>130;
   for(let q=0;q<n;q++){step(X,goal,down?l.fk:l.k,down?l.fc:l.c,d);step(A,X.x,170,21,d);step(Z,A.x,120,18,d);step(PR,down?1:0,380,l.amp?17:40,d);step(UP,held&&S.clone?1:0,l.amp?270:500,l.amp?(S.motion==='high'?12:18):45,d);
-   if(l.amp){const s=(W-68)/(N-1);for(let i=0;i<N;i++){const D=(34+i*s-X.x)/40,g=Math.exp(-D*D),nb=(H[i-1]??H[i])+(H[i+1]??H[i])-2*H[i];let f=1500*nb-110*H[i]-(S.motion==='high'?2.600:4.200)*V[i];f+=Math.max(-3000,Math.min(3000,X.v*3))*D*g*.55*l.amp;if(down)f+=(12*l.amp-H[i])*g*620;V[i]+=f*d}for(let i=0;i<N;i++)H[i]=Math.max(-20,Math.min(26,H[i]+V[i]*d))}else H.fill(0)}
-  const sq=Math.min(1,Math.abs(X.v)/1500)*(l.amp?1:0),breath=held&&l.amp?Math.sin(now/170)*1.600*l.amp:0,w=BW+sq*44*l.amp**.5+PR.x*7+breath,h=58-sq*15+PR.x*9*(l.amp?1:0)-breath;
-  put(el[0],X.x,34,w,h);const far=Math.min(1,Math.abs(A.x-X.x)/26),far2=Math.min(1,Math.abs(Z.x-X.x)/40);put(el[1],A.x,34,46*far*l.amp**.3,42*far*(l.amp?1:0));put(el[2],Z.x,34,30*far2,26*far2*(l.amp?1:0));
-  const u=UP.x,uy=34-u*82;put(el[3],X.x+(A.x-X.x)*.3,34-u*82*.52,l.amp?Math.max(0,30-u*7):0,l.amp?Math.max(0,u*52):0);const tx=X.x+(A.x-X.x)*.6*(l.amp?1:0);put(el[4],tx,uy,62*Math.max(0,u),62*Math.max(0,u));
-  lens.style.width=w+'px';lens.style.height=h+'px';lens.style.transform=`translate(${X.x-w/2}px,${34-h/2}px)`;
+   if(l.amp){const s=(W-68)/(N-1);for(let i=0;i<N;i++){const q=(34+i*s-X.x)/40,g=Math.exp(-q*q),nb=(H[i-1]??H[i])+(H[i+1]??H[i])-2*H[i];let f=1500*nb-110*H[i]-(S.motion==='high'?2.600:4.200)*V[i];f+=Math.max(-3000,Math.min(3000,X.v*3))*q*g*.55*l.amp;if(down)f+=(12*l.amp-H[i])*g*620;V[i]+=f*d}for(let i=0;i<N;i++)H[i]=Math.max(-20,Math.min(26,H[i]+V[i]*d))}else H.fill(0)}
+  const sq=Math.min(1,Math.abs(X.v)/1500)*(l.amp?1:0),breath=held&&l.amp?Math.sin(now/170)*1.600*l.amp:0,w=BW+sq*44*l.amp**.5+PR.x*7+breath,h=HT-10-sq*15+PR.x*9*(l.amp?1:0)-breath,u=UP.x,uy=HT/2-u*82,tx=X.x+(A.x-X.x)*.6*(l.amp?1:0);
+  draw(w,h,tx,uy,u,l.amp);
   tip.style.transform=`translate(${tx}px,${uy}px) scale(${Math.max(0,u)}) rotate(${Math.max(-22,Math.min(22,(X.x-A.x)*.8))*(l.amp?1:0)}deg)`;tip.style.opacity=Math.max(0,Math.min(1,u*1.500));
   const i0=near(X.x);if(i0!==idx){idx=i0;tip.innerHTML=ic(tabs[i0][1]);if(down){if(navigator.vibrate)navigator.vibrate(5);if(l.amp)tip.firstChild.animate([{scale:.3,rotate:'-40deg'},{scale:1,rotate:'0deg'}],{duration:420,easing:SP})}}
-  B.forEach((b,i)=>{const D=(C[i]-X.x)/(BW*.95),g=Math.exp(-D*D),m=PR.x*l.amp;b.classList.toggle('in',Math.abs(D)<.5);b.style.transform=m||l.amp?`translate(${(D*g*9*m).toFixed(2)}px,${(-g*3*m-H[Math.round((C[i]-34)/(W-68)*(N-1))]*.25||0).toFixed(2)}px) scale(${(1+g*.16*m).toFixed(3)})`:'none'});
-  drops=drops.filter(p=>{p.vy+=1500*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;put(p.e,p.x,p.y,p.r,p.r);if(p.y>30&&p.vy>0){p.e.remove();const k=Math.round((p.x-34)/(W-68)*(N-1));if(k>0&&k<N)V[k]-=150;return false}return true});
-  shape();let en=Math.abs(X.v)+Math.abs(X.x-goal)*5+Math.abs(Z.x-X.x)+Math.abs(PR.v)*9+Math.abs(UP.v)*9+UP.x*5;for(let i=0;i<N;i++)en+=Math.abs(V[i])*.2+Math.abs(H[i]);
-  if(down||drops.length||en>2.500)wake()}
- window.wake=()=>{if(!W||dk.offsetWidth!==W){measure();if(!ready&&W){const o=B.findIndex(b=>b.classList.contains('on'));X.x=A.x=Z.x=C[Math.max(0,o)];ready=true}}if(!raf){if(performance.now()-last>60)last=performance.now()-16;raf=requestAnimationFrame(tick)}};
- function splash(x,f){const l=L();if(!l.amp)return;const s=(W-68)/(N-1);for(let i=0;i<N;i++){const D=(34+i*s-x)/26;V[i]-=Math.exp(-D*D)*f*l.amp}for(let i=0;i<l.bits;i++){const e=goo.appendChild(document.createElement('i'));drops.push({e,x:x+(Math.random()-.5)*34,y:4,vx:(Math.random()-.5)*260*l.amp,vy:-(210+Math.random()*190)*l.amp**.5,r:9+Math.random()*11})}}
+  const lift=D.shape==='notch'?HT/2+(D.label==='all'?-7:2):D.shape==='isles'?7:D.shape==='hill'?8:0;
+  B.forEach((b,i)=>{const q=(C[i]-X.x)/(BW*.95),g=Math.exp(-q*q),m=PR.x*l.amp,near=Math.max(0,1-Math.abs(C[i]-X.x)/BW),wave=l.amp&&W>68?H[Math.max(0,Math.min(N-1,Math.round((C[i]-34)/(W-68)*(N-1))))]*.25:0;b.classList.toggle('in',Math.abs(q)<.5);b.style.transform=`translate(${(q*g*9*m).toFixed(1)}px,${(-g*3*m-wave-near*lift).toFixed(1)}px) scale(${(1+g*.16*m).toFixed(3)})`});
+  drops=drops.filter(p=>{p.vy+=1500*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.y>30&&p.vy>0){const k=Math.round((p.x-34)/(W-68)*(N-1));if(k>0&&k<N)V[k]-=150;return false}return true});
+  let en=Math.abs(X.v)+Math.abs(X.x-goal)*5+Math.abs(Z.x-X.x)+Math.abs(PR.v)*9+Math.abs(UP.v)*9+UP.x*5;for(let i=0;i<N;i++)en+=Math.abs(V[i])*.2+Math.abs(H[i]);
+  if(down||drops.length||en>9)raf=requestAnimationFrame(tick);else{H.fill(0);V.fill(0)}}
+ window.wake=()=>{if(!W||dk.offsetWidth!==W){measure();if(!ready&&W){const o=B.findIndex(b=>b.classList.contains('on'));X.x=A.x=Z.x=C[Math.max(0,o)];ready=true}}if(!W)return;if(!raf){if(performance.now()-last>60)last=performance.now()-16;raf=requestAnimationFrame(tick)}};
+ /* called whenever the look changes */
+ window.dressDock=()=>{build();colours();wake()};
+ function splash(at,f){const l=L();if(!l.amp)return;const s=(W-68)/(N-1);for(let i=0;i<N;i++){const q=(34+i*s-at)/26;V[i]-=Math.exp(-q*q)*f*l.amp}for(let i=0;i<l.bits;i++)drops.push({x:at+(Math.random()-.5)*34,y:4,vx:(Math.random()-.5)*260*l.amp,vy:-(210+Math.random()*190)*l.amp**.5,r:9+Math.random()*11})}
  dk.addEventListener('pointerdown',e=>{if(e.button>0)return;measure();fx=e.clientX-dk.getBoundingClientRect().left;down=true;t0=performance.now();dk.setPointerCapture(e.pointerId);wake()});
  dk.addEventListener('pointermove',e=>{if(down)fx=e.clientX-dk.getBoundingClientRect().left});
  const end=e=>{if(!down)return;down=false;const i=near(fx);if(e.type==='pointerup'){splash(C[i],420);go(tabs[i][0]);if(performance.now()-t0>250)emit('dock');if(L().amp)B[i].querySelector('svg').animate([{scale:1},{scale:1.450,rotate:'-10deg',translate:'0 -5px',offset:.3},{scale:.92,offset:.6},{scale:1}],{duration:560,easing:'ease-out'})}wake()};
  ['pointerup','pointercancel','lostpointercapture'].forEach(t=>dk.addEventListener(t,end));dk.addEventListener('contextmenu',e=>e.preventDefault());
  addEventListener('resize',()=>{measure();wake()});document.addEventListener('visibilitychange',()=>{if(document.hidden)down=false;else wake()});
+ build();
 })();
+
+/* ---- choosing the menu: everything changes on the real menu below while you tap ---- */
+function dockPane(){const p=$('#dockpane'),D=dockNow(),seg=(k,name)=>`<div class="lab">${name}</div><div class="seg wrap" role="radiogroup" aria-label="${name}">${DOCK[k].map(([v,n])=>`<button role="radio" aria-checked="${D[k]===v}" class="${D[k]===v?'on':''}" data-dk="${k}" data-v2="${v}">${n}</button>`).join('')}</div>`;
+ p.innerHTML=seg('shape','Shape')+seg('size','Size')+seg('mark','Marker')+seg('tone','Colour')+seg('label','Names')+`<div class="lab">Tabs</div><p class="sm mut" style="margin-bottom:8px">Choose up to 6. Use the arrow to move a tab to the left.</p>`+
+  [...D.tabs,...Object.keys(TABS).filter(t=>!D.tabs.includes(t))].map(t=>{const on=D.tabs.includes(t),i=D.tabs.indexOf(t);return`<div class="tabrow"><button class="tg" role="switch" aria-checked="${on}" data-dtab="${t}" ${t==='me'?'disabled':''}><span>${TABS[t][1]}</span><span class="sw"></span></button><button class="rb" data-dup="${t}" aria-label="Move ${TABS[t][1]} left" ${on&&i>0?'':'disabled'}>${ic('back')}</button></div>`}).join('')}
+const setDock=ch=>{const scroll=$('#dockpane').scrollTop;set({dock:{...dockNow(),...ch}});dockPane();$('#dockpane').scrollTop=scroll};
+$('#dockpane').addEventListener('click',e=>{const c=e.target.closest('[data-dk]'),t=e.target.closest('[data-dtab]'),u=e.target.closest('[data-dup]'),D=dockNow();
+ if(c)setDock({[c.dataset.dk]:c.dataset.v2});
+ if(t){const k=t.dataset.dtab,on=D.tabs.includes(k);if(on&&D.tabs.length<3)return toast('Keep at least two tabs');if(!on&&D.tabs.length>5)return toast('Turn one off first. Six is the most that fits.');setDock({tabs:on?D.tabs.filter(x=>x!==k):[...D.tabs.slice(0,-1),k,D.tabs.at(-1)]})}
+ if(u){const l=[...D.tabs],i=l.indexOf(u.dataset.dup);[l[i-1],l[i]]=[l[i],l[i-1]];setDock({tabs:l})}});
+
 
 /* ---------------- original Arabic stickers: a drawn character, a phrase, and for half of them a sound ---------------- */
 /* id: [phrase, meaning for screen readers, color, dark color, face, prop, sound] */
@@ -1065,12 +1110,16 @@ const api={
 };
 
 /* ---------------- chats list and friends ---------------- */
-function renderChats(){const q=$('#chats .search input').value.trim().toLowerCase(),all=Object.values(CH).sort((a,b)=>recent(b)-recent(a)).filter(c=>!q||(c.name+' '+(c.locked?'':c.msgs.map(m=>m.txt||m.name||'').join(' '))).toLowerCase().includes(q));
- $('#reqs').innerHTML=inbox.map((r,i)=>`<div class="req glass">${avatar(r)}<div><b>${esc(r.name)}</b><div class="sm mut">@${esc(r.user)} wants to be friends</div></div><div class="b"><button class="pill" data-yes="${i}">Accept</button><button class="pill q" data-no="${i}">Decline</button></div></div>`).join('');
+/* While another screen is open the list waits, and rows are only replaced when they really changed. */
+let chatsStale=false;const drawn=new Map();const fill=(e,h)=>{if(drawn.get(e)===h)return;drawn.set(e,h);e.innerHTML=h};
+/* someone known only from a shared group stays out of the list until the two of you talk */
+const quietMember=c=>c.via&&!c.msgs.some(m=>m.k!=='note');
+function renderChats(){if(here&&here!=='chats'){chatsStale=true;return}chatsStale=false;const q=$('#chats .search input').value.trim().toLowerCase(),all=Object.values(CH).filter(c=>q||!quietMember(c)).sort((a,b)=>recent(b)-recent(a)).filter(c=>!q||(c.name+' '+(c.locked?'':c.msgs.map(m=>m.txt||m.name||'').join(' '))).toLowerCase().includes(q));
+ fill($('#reqs'),inbox.map((r,i)=>`<div class="req glass">${avatar(r)}<div><b>${esc(r.name)}</b><div class="sm mut">@${esc(r.user)} wants to be friends</div></div><div class="b"><button class="pill" data-yes="${i}">Accept</button><button class="pill q" data-no="${i}">Decline</button></div></div>`).join(''));
  const pins=q?[]:all.filter(c=>c.pin),rest=all.filter(c=>!pins.includes(c));
- $('.pins').innerHTML=pins.map(c=>`<button class="pin glass" data-chat="${c.id}"><span class="r">${avatar(c)}${c.unread?`<span class="badge">${c.unread}</span>`:''}</span><span style="min-width:0;max-width:100%"><b class="ell${c.verified?' vf':''}" style="display:block">${esc(c.name)}</b><span class="sm mut ell" style="display:block">${esc(c.near&&c.on?'On your hotspot':lastLine(c))}</span></span></button>`).join('');$('.pins').hidden=!pins.length;$('.pins').style.display=pins.length?'':'none';
+ fill($('.pins'),pins.map(c=>`<button class="pin glass" data-chat="${c.id}"><span class="r">${avatar(c)}${c.unread?`<span class="badge">${c.unread}</span>`:''}</span><span style="min-width:0;max-width:100%"><b class="ell${c.verified?' vf':''}" style="display:block">${esc(c.name)}</b><span class="sm mut ell" style="display:block">${esc(c.near&&c.on?'On your hotspot':lastLine(c))}</span></span></button>`).join(''));$('.pins').hidden=!pins.length;$('.pins').style.display=pins.length?'':'none';
  $('#rows').className=rest.length?'list glass':'';
- $('#rows').innerHTML=rest.length?rest.map(c=>`<button class="row" data-chat="${c.id}">${avatar(c)}<span class="m"><b class="${c.verified?'vf':''}">${esc(c.name)}</b><div class="sm mut ell">${esc(lastLine(c))}</div></span><span class="e"><span class="sm mut">${esc(c.msgs.at(-1)?.t||'')}</span>${c.unread?`<span class="badge">${c.unread}</span>`:''}</span></button>`).join(''):pins.length?'':q?`<div class="empty glass"><b>Nothing matches "${esc(q)}"</b><p class="mut">Try a name, a word from a message, or a file name.</p></div>`:`<div class="empty glass"><svg class="mark" viewBox="0 0 88 88"><use href="#mark"/></svg><h2>No chats yet</h2><p class="mut" style="margin:6px 0 16px">Add a friend by username to start talking.</p><button class="big a" data-add>Add a friend</button></div>`}
+ fill($('#rows'),rest.length?rest.map(c=>`<button class="row" data-chat="${c.id}">${avatar(c)}<span class="m"><b class="${c.verified?'vf':''}">${esc(c.name)}</b><div class="sm mut ell">${esc(lastLine(c))}</div></span><span class="e"><span class="sm mut">${esc(c.msgs.at(-1)?.t||'')}</span>${c.unread?`<span class="badge">${c.unread}</span>`:''}</span></button>`).join(''):pins.length?'':q?`<div class="empty glass"><b>Nothing matches "${esc(q)}"</b><p class="mut">Try a name, a word from a message, or a file name.</p></div>`:`<div class="empty glass"><svg class="mark" viewBox="0 0 88 88"><use href="#mark"/></svg><h2>No chats yet</h2><p class="mut" style="margin:6px 0 16px">Add a friend by username to start talking.</p><button class="big a" data-add>Add a friend</button></div>`)}
 $('#chats .search input').oninput=renderChats;
 function befriend(f){delete sent[low(f.user)];if(!CH[f.user])chat(f.user,{...f,on:true,msgs:[{id:id(),k:'note',txt:`You and ${f.name} are friends now. Say hi!`,t:clock()}]});renderChats();renderDevs();emit('friends')}
 $('#chats').addEventListener('click',e=>{const y=e.target.closest('[data-yes]'),n=e.target.closest('[data-no]');if(y||n){const i=+(y?y.dataset.yes:n.dataset.no),r=inbox[i],card=e.target.closest('.req');if(!r)return;inbox.splice(i,1);
@@ -1099,7 +1148,7 @@ async function sendRequest(b,f){const a=b.closest('.found').querySelector('.av')
  await an(d,[{translate:'0 0',scale:1},{translate:`${(q.cx-p.cx)/2}px -86px`,scale:1.9,rotate:'-30deg',offset:.5},{translate:`${q.cx-p.cx}px ${q.cy-p.cy}px`,scale:.3,rotate:'-60deg'}],{duration:720,easing:'cubic-bezier(.4,0,.3,1)'});d.remove();pop(a,8);an(a,[{scale:1.3},{scale:1}]);
  if(NATIVE)return api.request(f,b);
  net({t:'request',me:pub()});emit('sent');if(!DUO){await wait(2200);if(sent[low(f.user)]){befriend(f);toast(f.name+' accepted your request');const h=$('#fr .found');if(h&&!$('#modal').hidden){await wait(500);closeSheet().then(()=>{const row=$(`[data-chat="${f.user}"]`);an(row,[{scale:.6,opacity:0},{scale:1,opacity:1}]);pop(row||$('#rows'))})}}}}
-function people(){return Object.values(CH).filter(c=>!c.group&&!c.guide)}
+function people(){return Object.values(CH).filter(c=>!c.group&&!c.guide&&!quietMember(c))}
 function groupSheet(){if(!people().length)return addSheet();const s=sheet('New group',`<div class="field"><input id="gn" placeholder="Group name" aria-label="Group name" maxlength="30"></div><div style="height:10px"></div>${people().map(c=>`<button class="pick" role="checkbox" aria-checked="false" data-u="${c.id}">${avatar(c)}<span class="m"><b>${esc(c.name)}</b></span><span class="ck">${ic('ok')}</span></button>`).join('')}<div class="hint2" id="gh" role="status"></div><button class="big a" id="gg">Create group</button>`);
  s.querySelectorAll('.pick').forEach(p=>p.onclick=()=>{const o=p.getAttribute('aria-checked')!=='true';p.setAttribute('aria-checked',o);if(o)an(p.querySelector('.av'),[{scale:.7,rotate:'-20deg'},{scale:1,rotate:'0deg'}])});
  s.querySelector('#gn').oninput=()=>s.querySelector('#gh').textContent='';
@@ -1126,7 +1175,11 @@ function bubble(m){if(m.k==='note'){const n=mk('div','note');n.textContent=m.txt
 const chip=m=>{const r=mk('button','re');r.textContent=m.r+(m.rn>1?' '+m.rn:'');r.setAttribute('aria-label','Reaction '+m.r);return r};
 const nodeOf=i=>msgs.querySelector(`[data-id="${i}"]`);
 function voice(d,m){if(NATIVE&&m.url)return playVoice(d,m);const p=d.querySelector('.play'),w=d.querySelector('.wave'),s=d.querySelector('.spd');let k=0,rate=1,t=0;const stop=()=>{clearTimeout(t);t=0;w.classList.remove('playing');p.innerHTML=ic('play');p.setAttribute('aria-label','Play voice message')},run=()=>{[...w.children].forEach((b,i)=>b.classList.toggle('p',i<=k));if(++k>w.children.length||!d.isConnected){k=0;return stop()}t=setTimeout(run,m.dur*1000/w.children.length/rate)};p.onclick=e=>{e.stopPropagation();if(t)return stop();w.classList.add('playing');p.innerHTML=ic('pause');p.setAttribute('aria-label','Pause');run()};s.onclick=e=>{e.stopPropagation();rate=rate===1?1.5:rate===1.5?2:1;s.textContent=rate+'x';an(s,[{scale:.7},{scale:1}],{duration:380})}}
-function openChat(i){const c=CH[i];if(!c)return;openId=i;c.unread=0;quote=null;picked=[];tray();inp.value='';micIcon();$('#ch-av').innerHTML=face(c);$('#ch-av').className='av'+ringFor(c);$('#ch-av').style.setProperty('--c',c.color);$('#ch-name').textContent=c.name;$('#ch-name').classList.toggle('vf',!!c.verified);sub();$('#ch-call').hidden=$('#ch-vid').hidden=!!c.guide;msgs.innerHTML='';c.msgs.forEach(m=>msgs.append(bubble(m)));go('chat');msgs.scrollTop=1e6;c.msgs.filter(m=>!m.me&&m.k!=='note').forEach(m=>net({t:'read',id:m.id,from:ME.user}));renderChats()}
+/* a long chat opens with its newest messages; scrolling up draws the ones before */
+const LAST=28;
+function drawEarlier(c){if(!c?.from)return false;const to=c.from;c.from=Math.max(0,to-LAST);const h=msgs.scrollHeight;msgs.prepend(...c.msgs.slice(c.from,to).map(bubble));msgs.scrollTop+=msgs.scrollHeight-h;return true}
+msgs.addEventListener('scroll',()=>{if(msgs.scrollTop<120&&here==='chat')drawEarlier(CH[openId])},{passive:true});
+function openChat(i){const c=CH[i];if(!c)return;openId=i;c.unread=0;quote=null;picked=[];tray();inp.value='';micIcon();$('#ch-av').innerHTML=face(c);$('#ch-av').className='av'+ringFor(c);$('#ch-av').style.setProperty('--c',c.color);$('#ch-name').textContent=c.name;$('#ch-name').classList.toggle('vf',!!c.verified);sub();$('#ch-call').hidden=$('#ch-vid').hidden=!!c.guide;msgs.innerHTML='';c.from=Math.max(0,c.msgs.length-LAST);msgs.append(...c.msgs.slice(c.from).map(bubble));go('chat');msgs.scrollTop=1e6;c.msgs.filter(m=>!m.me&&m.k!=='note').forEach(m=>net({t:'read',id:m.id,from:ME.user}));renderChats()}
 const sub=()=>{const c=CH[openId];if(c)$('#ch-sub').textContent=c.typing?c.typingText||'Typing...':c.guide?'Practice chat':c.group?plural(c.group,'member'):c.on?(c.near?'Online, on your hotspot':'Online'):'Offline'};
 function append(node,kf,o){const old=[...msgs.children].slice(-9).map(e=>[e,e.getBoundingClientRect().top]);const typ=msgs.querySelector('.typing');typ&&node!==typ?typ.before(node):msgs.append(node);msgs.scrollTop=1e6;old.forEach(([e,t])=>{const k=t-e.getBoundingClientRect().top;if(k)an(e,[{translate:`0 ${k}px`},{translate:'0 0'}],{duration:520})});return an(node,kf,o)}
 function add(i,m,from){const c=CH[i];if(!c)return;m.at??=Date.now();c.msgs.push(m);const vis=here==='chat'&&openId===i;if(vis){const n=bubble(m);if(from){append(n,[{opacity:0},{opacity:1}],{duration:1});const a=at(n);an(n,[{translate:`${from.cx-a.cx}px ${from.cy-a.cy}px`,scale:'.25 .4',opacity:.3},{opacity:1,offset:.3},{translate:'0 0',scale:'1 1',opacity:1}],{duration:680})}else append(n,m.me?[{translate:'-60px 74px',scale:'.5 .7',opacity:.2},{translate:'0 0',scale:'1 1',opacity:1}]:[{scale:.4,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}])}else if(m.k==='call'){if(m.call.missed)c.unread++}else if(!m.me&&m.k!=='note'){c.unread++;toast(`${c.name}: ${c.locked?'New message':glimpse({...m,who:''})}`.slice(0,60))}renderChats()}
@@ -1182,7 +1235,7 @@ function setReact(i,mid,r,mine=true){const m=CH[i]?.msgs.find(x=>x.id===mid);if(
 async function react(e,btn){const {n,m}=rx,i=openId,a=at(btn);closeRx();if(m.r===e&&m.rn===1)return setReact(i,m.id,null);const f=mk('span','fly',e);f.style.cssText=`left:${a.cx-18}px;top:${a.cy-18}px`;$('#app').append(f);const b=at(n),tx=b.x+b.w-30-a.cx,ty=b.y+b.h-a.cy;await an(f,[{translate:'0 0',scale:1.5},{translate:`${tx*.45}px ${Math.min(ty,0)-74}px`,scale:2.3,rotate:'-18deg',offset:.45},{translate:`${tx}px ${ty}px`,scale:.7,rotate:'10deg'}],{duration:620,easing:'cubic-bezier(.4,0,.5,1)'});f.remove();setReact(i,m.id,e);if(n.isConnected){pop(n.querySelector('.re'),10,['#ff5d86','#ffd166','#fff']);an(n,[{scale:'1 1'},{scale:'1.05 .92',offset:.25},{scale:'.97 1.04',offset:.55},{scale:'1 1'}],{duration:480,easing:'ease-out'})}}
 const EB=[...$('#rx').querySelectorAll('.em button')];EB.forEach((b,i)=>b.onclick=()=>react(EMO[i],b));
 $('#rx').addEventListener('click',e=>{if(e.target.id==='rx')closeRx()});
-function dropMsg(i,mid){const c=CH[i];if(!c)return;c.msgs=c.msgs.filter(x=>x.id!==mid);const n=nodeOf(mid);if(n)an(n,[{scale:1,opacity:1,filter:'blur(0)'},{scale:'1.2 .5',opacity:0,filter:'blur(9px)'}],{duration:340,easing:'ease-in'}).then(()=>n.remove());renderChats()}
+function dropMsg(i,mid){const c=CH[i];if(!c)return;{const k=c.msgs.findIndex(x=>x.id===mid);if(k>=0){c.msgs.splice(k,1);if(k<c.from)c.from--}}const n=nodeOf(mid);if(n)an(n,[{scale:1,opacity:1,filter:'blur(0)'},{scale:'1.2 .5',opacity:0,filter:'blur(9px)'}],{duration:340,easing:'ease-in'}).then(()=>n.remove());renderChats()}
 const AC=$$('#rx .act2 button');AC[0].onclick=()=>{const m=rx.m;quote={who:m.me?'You':m.who||CH[openId].name,txt:glimpse({...m,me:0,who:''}).slice(0,80)};closeRx();tray();inp.focus()};
 AC[1].onclick=async()=>{const m=rx.m;closeRx();try{await navigator.clipboard.writeText(m.txt||m.name||glimpse(m));toast('Copied')}catch(e){toast('Copy is blocked in this preview')}};
 AC[2].onclick=()=>{const m=rx.m,i=openId;closeRx();dropMsg(i,m.id);if(m.me)net({t:'remove',from:ME.user,id:m.id})};
@@ -1311,7 +1364,7 @@ if(T[q.get('theme')]){const t=T[q.get('theme')];Object.assign(S,{theme:q.get('th
 if(LV[q.get('motion')])S.motion=q.get('motion');
 if(q.get('mat'))S.mat=q.get('mat');
 $$('.lw i').forEach((b,i)=>b.style.setProperty('--n',i));$('#sign h1').innerHTML=$('#sign h1').textContent.split(' ').map(w=>`<span class="w1">${w}</span>`).join(' ');
-micIcon();showMe();renderChats();renderCalls();renderDevs();render();
+micIcon();showMe();renderChats();renderCalls();renderDevs();render();dockPane();
 
 const first=$('#'+q.get('screen'))?q.get('screen'):'sign';if(NATIVE)startApp();else if(first==='chat')openChat(q.get('chat')||'sahel');else go(first);
 if(q.get('pane'))$$('.tabs button')[+q.get('pane')].click();

@@ -215,13 +215,6 @@ html.native #stk{bottom:calc(76px + var(--nb))}
 .choice .dot{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);flex:none}.choice[aria-checked=true] .dot{border:7px solid var(--pop)}
 #cover{position:absolute;inset:0;z-index:45;display:grid;place-content:center;gap:12px;padding:30px;text-align:center;background:rgba(var(--tint),.94)}
 
-/* ---- the menu is glass, not paint ---- */
-.goo{opacity:.3}
-.goo i{background:color-mix(in srgb,var(--a) 28%,#fff)}
-#dk-pill{background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,.04) 45%,rgba(255,255,255,.12));box-shadow:inset 0 1.5px 1px rgba(255,255,255,.85),inset 0 -1.5px 2px rgba(255,255,255,.35),inset 0 0 12px rgba(255,255,255,.12),0 5px 16px rgba(0,0,0,.22);backdrop-filter:url(#lgl) saturate(180%) brightness(1.14)}
-#dk-tip{border-radius:50%;color:var(--fg);background:linear-gradient(160deg,rgba(255,255,255,.34),rgba(255,255,255,.06) 50%,rgba(255,255,255,.16)),rgba(var(--tint),.38);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.85),inset 0 -1.5px 2px rgba(255,255,255,.3),0 8px 22px rgba(0,0,0,.3);backdrop-filter:blur(7px) saturate(180%)}
-.dock button.in{color:var(--fg);font-weight:700}
-
 /* ---- as much beauty as this phone can draw smoothly: data-gfx is high, mid or low ---- */
 #wall img{width:100%;height:100%;display:block;object-fit:cover;will-change:transform}
 html:not([data-motion=low]) #wall img{animation:drift 24s ease-in-out infinite alternate var(--mv)}
@@ -229,9 +222,8 @@ html[data-motion=high] #wall img{animation-duration:13s}
 html[data-gfx=mid] .bub,html[data-gfx=mid] .pin,html[data-gfx=mid] .req,html[data-gfx=mid] .note,html[data-gfx=mid] .search,html[data-gfx=mid] #rec{backdrop-filter:none}
 html[data-gfx=mid]{--blur:12px}
 html[data-gfx=low]{--sbf:none;--sbg:linear-gradient(150deg,rgba(var(--edge),.13),rgba(var(--edge),.03)),rgba(var(--tint),.86);--ssh:inset 0 1px 0 rgba(var(--edge),.3)}
-html[data-gfx=low] .glass,html[data-gfx=low] .dsurf,html[data-gfx=low] #dk-pill,html[data-gfx=low] #dk-tip,html[data-gfx=low] #call .ctl button{backdrop-filter:none!important}
-html[data-gfx=low] .goo,html[data-gfx=low] .halo,html[data-gfx=low] #att .goo2,html[data-gfx=low] #rx .cap,html[data-gfx=low] .drim{filter:none}
-html[data-gfx=low] .goo{opacity:.22}
+html[data-gfx=low] .glass,html[data-gfx=low] #call .ctl button{backdrop-filter:none!important}
+html[data-gfx=low] .halo,html[data-gfx=low] #att .goo2,html[data-gfx=low] #rx .cap{filter:none}
 html[data-gfx=low] #wall img,html[data-gfx=low] .badge,html[data-gfx=low] .bar i{animation:none!important}
 html[data-gfx=low] .msgs.focus>*:not(.lift){filter:none}
 html[data-gfx=low] #cback{filter:none;opacity:.35}
@@ -293,7 +285,7 @@ html:not([data-motion=low]) #dec:not(.held) span{animation:nudge-down 1.2s ease-
 
 /* liquid glass, switched on in Me */
 html.lg{--lq:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,.06) 38%,rgba(255,255,255,.02) 62%,rgba(255,255,255,.17));--lqs:inset 0 1.5px 1px rgba(255,255,255,.7),inset 0 -1.5px 1px rgba(255,255,255,.28),inset 0 0 18px rgba(255,255,255,.08),0 10px 28px rgba(0,0,0,.26)}
-html.lg :is(.glass,.big:not([style*=background]):not(.a):not(.risk),.rb:not(.pop),.note,#modal .ms,#tour .cardt,#toast,#rx .act2,#cmin,#gcmin,#call .ctl,.dsurf){background:var(--lq),rgba(var(--tint),var(--lga,.14));backdrop-filter:blur(var(--lgb,6px)) saturate(190%);border:1px solid rgba(255,255,255,.3);box-shadow:var(--lqs)}
+html.lg :is(.glass,.big:not([style*=background]):not(.a):not(.risk),.rb:not(.pop),.note,#modal .ms,#tour .cardt,#toast,#rx .act2,#cmin,#gcmin,#call .ctl){background:var(--lq),rgba(var(--tint),var(--lga,.14));backdrop-filter:blur(var(--lgb,6px)) saturate(190%);border:1px solid rgba(255,255,255,.3);box-shadow:var(--lqs)}
 html.lg #toast{color:var(--fg)}
 html.lg :is(.bub.me,.big.a,.rb.pop,#callpill){box-shadow:var(--lqs);border:1px solid rgba(255,255,255,.4)}
 html.lg :is(.bub.me,.big.a){background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 62%,transparent),color-mix(in srgb,var(--a2) 72%,transparent));backdrop-filter:blur(var(--lgb,6px)) saturate(190%)}
@@ -388,10 +380,6 @@ html .bub,html.lg .bub{backdrop-filter:none!important}
 /* Normal: the slow wallpaper moves in small steps, so the glass over it is redrawn far less often */
 html[data-motion=normal] #wall img{animation-timing-function:steps(240)}
 html[data-motion=high] #wall img{animation-timing-function:steps(390)}
-/* bending the picture behind the dock, and a shadow under a moving line, cost more than they show */
-html:not([data-gfx=low]) #dk-pill,html:not([data-gfx=low]) .lens{backdrop-filter:blur(4px) saturate(170%) brightness(1.1)!important}
-.drim{filter:none}
-html[data-motion=normal] .goo{filter:none}
 /* chats off the screen are not drawn */
 #rows .row,#crow .row{content-visibility:auto;contain-intrinsic-size:auto 72px}
 
@@ -437,3 +425,7 @@ html[data-motion=normal] .goo{filter:none}
 #lgadv input{width:100%;accent-color:var(--pop)}
 #r-glassadv[hidden]{display:none}
 #game .gtop{z-index:4}
+
+/* choosing the menu */
+.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 0 22%;padding:0 8px}
+.tabrow{display:flex;align-items:center;gap:8px}.tabrow .tg{flex:1}.tabrow .tg:disabled{opacity:.55}.tabrow .rb:disabled{opacity:.25}

@@ -8,6 +8,7 @@ html = (here / "template.html").read_text(encoding="utf-8")
 for mark, text in {
     "<!--FILTERS-->": filters,
     "/*APPCSS*/": (here / "app.css").read_text(encoding="utf-8"),
+    "/*DOCKJS*/": (here / "dock.js").read_text(encoding="utf-8"),
     "/*APPJS*/": (here / "stickers.js").read_text(encoding="utf-8") + (here / "app.js").read_text(encoding="utf-8"),
 }.items():
     assert html.count(mark) == 1, mark

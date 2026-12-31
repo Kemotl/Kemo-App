@@ -21,7 +21,7 @@ const freePort = () => new Promise((done) => {
 export async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-cloud-')), vars = {} } = {}) {
   const port = await freePort();
   const inspector = await freePort();
-  const args = [path.join(root, 'node_modules/wrangler/bin/wrangler.js'), 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(inspector), '--persist-to', dir, '--show-interactive-dev-session=false'];
+  const args = [path.join(root, 'node_modules/wrangler/bin/wrangler.js'), 'dev', '--local', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(inspector), '--persist-to', dir, '--show-interactive-dev-session=false'];
   for (const [k, v] of Object.entries(vars)) args.push('--var', `${k}:${v}`);
   const child = spawn(process.execPath, args, { cwd: root, windowsHide: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' } });
   let log = '';
@@ -74,7 +74,7 @@ export class Phone {
       let m;
       if (binary) {
         const n = data.readUInt16BE(1);
-        m = { t: { 1: 'msg', 2: 'relay', 3: 'part' }[data[0]], ...JSON.parse(data.subarray(3, 3 + n)), payload: data.subarray(3 + n) };
+        m = { t: { 1: 'msg', 2: 'relay', 3: 'part', 5: 'ai' }[data[0]], ...JSON.parse(data.subarray(3, 3 + n)), payload: data.subarray(3 + n) };
       } else m = JSON.parse(data);
       const i = this.waiters.findIndex((w) => w.match(m));
       if (i >= 0) this.waiters.splice(i, 1)[0].done(m);
@@ -108,6 +108,13 @@ export class Phone {
   frame(type, header, payload) { this.ws.send(frame(type, header, payload)); }
   send(o) { this.ws.send(JSON.stringify(o)); }
   message(to, id, payload, extra = {}) { this.ws.send(frame(1, { to, id, ...extra }, Buffer.from(payload))); }
+  /** Asks Buzz AI. Resolves to { error } or { text, sources, prompt, image, left }. */
+  async ai(question) {
+    const id = crypto.randomUUID();
+    this.frame(5, { id }, Buffer.from(JSON.stringify(question)));
+    const m = await this.next('ai', (a) => a.id === id, 8000);
+    return m.error ? { error: m.error } : { ...JSON.parse(m.payload.subarray(0, m.words)), image: m.payload.subarray(m.words), left: m.left };
+  }
   relay(to, id, payload) { this.ws.send(frame(2, { to, id }, Buffer.from(payload))); }
 
   /** Opens and proves ownership of the key. Resolves to "welcome" or "new". */
@@ -172,4 +179,20 @@ export async function fakeGoogle() {
       return body + '.' + sig;
     },
   };
+}
+
+/** A web address that remembers what it was sent and answers what the test wants. */
+export async function fakeService(reply) {
+  const got = [];
+  const srv = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    const m = JSON.parse(body);
+    got.push(m);
+    const [status, answer] = reply(m);
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(answer));
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${srv.address().port}/`, got, close: () => srv.close() };
 }

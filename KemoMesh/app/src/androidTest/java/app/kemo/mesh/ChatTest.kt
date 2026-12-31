@@ -268,6 +268,13 @@ class ChatTest {
         fun Person.post(text: String) = java.util.UUID.randomUUID().toString().also { ok("c" to "send", "chat" to g, "id" to it, "text" to text) }
         until("the group to arrive") { b.group() != null && c.group() != null }
         until("the members to be friends") { b.friend(c.space) != null && c.friend(b.space) != null }
+        // they only share a group: no private chat appears, and their stories stay with their own friends
+        fun Person.viaGroup(who: Person) = read { it.get("via:${who.engine.pub}") } != null
+        assertTrue(b.viaGroup(c) && c.viaGroup(b) && !b.viaGroup(a) && !a.viaGroup(b))
+        assertTrue(b.read { it.messages(b.chat(c.space)) }.isEmpty())
+        b.ok("c" to "story_add", "text" to "for friends", "color" to "#5b3df5")
+        until("the story at the friend") { a.ok("c" to "stories").getJSONArray("list").length() == 1 }
+        assertEquals(0, c.ok("c" to "stories").getJSONArray("list").length())
 
         val x = b.post("hi all")
         until("everyone to get it") { "hi all" in a.said() && "hi all" in c.said() }
@@ -281,6 +288,11 @@ class ChatTest {
         c.read { it.dropGroup(g) }
         a.post("anyone there")
         until("the group and its messages to come back") { c.group() != null && "hi all" in c.said() }
+
+        // the same when a member who is not an admin speaks first: that member passes the question to the admin
+        c.read { it.dropGroup(g) }
+        b.post("where did you go")
+        until("the group to come back through a member") { c.group() != null && "where did you go" in c.said() }
 
         // the admin renames the group, gives it a picture and keeps sending to admins
         a.ok("c" to "group_edit", "chat" to g, "name" to "Trip", "desc" to "friday", "only" to true, "pic" to "aGVsbG8=")

@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, Phone, newKey, befriend, fakeGoogle, frame } from './harness.js';
+import { startServer, Phone, newKey, befriend, fakeGoogle, fakeService, frame } from './harness.js';
 
 let server, google, n = 0;
 const vars = () => ({ GOOGLE_CLIENT_ID: 'test-client', GOOGLE_JWKS_URL: google.url, MAX_ACCOUNTS_PER_IP_PER_DAY: '1000' });
@@ -99,6 +99,37 @@ test('a Google account moves to a new phone, keeps its friends, and friends are 
   assert.deepEqual([k.id, k.pub], [old.me.id, phone2.key.pub]);
   await old.next('replaced');
   assert.equal((await new Phone(server, old.key).login()).t, 'new');
+});
+// ---------- Google in the browser ----------
+test('the Google page asks for a token tied to this phone, and hands it only to Buzz', async () => {
+  const at = `http://127.0.0.1:${server.port}`;
+  const key = newKey().pub;
+  const go = await fetch(`${at}/google/start?key=${encodeURIComponent(key)}`, { redirect: 'manual' });
+  const to = new URL(go.headers.get('location'));
+  assert.equal(to.origin, 'https://accounts.google.com');
+  assert.deepEqual([to.searchParams.get('nonce'), to.searchParams.get('client_id')], [key, 'test-client']);
+  assert.equal((await fetch(`${at}/google/start?key=x`, { redirect: 'manual' })).status, 400);
+  const back = (id_token) => fetch(`${at}/google/done`, { method: 'POST', body: new URLSearchParams({ id_token }) });
+  assert.match(await (await back('aa.bb.cc')).text(), /intent:\/\/google#Intent;scheme=buzzchat;package=app\.kemo\.mesh;S\.token=aa\.bb\.cc;end/);
+  const bad = await back('a.b."><script>alert(1)</script>');
+  assert.equal(bad.status, 400);
+  assert.doesNotMatch(await bad.text(), /alert/);
+});
+test('an existing account can add Google, and one Google account opens one Buzz account', async () => {
+  const a = await new Phone(server).register(name('gg'), { kind: 'email', email: mail(), auth: auth('a'), vault }); // this server no longer takes accounts without a login
+  assert.equal(a.welcome.google, false);
+  a.send({ t: 'set_google', token: token(a, { sub: 'linked' }) });
+  await a.next('google_set');
+  const b = await new Phone(server).register(name('gh'), { kind: 'email', email: mail(), auth: auth('a'), vault });
+  b.send({ t: 'set_google', token: token(b, { sub: 'linked' }) });
+  assert.equal((await b.next('error')).code, 'google_taken');
+  b.send({ t: 'set_google', token: token(a, { sub: 'other' }) }); // made for another phone
+  assert.equal((await b.next('error')).code, 'bad_proof');
+  const c = new Phone(server);
+  await c.login();
+  c.send({ t: 'recover', proof: { kind: 'google', token: token(c, { sub: 'linked' }) } });
+  const w = await c.next('welcome');
+  assert.deepEqual([w.me.username, w.google], [a.me.username, true]);
 });
 test('a device account cannot be recovered by someone else', async () => {
   const p = new Phone(server);
@@ -525,3 +556,103 @@ test('only the admin sees the accounts, posts news and gives a lost account back
     assert.equal((await new Phone(own, b.key).login()).t, 'new');
   } finally { await own.stop(); }
 });
+
+// ---------- Buzz AI ----------
+const said = (content, tool) => [200, { choices: [{ message: tool ? { content: null, tool_calls: [{ function: { name: tool[0], arguments: JSON.stringify(tool[1]) } }] } : { content } }] }];
+const me = (text) => ({ turns: [{ who: 'me', text }] });
+
+test('Buzz AI answers, draws, sees pictures, and refuses what it should', async () => {
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]);
+  const ai = await fakeService(({ model, input }) => {
+    if (model.includes('flux')) return input.prompt.includes('FULL') ? [500, 'AiError: 4006: you have used up your daily free allocation of 10,000 neurons'] : [200, { image: jpg.toString('base64') }];
+    const last = input.messages.findLast((m) => m.role === 'user').content;
+    const text = typeof last === 'string' ? last : last[0].text;
+    if (text.includes('draw')) return said(null, ['make_image', { prompt: text }]);
+    return said(`heard ${text}${typeof last === 'string' ? '' : ' with ' + last[1].image_url.url.slice(0, 27)}`);
+  });
+  const own = await startServer({ vars: { ...vars(), AI_TEST_URL: ai.url } });
+  try {
+    const p = await new Phone(own).register(name('asker'));
+    const a = await p.ai({ turns: [{ who: 'me', text: 'one' }, { who: 'ai', text: 'two' }, { who: 'me', text: 'ezayak' }] });
+    assert.equal(a.text, 'heard ezayak');
+    assert.deepEqual(ai.got[0].input.messages.map((m) => m.role), ['system', 'user', 'assistant', 'user']);
+    assert.deepEqual(a.left, { chats: 79, images: 12 });
+
+    const pic = await p.ai({ ...me('draw a cat'), style: 'anime' });
+    assert.deepEqual(pic.image, jpg);
+    assert.match(ai.got.at(-1).input.prompt, /^draw a cat\. anime/);
+    assert.equal(pic.left.images, 11);
+    assert.match((await p.ai({ ...me('what is it'), image: 'AAAA' })).text, /with data:image\/jpeg;base64,AAAA/);
+    assert.deepEqual(await p.ai(me('draw FULL')), { error: 'ai_resting' });
+
+    for (const bad of [{}, { turns: [] }, { turns: [{ who: 'ai', text: 'x' }] }, { turns: [{ who: 'system', text: 'x' }] }, me('  '), { ...me('x'), image: '"><script>' }]) assert.deepEqual(await p.ai(bad), { error: 'bad_request' }, JSON.stringify(bad));
+    const both = [p.ai(me('first')), p.ai(me('second'))];
+    assert.deepEqual((await Promise.all(both)).map((r) => r.error ?? r.text), ['heard first', 'ai_busy']);
+
+    const calls = ai.got.length;
+    for (let i = (await p.ai({ ...me('draw it') })).left.images; i > 0; i--) await p.ai(me('draw it'));
+    assert.deepEqual(await p.ai(me('draw one more')), { error: 'ai_no_images' });
+    assert.ok(ai.got.length > calls);
+    assert.equal((await p.ai(me('still talking'))).text, 'heard still talking'); // no pictures left does not stop the chat
+  } finally { await own.stop(); ai.close(); }
+});
+test('Buzz AI is only for people with an account', async () => {
+  const p = new Phone(server);
+  await p.login();
+  p.frame(5, { id: 'x' }, Buffer.from(JSON.stringify(me('hi'))));
+  assert.equal((await p.next('error')).code, 'login_first');
+});
+
+// ---------- email codes ----------
+test('when email is set up, a new email must be proven with its code, and old accounts keep working', async () => {
+  const post = await fakeService(() => [201, {}]);
+  const own = await startServer({ vars: { ...vars(), MAIL_KEY: 'k', MAIL_FROM: 'buzz@example.com', MAIL_URL: post.url } });
+  const codeFor = (email) => /\d{6}/.exec(post.got.findLast((m) => m.to[0].email === email).subject)[0];
+  const sign = (p, email, code) => p.send({ t: 'register', username: name('em'), name: '', color: '#0f7f8c', proof: { kind: 'email', email, auth: auth('a'), vault, code } });
+  try {
+    const p = new Phone(own);
+    await p.open();
+    assert.equal((await p.next('challenge')).mail, true);
+    await p.close();
+    await p.login();
+    const email = mail();
+    sign(p, email);
+    assert.equal((await p.next('error')).code, 'code_needed');
+    p.send({ t: 'mail_code', email });
+    assert.deepEqual(await p.next('code_sent'), { t: 'code_sent', needed: true });
+    const right = codeFor(email), wrong = right === '000000' ? '111111' : '000000';
+    sign(p, email, wrong);
+    assert.equal((await p.next('error')).code, 'bad_code');
+    const thief = new Phone(own); // a code only works on the phone that asked for it
+    await thief.login();
+    sign(thief, email, right);
+    assert.equal((await thief.next('error')).code, 'code_needed');
+    sign(p, email, right);
+    assert.equal((await p.next('welcome')).login, email);
+
+    p.send({ t: 'set_login', email, auth: auth('b'), vault }); // only a new password
+    await p.next('login_set');
+    const other = mail();
+    p.send({ t: 'set_login', email: other, auth: auth('b'), vault });
+    assert.equal((await p.next('error')).code, 'code_needed');
+
+    const q = new Phone(own);
+    await q.login();
+    q.send({ t: 'mail_code', email });
+    assert.equal((await q.next('error')).code, 'email_taken');
+    const third = mail();
+    q.send({ t: 'mail_code', email: third });
+    await q.next('code_sent');
+    const good = codeFor(third), bad = good === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) { sign(q, third, bad); assert.equal((await q.next('error')).code, 'bad_code'); }
+    sign(q, third, good);
+    assert.equal((await q.next('error')).code, 'code_needed'); // guessing burned it
+  } finally { await own.stop(); post.close(); }
+});
+test('without email set up, nobody is asked for a code', async () => {
+  const p = new Phone(server);
+  await p.login();
+  p.send({ t: 'mail_code', email: mail() });
+  assert.deepEqual(await p.next('code_sent'), { t: 'code_sent', needed: false });
+});
+
