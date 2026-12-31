@@ -293,12 +293,13 @@ html:not([data-motion=low]) #dec:not(.held) span{animation:nudge-down 1.2s ease-
 
 /* liquid glass, switched on in Me */
 html.lg{--lq:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,.06) 38%,rgba(255,255,255,.02) 62%,rgba(255,255,255,.17));--lqs:inset 0 1.5px 1px rgba(255,255,255,.7),inset 0 -1.5px 1px rgba(255,255,255,.28),inset 0 0 18px rgba(255,255,255,.08),0 10px 28px rgba(0,0,0,.26)}
-html.lg :is(.glass,.big:not([style*=background]):not(.a):not(.risk),.rb:not(.pop),.note,#modal .ms,#tour .cardt,#toast,#rx .act2,#cmin,#gcmin,#call .ctl){background:var(--lq),rgba(var(--tint),.3);backdrop-filter:blur(14px) saturate(190%);border:1px solid rgba(255,255,255,.3);box-shadow:var(--lqs)}
+html.lg :is(.glass,.big:not([style*=background]):not(.a):not(.risk),.rb:not(.pop),.note,#modal .ms,#tour .cardt,#toast,#rx .act2,#cmin,#gcmin,#call .ctl,.dsurf){background:var(--lq),rgba(var(--tint),var(--lga,.14));backdrop-filter:blur(var(--lgb,6px)) saturate(190%);border:1px solid rgba(255,255,255,.3);box-shadow:var(--lqs)}
 html.lg #toast{color:var(--fg)}
 html.lg :is(.bub.me,.big.a,.rb.pop,#callpill){box-shadow:var(--lqs);border:1px solid rgba(255,255,255,.4)}
-html.lg :is(.bub.me,.big.a){background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 62%,transparent),color-mix(in srgb,var(--a2) 72%,transparent));backdrop-filter:blur(14px) saturate(190%)}
+html.lg :is(.bub.me,.big.a){background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 62%,transparent),color-mix(in srgb,var(--a2) 72%,transparent));backdrop-filter:blur(var(--lgb,6px)) saturate(190%)}
 html.lg :is(#call .ctl button:not(.end):not([aria-pressed=true]),#gc .gcbar button:not(.end):not(.no):not(.yes):not([aria-pressed=true])){background:var(--lq);box-shadow:var(--lqs)}
-html.lg[data-gfx=low] *{backdrop-filter:none!important}
+/* a slower phone keeps the see-through look and only loses the blur, unless blur was chosen by hand */
+html.lg[data-gfx=low]:not(.lgown) *{backdrop-filter:none!important}
 
 /* a person's photo, full screen */
 #bigface{position:absolute;inset:0;z-index:60;width:100%;height:100%;border-radius:0;background:rgba(0,0,0,.92);display:grid;place-items:center}
@@ -385,8 +386,12 @@ html .bub,html.lg .bub{backdrop-filter:none!important}
 /* under a full screen nobody sees the wallpaper, so it stops working */
 #app:has(#story,#once,#cam,#gc:not(.min),#modal:not([hidden])) #wall *{animation-play-state:paused!important}
 /* Normal: the slow wallpaper moves in small steps, so the glass over it is redrawn far less often */
-html[data-motion=normal] #wall img{animation-timing-function:steps(360)}
-html[data-motion=normal] #dk-pill,html[data-motion=normal] .lens{backdrop-filter:blur(6px) saturate(170%) brightness(1.1)!important}
+html[data-motion=normal] #wall img{animation-timing-function:steps(240)}
+html[data-motion=high] #wall img{animation-timing-function:steps(390)}
+/* bending the picture behind the dock, and a shadow under a moving line, cost more than they show */
+html:not([data-gfx=low]) #dk-pill,html:not([data-gfx=low]) .lens{backdrop-filter:blur(4px) saturate(170%) brightness(1.1)!important}
+.drim{filter:none}
+html[data-motion=normal] .goo{filter:none}
 /* chats off the screen are not drawn */
 #rows .row,#crow .row{content-visibility:auto;contain-intrinsic-size:auto 72px}
 
@@ -409,3 +414,8 @@ html[data-motion=normal] #dk-pill,html[data-motion=normal] .lens{backdrop-filter
 #game .gend{position:absolute;left:24px;right:24px;top:30%;padding:22px;border-radius:28px;background:rgba(10,6,30,.95);text-align:center;display:grid;gap:10px}
 #game .gend[hidden]{display:none}
 #app:has(#game) #wall *{animation-play-state:paused!important}
+
+/* liquid glass options */
+#lgadv label{display:grid;gap:6px;font-weight:700;margin-bottom:16px}
+#lgadv input{width:100%;accent-color:var(--pop)}
+#r-glassadv[hidden]{display:none}

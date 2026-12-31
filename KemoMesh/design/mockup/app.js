@@ -222,7 +222,14 @@ pill.onclick=()=>{const g=$('#gc.min');if(g)g.classList.remove('min');else go('c
 $('#cmin').onclick=minCall;
 /* liquid glass everywhere, on unless switched off */
 const glassOn=()=>{try{return localStorage.getItem('lg')!=='0'}catch(e){return true}};
-function glass(on){document.documentElement.classList.toggle('lg',on);$('#s-glass').textContent=on?'On':'Off';$('#r-glass').setAttribute('aria-checked',on)}
+/* how see-through and how blurred, chosen under Liquid glass options */
+const lgGet=k=>{try{const v=localStorage.getItem(k);return v===null?null:+v}catch(e){return null}};
+function lgLook(){const a=lgGet('lga'),b=lgGet('lgb'),d=document.documentElement;d.style.setProperty('--lga',(a??14)/100);d.style.setProperty('--lgb',(b??6)+'px');d.classList.toggle('lgown',b>0)}
+lgLook();
+function glass(on){document.documentElement.classList.toggle('lg',on);$('#r-glassadv').hidden=!on;$('#s-glass').textContent=on?'On':'Off';$('#r-glass').setAttribute('aria-checked',on)}
+$('#r-glassadv').onclick=()=>{const s=sheet('Liquid glass options',`<div id="lgadv"><label>Colour in the glass<input type="range" min="0" max="80" data-k="lga" value="${lgGet('lga')??14}"></label><label>Blur behind it (more is heavier)<input type="range" min="0" max="30" data-k="lgb" value="${lgGet('lgb')??6}"></label></div><button class="big" id="lgreset">Back to clear</button>`);
+ s.querySelectorAll('input').forEach(r=>r.oninput=()=>{try{localStorage.setItem(r.dataset.k,r.value)}catch(e){}lgLook()});
+ s.querySelector('#lgreset').onclick=()=>{try{localStorage.removeItem('lga');localStorage.removeItem('lgb')}catch(e){}lgLook();closeSheet()}};
 glass(glassOn());$('#r-glass').onclick=()=>{const on=!document.documentElement.classList.contains('lg');try{localStorage.setItem('lg',on?'1':'0')}catch(e){}glass(on)};
 $('#call .ctl .end').onclick=()=>{net({t:'hang',why:call.t0?'Call ended':call.out?'Missed call':'Call declined'});finish(call.t0?'Call ended':'Call cancelled')};
 $('#dec').onclick=()=>{net({t:'hang',why:'Call declined'});finish('Call declined')};$('#acc').onclick=()=>{net({t:'answer'});connected()};

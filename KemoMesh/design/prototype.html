@@ -515,12 +515,13 @@ html:not([data-motion=low]) #dec:not(.held) span{animation:nudge-down 1.2s ease-
 
 /* liquid glass, switched on in Me */
 html.lg{--lq:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,.06) 38%,rgba(255,255,255,.02) 62%,rgba(255,255,255,.17));--lqs:inset 0 1.5px 1px rgba(255,255,255,.7),inset 0 -1.5px 1px rgba(255,255,255,.28),inset 0 0 18px rgba(255,255,255,.08),0 10px 28px rgba(0,0,0,.26)}
-html.lg :is(.glass,.big:not([style*=background]):not(.a):not(.risk),.rb:not(.pop),.note,#modal .ms,#tour .cardt,#toast,#rx .act2,#cmin,#gcmin,#call .ctl){background:var(--lq),rgba(var(--tint),.3);backdrop-filter:blur(14px) saturate(190%);border:1px solid rgba(255,255,255,.3);box-shadow:var(--lqs)}
+html.lg :is(.glass,.big:not([style*=background]):not(.a):not(.risk),.rb:not(.pop),.note,#modal .ms,#tour .cardt,#toast,#rx .act2,#cmin,#gcmin,#call .ctl,.dsurf){background:var(--lq),rgba(var(--tint),var(--lga,.14));backdrop-filter:blur(var(--lgb,6px)) saturate(190%);border:1px solid rgba(255,255,255,.3);box-shadow:var(--lqs)}
 html.lg #toast{color:var(--fg)}
 html.lg :is(.bub.me,.big.a,.rb.pop,#callpill){box-shadow:var(--lqs);border:1px solid rgba(255,255,255,.4)}
-html.lg :is(.bub.me,.big.a){background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 62%,transparent),color-mix(in srgb,var(--a2) 72%,transparent));backdrop-filter:blur(14px) saturate(190%)}
+html.lg :is(.bub.me,.big.a){background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 62%,transparent),color-mix(in srgb,var(--a2) 72%,transparent));backdrop-filter:blur(var(--lgb,6px)) saturate(190%)}
 html.lg :is(#call .ctl button:not(.end):not([aria-pressed=true]),#gc .gcbar button:not(.end):not(.no):not(.yes):not([aria-pressed=true])){background:var(--lq);box-shadow:var(--lqs)}
-html.lg[data-gfx=low] *{backdrop-filter:none!important}
+/* a slower phone keeps the see-through look and only loses the blur, unless blur was chosen by hand */
+html.lg[data-gfx=low]:not(.lgown) *{backdrop-filter:none!important}
 
 /* a person's photo, full screen */
 #bigface{position:absolute;inset:0;z-index:60;width:100%;height:100%;border-radius:0;background:rgba(0,0,0,.92);display:grid;place-items:center}
@@ -607,8 +608,12 @@ html .bub,html.lg .bub{backdrop-filter:none!important}
 /* under a full screen nobody sees the wallpaper, so it stops working */
 #app:has(#story,#once,#cam,#gc:not(.min),#modal:not([hidden])) #wall *{animation-play-state:paused!important}
 /* Normal: the slow wallpaper moves in small steps, so the glass over it is redrawn far less often */
-html[data-motion=normal] #wall img{animation-timing-function:steps(360)}
-html[data-motion=normal] #dk-pill,html[data-motion=normal] .lens{backdrop-filter:blur(6px) saturate(170%) brightness(1.1)!important}
+html[data-motion=normal] #wall img{animation-timing-function:steps(240)}
+html[data-motion=high] #wall img{animation-timing-function:steps(390)}
+/* bending the picture behind the dock, and a shadow under a moving line, cost more than they show */
+html:not([data-gfx=low]) #dk-pill,html:not([data-gfx=low]) .lens{backdrop-filter:blur(4px) saturate(170%) brightness(1.1)!important}
+.drim{filter:none}
+html[data-motion=normal] .goo{filter:none}
 /* chats off the screen are not drawn */
 #rows .row,#crow .row{content-visibility:auto;contain-intrinsic-size:auto 72px}
 
@@ -631,6 +636,11 @@ html[data-motion=normal] #dk-pill,html[data-motion=normal] .lens{backdrop-filter
 #game .gend{position:absolute;left:24px;right:24px;top:30%;padding:22px;border-radius:28px;background:rgba(10,6,30,.95);text-align:center;display:grid;gap:10px}
 #game .gend[hidden]{display:none}
 #app:has(#game) #wall *{animation-play-state:paused!important}
+
+/* liquid glass options */
+#lgadv label{display:grid;gap:6px;font-weight:700;margin-bottom:16px}
+#lgadv input{width:100%;accent-color:var(--pop)}
+#r-glassadv[hidden]{display:none}
 
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
@@ -699,7 +709,7 @@ html[data-motion=normal] #dk-pill,html[data-motion=normal] .lens{backdrop-filter
    <button class="tg" role="switch" data-tg="clone"><span>Drop above my finger on the menu</span><span class="sw"></span></button>
    <button class="tg" role="switch" data-tg="move"><span>Moving wallpaper</span><span class="sw"></span></button>
   <button class="tg" role="switch" data-tg="touch"><span>Ripples when I tap</span><span class="sw"></span></button></div>
- <div class="list glass"><button class="row" data-go="style"><span data-i="brush"></span><span class="m"><b>Themes and style</b></span></button><button class="row" id="retour"><span data-i="play"></span><span class="m"><b>Show the tour again</b></span></button><button class="row" id="r-glass" role="switch"><span data-i="brush"></span><span class="m"><b>Liquid glass</b><div class="sm mut" id="s-glass"></div></span></button><button class="row nat" id="r-qr"><span data-i="qr2"></span><span class="m"><b>Log in on another phone</b><div class="sm mut">Show a QR code</div></span></button><button class="row nat" id="r-login"><span data-i="lock"></span><span class="m"><b>Email and password</b><div class="sm mut ell" id="s-email"></div></span></button><button class="row nat" id="r-rec"><span data-i="lock"></span><span class="m"><b>Recovery code</b><div class="sm mut">If you forget your password</div></span></button><button class="row nat" id="r-lock"><span data-i="lock"></span><span class="m"><b>App lock</b><div class="sm mut" id="s-lock">Off</div></span></button><button class="row nat" id="r-sounds"><span data-i="music"></span><span class="m"><b>Ringtone and sounds</b><div class="sm mut" id="s-sounds"></div></span></button><button class="row nat" id="r-notify"><span data-i="bell"></span><span class="m"><b>Notifications</b><div class="sm mut" id="s-notify"></div></span></button><button class="row nat" id="r-battery"><span data-i="power"></span><span class="m"><b>Run in the background</b><div class="sm mut" id="s-battery"></div></span></button><button class="row nat" id="r-apk"><span data-i="share"></span><span class="m"><b>Send Buzz to a friend</b><div class="sm mut">The app file, no internet needed</div></span></button><button class="row nat" id="r-update"><span data-i="down"></span><span class="m"><b>Check for updates</b><div class="sm mut" id="s-update"></div></span></button><button class="row nat" id="r-logout"><span data-i="exit"></span><span class="m"><b>Log out</b></span></button><button class="row" id="out"><span data-i="back"></span><span class="m"><b>Sign out</b></span></button></div>
+ <div class="list glass"><button class="row" data-go="style"><span data-i="brush"></span><span class="m"><b>Themes and style</b></span></button><button class="row" id="retour"><span data-i="play"></span><span class="m"><b>Show the tour again</b></span></button><button class="row" id="r-glass" role="switch"><span data-i="brush"></span><span class="m"><b>Liquid glass</b><div class="sm mut" id="s-glass"></div></span></button><button class="row" id="r-glassadv"><span data-i="brush"></span><span class="m"><b>Liquid glass options</b><div class="sm mut">How clear, how blurred</div></span></button><button class="row nat" id="r-qr"><span data-i="qr2"></span><span class="m"><b>Log in on another phone</b><div class="sm mut">Show a QR code</div></span></button><button class="row nat" id="r-login"><span data-i="lock"></span><span class="m"><b>Email and password</b><div class="sm mut ell" id="s-email"></div></span></button><button class="row nat" id="r-rec"><span data-i="lock"></span><span class="m"><b>Recovery code</b><div class="sm mut">If you forget your password</div></span></button><button class="row nat" id="r-lock"><span data-i="lock"></span><span class="m"><b>App lock</b><div class="sm mut" id="s-lock">Off</div></span></button><button class="row nat" id="r-sounds"><span data-i="music"></span><span class="m"><b>Ringtone and sounds</b><div class="sm mut" id="s-sounds"></div></span></button><button class="row nat" id="r-notify"><span data-i="bell"></span><span class="m"><b>Notifications</b><div class="sm mut" id="s-notify"></div></span></button><button class="row nat" id="r-battery"><span data-i="power"></span><span class="m"><b>Run in the background</b><div class="sm mut" id="s-battery"></div></span></button><button class="row nat" id="r-apk"><span data-i="share"></span><span class="m"><b>Send Buzz to a friend</b><div class="sm mut">The app file, no internet needed</div></span></button><button class="row nat" id="r-update"><span data-i="down"></span><span class="m"><b>Check for updates</b><div class="sm mut" id="s-update"></div></span></button><button class="row nat" id="r-logout"><span data-i="exit"></span><span class="m"><b>Log out</b></span></button><button class="row" id="out"><span data-i="back"></span><span class="m"><b>Sign out</b></span></button></div>
 </section>
 
 <section class="scr" id="sign">
@@ -818,7 +828,7 @@ const inkOn=(...bg)=>['#ffffff','#120c20'].map(c=>[c,Math.min(...bg.map(b=>con(r
 function minTint(t){const ti=t.tint.split(',').map(Number),m=rgb(t.mute);for(let g=.05;g<.97;g+=.01)if(t.w.every(p=>con(m,rgb(p).map((v,i)=>{const c=ti[i]*g+v*(1-g);return c+(255-c)*.08}))>=4.5))return g;return .96}
 
 /* ---------------- state ---------------- */
-const LV={low:{amp:0,dur:.55,k:700,c:54,fk:1400,fc:75,bits:0},normal:{amp:1,dur:1,k:330,c:21,fk:800,fc:42,bits:4},high:{amp:1.35,dur:1,k:290,c:23,fk:720,fc:38,bits:6}};
+const LV={low:{amp:0,dur:.55,k:700,c:54,fk:1400,fc:75,bits:0},normal:{amp:1,dur:1,k:330,c:21,fk:800,fc:42,bits:4},high:{amp:1.3,dur:1,k:300,c:24,fk:720,fc:38,bits:4}};
 const root=document.documentElement;
 let S={theme:'Silk',mat:'liquid',bub:0,font:0,blur:18,ga:46,ref:18,fs:16,acc:null,motion:matchMedia('(prefers-reduced-motion:reduce)').matches?'low':'normal',move:true,touch:true,clone:true,auto:true};
 const hist=[];
@@ -1189,7 +1199,14 @@ pill.onclick=()=>{const g=$('#gc.min');if(g)g.classList.remove('min');else go('c
 $('#cmin').onclick=minCall;
 /* liquid glass everywhere, on unless switched off */
 const glassOn=()=>{try{return localStorage.getItem('lg')!=='0'}catch(e){return true}};
-function glass(on){document.documentElement.classList.toggle('lg',on);$('#s-glass').textContent=on?'On':'Off';$('#r-glass').setAttribute('aria-checked',on)}
+/* how see-through and how blurred, chosen under Liquid glass options */
+const lgGet=k=>{try{const v=localStorage.getItem(k);return v===null?null:+v}catch(e){return null}};
+function lgLook(){const a=lgGet('lga'),b=lgGet('lgb'),d=document.documentElement;d.style.setProperty('--lga',(a??14)/100);d.style.setProperty('--lgb',(b??6)+'px');d.classList.toggle('lgown',b>0)}
+lgLook();
+function glass(on){document.documentElement.classList.toggle('lg',on);$('#r-glassadv').hidden=!on;$('#s-glass').textContent=on?'On':'Off';$('#r-glass').setAttribute('aria-checked',on)}
+$('#r-glassadv').onclick=()=>{const s=sheet('Liquid glass options',`<div id="lgadv"><label>Colour in the glass<input type="range" min="0" max="80" data-k="lga" value="${lgGet('lga')??14}"></label><label>Blur behind it (more is heavier)<input type="range" min="0" max="30" data-k="lgb" value="${lgGet('lgb')??6}"></label></div><button class="big" id="lgreset">Back to clear</button>`);
+ s.querySelectorAll('input').forEach(r=>r.oninput=()=>{try{localStorage.setItem(r.dataset.k,r.value)}catch(e){}lgLook()});
+ s.querySelector('#lgreset').onclick=()=>{try{localStorage.removeItem('lga');localStorage.removeItem('lgb')}catch(e){}lgLook();closeSheet()}};
 glass(glassOn());$('#r-glass').onclick=()=>{const on=!document.documentElement.classList.contains('lg');try{localStorage.setItem('lg',on?'1':'0')}catch(e){}glass(on)};
 $('#call .ctl .end').onclick=()=>{net({t:'hang',why:call.t0?'Call ended':call.out?'Missed call':'Call declined'});finish(call.t0?'Call ended':'Call cancelled')};
 $('#dec').onclick=()=>{net({t:'hang',why:'Call declined'});finish('Call declined')};$('#acc').onclick=()=>{net({t:'answer'});connected()};
