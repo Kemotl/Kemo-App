@@ -5,11 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node --test test/server.test.js",
+    "test": "node --test test/server.test.js test/storage.test.js",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "^4.177.0",
     "ws": "^8.23.4"
+  },
+  "dependencies": {
+    "aws4fetch": "^1.0.20"
   }
 }

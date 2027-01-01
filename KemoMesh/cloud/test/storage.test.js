@@ -1,0 +1,206 @@
+// Backups that move between Cloudflare and Backblaze. The server and its database are real; Backblaze is a stand-in that
+// keeps old versions of a file, as the real one does, so a file that is only hidden counts as still there.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { startServer, Phone, frame } from './harness.js';
+
+const MB = 1024 * 1024;
+const files = (dir) => fs.readdirSync(dir, { recursive: true }).map((f) => path.join(dir, f)).filter((f) => f.endsWith('.sqlite') && !f.includes('metadata'));
+
+async function fakeB2() {
+  const b = { kept: new Map(), down: false, spoil: false, onPut: null, calls: 0 }; // "name version" -> bytes
+  const srv = http.createServer(async (req, res) => {
+    const parts = [];
+    for await (const c of req) parts.push(c);
+    const u = new URL(req.url, 'http://x');
+    const name = u.pathname.split('/').at(-1);
+    b.calls++;
+    if (b.down) { res.writeHead(503); return res.end(); }
+    if (!/^AWS4-HMAC-SHA256 Credential=id\/\d+\/us-west-004\/s3\/aws4_request/.test(req.headers.authorization ?? '') || !u.pathname.startsWith('/buzz-test/')) { res.writeHead(403); return res.end(); }
+    const newest = () => [...b.kept.keys()].filter((k) => k.startsWith(name + ' ')).at(-1);
+    if (req.method === 'PUT') {
+      const key = `${name} ${crypto.randomUUID()}`;
+      const body = Buffer.concat(parts);
+      if (b.spoil) body[0] ^= 1;
+      b.kept.set(key, body);
+      await b.onPut?.();
+      res.writeHead(200, { 'x-amz-version-id': key.split(' ')[1] });
+      return res.end();
+    }
+    const key = u.searchParams.get('versionId') ? `${name} ${u.searchParams.get('versionId')}` : newest();
+    if (req.method === 'DELETE') {
+      if (!u.searchParams.get('versionId')) { res.writeHead(204); return res.end(); } // only hides it
+      b.kept.delete(key);
+      res.writeHead(204);
+      return res.end();
+    }
+    if (!b.kept.has(key)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'x-amz-version-id': key.split(' ')[1], 'content-length': b.kept.get(key).length });
+    res.end(req.method === 'HEAD' ? undefined : b.kept.get(key));
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  return Object.assign(b, { vars: { B2_ENDPOINT: `http://127.0.0.1:${srv.address().port}`, B2_REGION: 'us-west-004', B2_BUCKET: 'buzz-test', B2_KEY_ID: 'id', B2_KEY: 'secret' }, close: () => srv.close() });
+}
+
+const world = async (t, more = {}) => {
+  const b2 = await fakeB2();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-cloud-'));
+  const w = { b2, dir, on: async (vars = b2.vars) => { w.server = await startServer({ dir, vars: { ADMIN: 'boss', MAX_ACCOUNTS_PER_IP_PER_DAY: '1000', ...vars, ...more } }); return w; } };
+  await w.on();
+  t.after(async () => { await w.server.stop(); b2.close(); });
+  w.boss = await new Phone(w.server).register('boss');
+  return w;
+};
+const admin = async (p, o) => { p.send({ t: 'admin_storage', ...o }); return p.next(['admin_storage', 'admin_backups', 'error'], undefined, 15000); };
+const save = async (p, bytes) => {
+  const size = 200_000, n = Math.ceil(bytes.length / size);
+  for (let i = 0; i < n; i++) p.frame(3, { i, n }, bytes.subarray(i * size, (i + 1) * size));
+  return p.next('backup_saved');
+};
+const load = async (p) => {
+  p.send({ t: 'restore' });
+  const got = [];
+  for (;;) {
+    const m = await p.next(['part', 'error'], undefined, 15000);
+    if (m.t === 'error') return m.code;
+    got[m.i] = m.payload;
+    if (got.filter(Boolean).length === m.n) return Buffer.concat(got);
+  }
+};
+const layer = (v, id) => v.layers.find((l) => l.id === id);
+/** Opens the server's own database while it is off. */
+const edit = (w, f) => { for (const file of files(w.dir)) { const d = new DatabaseSync(file); try { if (d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'backups'").get()) f(d); } finally { d.close(); } } };
+
+test('a backup moves to Backblaze, opens from there, and there is only ever one', async (t) => {
+  const w = await world(t);
+  const a = await new Phone(w.server).register('mona');
+  const one = crypto.randomBytes(1_300_001), two = crypto.randomBytes(500_000);
+  await save(a, one);
+  let v = await admin(w.boss, { do: 'show' });
+  assert.deepEqual([layer(v, 1).used, layer(v, 1).count, layer(v, 2).used, layer(v, 2).ready, layer(v, 3).ready], [one.length, 1, 0, true, false]);
+
+  v = await admin(w.boss, { do: 'move', from: 1, to: 2 });
+  assert.deepEqual([layer(v, 1).used, layer(v, 1).count, layer(v, 2).used, layer(v, 2).count, w.b2.kept.size], [0, 0, one.length, 1, 1]);
+  assert.ok(![...w.b2.kept.keys()][0].includes('mona'));
+  assert.deepEqual(await load(a), one);
+
+  await save(a, two); // a new one always starts in Cloudflare, and the old one goes
+  v = await admin(w.boss, { do: 'show' });
+  assert.deepEqual([layer(v, 1).used, layer(v, 2).count, w.b2.kept.size], [two.length, 0, 0]);
+  assert.deepEqual(await load(a), two);
+
+  await admin(w.boss, { do: 'move', from: 1, to: 2 });
+  v = await admin(w.boss, { do: 'move', from: 2, to: 1 }); // and back up again
+  assert.deepEqual([layer(v, 1).used, layer(v, 2).count, w.b2.kept.size], [two.length, 0, 0]);
+  assert.deepEqual(await load(a), two);
+
+  await admin(w.boss, { do: 'move', from: 1, to: 2 });
+  a.send({ t: 'delete_account', username: 'mona' });
+  await a.next('deleted');
+  v = await admin(w.boss, { do: 'show' });
+  assert.deepEqual([layer(v, 2).count, w.b2.kept.size], [0, 0]);
+});
+
+test('when Backblaze is away or damages a file, nothing is lost and the admin sees why', async (t) => {
+  const w = await world(t);
+  const a = await new Phone(w.server).register('karim');
+  const data = crypto.randomBytes(700_000);
+  await save(a, data);
+  w.b2.down = true;
+  let v = await admin(w.boss, { do: 'move', from: 1, to: 2 });
+  assert.deepEqual([layer(v, 1).count, layer(v, 2).count, v.moves[0].error], [1, 0, 'away']);
+  assert.deepEqual(await load(a), data);
+  w.b2.down = false;
+  w.b2.spoil = true;
+  v = await admin(w.boss, { do: 'move', from: 1, to: 2 });
+  assert.deepEqual([layer(v, 1).count, v.moves[0].error, w.b2.kept.size], [1, 'damaged', 0]);
+  w.b2.spoil = false;
+  v = await admin(w.boss, { do: 'move', from: 1, to: 2 });
+  assert.equal(layer(v, 2).count, 1);
+
+  w.b2.down = true; // restoring now must not look like "no backup": the phone is cut off and tries again by itself
+  a.send({ t: 'restore' });
+  assert.equal(await a.cutOff(12000), true);
+  assert.equal(await a.nothing('error', 10), true);
+  w.b2.down = false;
+  const again = new Phone(w.server, a.key);
+  await again.login();
+  assert.deepEqual(await load(again), data);
+
+  w.b2.down = true; // a new backup while the old copy cannot be deleted: the old one is remembered and goes later
+  await save(again, crypto.randomBytes(1000));
+  v = await admin(w.boss, { do: 'show' });
+  assert.deepEqual([layer(v, 1).used, layer(v, 2).count, w.b2.kept.size, v.leftovers], [1000, 0, 1, 1]);
+  w.b2.down = false;
+  v = await admin(w.boss, { do: 'show' });
+  assert.deepEqual([w.b2.kept.size, v.leftovers], [0, 0]);
+});
+
+test('a backup that changes while it is moving wins over the moved copy', async (t) => {
+  const w = await world(t);
+  const a = await new Phone(w.server).register('salma');
+  const newer = crypto.randomBytes(300_000);
+  await save(a, crypto.randomBytes(300_000));
+  w.b2.onPut = async () => { w.b2.onPut = null; await save(a, newer); };
+  const v = await admin(w.boss, { do: 'move', from: 1, to: 2 });
+  assert.deepEqual([layer(v, 1).used, layer(v, 2).count, w.b2.kept.size], [300_000, 0, 0]);
+  assert.deepEqual(await load(a), newer);
+});
+
+test('a full layer and old backups move by themselves, by the rules the admin set', async (t) => {
+  const w = await world(t);
+  const people = [];
+  for (const n of ['p_one', 'p_two', 'p_three']) { const p = await new Phone(w.server).register(n); await save(p, crypto.randomBytes(400_000)); people.push(p); }
+  let v = await admin(w.boss, { do: 'rules', rules: { auto: false, share: 50, days: 7, limits: { 1: 2 * MB } } });
+  assert.equal(layer(v, 2).count, 0); // switched off
+  v = await admin(w.boss, { do: 'rules', rules: { auto: true, share: 50, days: 7, limits: { 1: 2 * MB } } }); // 1.2 MB is over half of 2 MB
+  assert.deepEqual([layer(v, 1).count, layer(v, 2).count], [2, 1]);
+  assert.equal((await admin(w.boss, { do: 'list', layer: 2 })).list[0].username, 'p_one'); // the one unchanged for longest
+
+  await w.server.stop();
+  edit(w, (d) => d.exec("UPDATE stored SET changed = changed - 8 * 86400000, moved = moved - 8 * 86400000 WHERE account = (SELECT id FROM accounts WHERE username = 'p_two')"));
+  await w.on();
+  const boss = new Phone(w.server, w.boss.key);
+  await boss.login();
+  v = await admin(boss, { do: 'rules', rules: { auto: true, share: 90, days: 7, limits: { 1: 2 * MB } } });
+  assert.deepEqual([layer(v, 1).count, layer(v, 2).count], [1, 2]);
+
+  v = await admin(boss, { do: 'pause', layer: 2, on: false });
+  assert.equal(layer(v, 2).on, false);
+  assert.equal((await admin(boss, { do: 'move', from: 1, to: 2 })).code, 'layer_off');
+  for (const rules of [{ share: 0 }, { share: 101 }, { days: 0 }, { days: 'x' }, { limits: { 1: -5 } }, { limits: { 9: MB } }]) assert.equal((await admin(boss, { do: 'rules', rules: { auto: true, share: 80, days: 7, limits: {}, ...rules } })).code, 'bad_request', JSON.stringify(rules));
+});
+
+test('a database from before the layers keeps every backup', async (t) => {
+  const w = await world(t);
+  const a = await new Phone(w.server).register('oldie');
+  const data = crypto.randomBytes(450_000);
+  await save(a, data);
+  await w.server.stop();
+  edit(w, (d) => d.exec('DROP TABLE stored; DROP TABLE leftovers; DROP TABLE storage_rules; DROP TABLE storage_moves'));
+  await w.on();
+  const again = new Phone(w.server, a.key), boss = new Phone(w.server, w.boss.key);
+  await again.login(); await boss.login();
+  const v = await admin(boss, { do: 'show' });
+  assert.deepEqual([layer(v, 1).count, layer(v, 1).used, layer(v, 2).count], [1, data.length, 0]); // not old at once: its week starts now
+  assert.deepEqual(await load(again), data);
+});
+
+test('only the admin can see or change any of it, and without keys nothing moves', async (t) => {
+  const w = await world(t, { B2_KEY: '' });
+  const a = await new Phone(w.server).register('sneaky');
+  await save(a, crypto.randomBytes(1000));
+  for (const o of [{ do: 'show' }, { do: 'list', layer: 1 }, { do: 'move', from: 1, to: 2 }, { do: 'rules', rules: {} }, { do: 'pause', layer: 2, on: false }]) assert.equal((await admin(a, o)).code, 'not_admin');
+  const v = await admin(w.boss, { do: 'show' });
+  assert.equal(layer(v, 2).ready, false);
+  assert.ok(!JSON.stringify(v).includes('secret'));
+  assert.equal((await admin(w.boss, { do: 'move', from: 1, to: 2 })).code, 'layer_off');
+  for (const o of [{ do: 'move', from: 1, to: 1 }, { do: 'move', from: 7, to: 2 }, { do: 'zap' }, { do: 'list', layer: 'x' }]) assert.equal((await admin(w.boss, o)).code, 'bad_request', JSON.stringify(o));
+  assert.equal(w.b2.calls, 0);
+});

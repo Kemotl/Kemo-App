@@ -12,6 +12,7 @@ import { newChallenge, ownsKey, googleAccount } from './identity.js';
 import { googlePage } from './google.js';
 import { AiError, readQuestion, answer, hear } from './ai.js';
 import { mailReady, sendCode } from './mail.js';
+import { Storage, Away } from './storage.js';
 
 const MESSAGE = 1;
 const LIVE = 2;
@@ -135,6 +136,7 @@ export class Hub extends DurableObject {
     if (!have.has('photo')) this.sql.exec('ALTER TABLE accounts ADD COLUMN photo TEXT');
     if (!have.has('pc')) this.sql.exec('ALTER TABLE accounts ADD COLUMN pc INTEGER'); // when a PC last signed in
     if (!this.all('PRAGMA table_info(mailbox)').some((c) => c.name === 'need')) this.sql.exec('ALTER TABLE mailbox ADD COLUMN need INTEGER NOT NULL DEFAULT 1'); // devices still to get it
+    this.storage = new Storage(ctx, env);
     this.online = new Map(); // account id (the phone) or id#pc (the PC) -> socket
     this.budget = new WeakMap(); // socket -> { left, at }
     this.busy = new WeakSet(); // sockets in the middle of signing in
@@ -175,7 +177,7 @@ export class Hub extends DurableObject {
     if (!this.spend(ws, typeof data === 'string' ? COMMAND_COST : 1)) return ws.close(1008, 'too fast');
     const s = ws.deserializeAttachment();
     try {
-      if (typeof data !== 'string') return s.id ? this.onFrame(s.id, ws, data) : this.say(ws, { t: 'error', code: 'login_first' });
+      if (typeof data !== 'string') return s.id ? await this.onFrame(s.id, ws, data) : this.say(ws, { t: 'error', code: 'login_first' });
       if (data.length > MAX_COMMAND) return ws.close(1009, 'too big');
       let m;
       try { m = JSON.parse(data); } catch { throw new Refused('bad_request'); }
@@ -214,7 +216,9 @@ export class Hub extends DurableObject {
     this.sql.exec('DELETE FROM handoffs WHERE at < ?', now - HANDOFF_LIFE);
     this.sql.exec('DELETE FROM codes WHERE at < ?', now - HOUR);
     this.sql.exec('DELETE FROM ai_use WHERE day < ?', Math.floor(now / DAY) - 1);
-    await this.ctx.storage.setAlarm(now + (waiting ? LOGIN_WINDOW : DAY / 4));
+    let soon = null;
+    try { soon = await this.storage.work(); } catch (e) { console.error('storage work failed', e.stack); } // the other chores must go on
+    await this.ctx.storage.setAlarm(Date.now() + Math.min(waiting ? LOGIN_WINDOW : DAY / 4, soon ?? Infinity));
   }
 
   spend(ws, cost) {
@@ -240,7 +244,7 @@ export class Hub extends DurableObject {
     const after = {
       check: this.check, find: this.find, request: this.request, accept: this.accept, decline: this.decline,
       remove: this.remove, block: this.block, unblock: this.unblock, ack: this.ack, delete_account: this.deleteAccount,
-      admin_list: this.adminList, admin_news: this.adminNews, admin_move: this.adminMove,
+      admin_list: this.adminList, admin_news: this.adminNews, admin_move: this.adminMove, admin_storage: this.adminStorage,
       set_login: this.setLogin, set_profile: this.setProfile, handoff_put: this.handoffPut, restore: this.restore, mail_code: this.mailCode, set_google: this.setGoogle,
     };
     const t = m && typeof m === 'object' ? m.t : undefined;
@@ -474,6 +478,37 @@ export class Hub extends DurableObject {
     this.say(ws, { t: 'admin_list', count: n, users });
   }
 
+  /** Where the backups are, the rules for moving them, and moving them by hand. Sizes and dates only: the backups are locked. */
+  async adminStorage(ws, s, m) {
+    this.mustBeAdmin(s.id);
+    const st = this.storage;
+    if (m.do === 'list') {
+      if (!st.layer(m.layer) || !Number.isInteger(m.after ?? 0) || m.after < 0) throw new Refused('bad_request');
+      return this.say(ws, { t: 'admin_backups', layer: m.layer, list: st.list(m.layer, m.after ?? 0) });
+    }
+    if (m.do === 'show') await st.tidy();
+    else if (m.do === 'rules') { if (!st.setRules(m.rules)) throw new Refused('bad_request'); } else if (m.do === 'pause') {
+      if (!st.layer(m.layer) || m.layer === 1 || typeof m.on !== 'boolean') throw new Refused('bad_request');
+      st.setOn(m.layer, m.on);
+    } else if (m.do === 'move') {
+      if (!st.layer(m.from) || !st.layer(m.to) || m.from === m.to) throw new Refused('bad_request');
+      // taking backups out of a paused layer is allowed: that is how it is emptied
+      if (!st.layer(m.from).ready || !st.usable(st.layer(m.to))) throw new Refused('layer_off');
+      if (m.username === undefined) st.start(m.from, m.to);
+      else {
+        const who = this.byName(m.username);
+        if (!who) throw new Refused('not_found');
+        await st.moveAll(st.all('SELECT account, size FROM stored WHERE account = ? AND layer = ?', who.id, m.from), m.from, m.to);
+        await st.tidy();
+      }
+    } else throw new Refused('bad_request');
+    if (m.do === 'rules' || (m.do === 'move' && m.username === undefined)) {
+      const soon = await st.work();
+      if (soon) await this.ctx.storage.setAlarm(Date.now() + soon);
+    }
+    this.say(ws, { t: 'admin_storage', ...st.view() });
+  }
+
   adminNews(ws, s, m) {
     this.mustBeAdmin(s.id);
     const text = typeof m.text === 'string' ? m.text.trim() : '';
@@ -501,6 +536,7 @@ export class Hub extends DurableObject {
       this.sql.exec('DELETE FROM requests WHERE sender = ? OR receiver = ?', fresh.id, fresh.id);
       this.sql.exec('DELETE FROM blocks WHERE owner = ? OR blocked = ?', fresh.id, fresh.id);
       this.sql.exec('DELETE FROM mailbox WHERE sender = ? OR receiver IN (?, ?)', fresh.id, fresh.id, lost.id);
+      for (const id of [lost.id, fresh.id]) this.storage.forget(id);
       for (const t of ['logins', 'backups']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, lost.id);
       // the new phone's email and password open this account from now on
       this.sql.exec('UPDATE logins SET account = ? WHERE account = ?', lost.id, fresh.id);
@@ -523,6 +559,7 @@ export class Hub extends DurableObject {
       this.sql.exec('DELETE FROM requests WHERE sender = ? OR receiver = ?', s.id, s.id);
       this.sql.exec('DELETE FROM blocks WHERE owner = ? OR blocked = ?', s.id, s.id);
       this.sql.exec('DELETE FROM mailbox WHERE sender = ? OR receiver = ?', s.id, s.id);
+      this.storage.forget(s.id);
       for (const t of ['logins', 'backups', 'photos', 'ai_use']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, s.id);
       this.sql.exec('DELETE FROM accounts WHERE id = ?', s.id);
     });
@@ -564,7 +601,7 @@ export class Hub extends DurableObject {
   }
 
   /** Parts collect as a draft and replace the old backup only when all have arrived. */
-  saveBackup(me, ws, f) {
+  async saveBackup(me, ws, f) {
     if (!Number.isInteger(f.i) || !Number.isInteger(f.n) || f.i < 0 || f.i >= f.n) throw new Refused('bad_request');
     if (f.n > MAX_PARTS || f.payload.byteLength > MAX_PAYLOAD) throw new Refused('too_big');
     if (f.i === 0) this.sql.exec('DELETE FROM backups WHERE account = ? AND draft = 1', me);
@@ -574,17 +611,21 @@ export class Hub extends DurableObject {
     this.ctx.storage.transactionSync(() => {
       this.sql.exec('DELETE FROM backups WHERE account = ? AND draft = 0', me);
       this.sql.exec('UPDATE backups SET draft = 0 WHERE account = ?', me);
+      this.storage.saved(me, size);
     });
     this.say(ws, { t: 'backup_saved', size });
+    await this.storage.tidy(); // an older copy in another layer goes now
   }
 
-  restore(ws, s) {
-    let any = false;
-    for (const b of this.sql.exec('SELECT i, n, part FROM backups WHERE account = ? AND draft = 0 ORDER BY i', s.id)) {
-      any = true;
-      this.say(ws, writeFrame(BACKUP, { i: b.i, n: b.n }, b.part));
+  async restore(ws, s) {
+    let parts;
+    try { parts = await this.storage.parts(s.id); } catch (e) {
+      if (!(e instanceof Away)) throw e;
+      console.error('restore', e.message);
+      return ws.close(1013, 'later'); // never "no backup": the phone connects again by itself and asks again
     }
-    if (!any) throw new Refused('no_backup');
+    if (!parts) throw new Refused('no_backup');
+    parts.forEach((part, i) => this.say(ws, writeFrame(BACKUP, { i, n: parts.length }, part)));
   }
 
   // ---------- Buzz AI ----------
