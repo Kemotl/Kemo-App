@@ -997,7 +997,9 @@ function set(ch,ev,keep){if(!keep)hist.push({...S});if(hist.length>60)hist.shift
 const useTheme=(n,ev,more={})=>{const t=T[n];set({theme:n,acc:null,mat:t.mat||'liquid',bub:t.bub||0,font:t.font||0,ga:46,...more},ev)};
 
 /* ---------------- studio controls ---------------- */
-$('#ths').innerHTML=Object.keys(T).map(n=>`<button data-t="${n}"><span class="w">${wall2(T[n],1)}</span>${n}</button>`).join('');
+$('#ths').innerHTML=Object.keys(T).map(n=>`<button data-t="${n}"><span class="w" style="background:linear-gradient(160deg,${T[n].w[1]},${T[n].w[2]})"></span>${n}</button>`).join('');
+/* the small pictures are drawn a few at a time, the first time this screen opens */
+let previewed=false;async function previews(){if(previewed)return;previewed=true;await new Promise(d=>setTimeout(d,350));for(const b of $$('#ths button')){b.firstChild.innerHTML=wall2(T[b.dataset.t],1);await new Promise(requestAnimationFrame)}}
 $('#sws').innerHTML=ACC.map(c=>`<button style="--x:${c[0]};--y:${c[1]}" aria-label="Accent ${c[0]}"></button>`).join('')+`<label title="Pick any color">${ic('plus')}<input type="color" value="#8d76ff" aria-label="Pick any accent color"></label>`;
 $('[data-seg=mat]').innerHTML=MATS.map(m=>`<button data-k="${m[0]}">${m[1]}</button>`).join('');
 $('[data-seg=bub]').innerHTML=BUBS.map(m=>`<button style="border-radius:${m[1]} ${m[1]} ${m[1]} ${m[2]}">${m[0]}</button>`).join('');
@@ -1039,7 +1041,7 @@ const parts=s=>({chat:()=>[$('.chead'),...[...$$('.msgs>*')].slice(-9),$('.comp'
 function go(s){if(s===here)return;const old=here&&$('#'+here),dir=Math.sign(order.indexOf(s)-order.indexOf(here||s));here=s;
  $$('.scr').forEach(x=>{if(x!==old)x.classList.toggle('on',x.id===s)});
  if(old){old.style.pointerEvents='none';const done=()=>{old.style.pointerEvents='';if(here!==old.id)old.classList.remove('on')};const l=L();if(l.amp)old.animate([{opacity:1,translate:'0 0',scale:1},{opacity:0,translate:`${-dir*46*l.amp}px 0`,scale:.96}],{duration:190,easing:'ease-in',fill:'forwards'}).onfinish=e=>{done();e.target.cancel()};else done()}
- if(s==='chats'&&chatsStale)renderChats();$('#app').classList.toggle('nodock',['chat','sign','call','code','user'].includes(s));markTab();enter(parts(s),dir);if(window.wake)wake()}
+ if(s==='chats'&&chatsStale)renderChats();if(s==='style')previews();$('#app').classList.toggle('nodock',['chat','sign','call','code','user'].includes(s));markTab();enter(parts(s),dir);if(window.wake)wake()}
 function markTab(){B.forEach(b=>{const o=b.dataset.tab===here;b.classList.toggle('on',o);if(o)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
 
