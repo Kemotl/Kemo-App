@@ -23,7 +23,7 @@ class Person(val space: String, private val port: Int, private val targets: List
     private fun replace() = synchronized(this) { if (!closed) { engine.stop(); engine = make(); events += obj("t" to "new_engine") } }
 
     fun has(t: String) = events.any { it.optString("t") == t }
-    fun restarted() { until("a new engine for $space") { has("new_engine") }; events.clear() }
+    fun restarted() { until("a new engine for $space") { has("new_engine") }; while (events.poll()?.optString("t") != "new_engine") { /* what the old engine said */ } } // what the new one already said stays
     val email get() = "$space@example.com"
 
     fun ask(vararg p: Pair<String, Any?>): JSONObject =

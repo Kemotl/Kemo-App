@@ -294,6 +294,9 @@ class ChatTest {
         c.read { it.dropGroup(g) }
         b.post("where did you go")
         until("the group to come back through a member") { c.group() != null && "where did you go" in c.said() }
+        c.read { it.dropGroup(g) } // and the same member can be asked a second time
+        b.post("lost again?")
+        until("the group to come back again") { c.group() != null && "lost again?" in c.said() }
 
         // the admin renames the group, gives it a picture and keeps sending to admins
         a.ok("c" to "group_edit", "chat" to g, "name" to "Trip", "desc" to "friday", "only" to true, "pic" to "aGVsbG8=")

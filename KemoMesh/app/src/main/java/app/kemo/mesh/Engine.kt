@@ -889,6 +889,7 @@ class Engine(
         if (old == null) {
             if (mine == null || c.pub !in g.admins || mine.since <= (db.get("left:${g.id}")?.toLong() ?: -1)) return
             db.save(g)
+            askedGroups.removeAll { it.startsWith("${g.id} ") } // if it is ever lost again, asking again must work
             groupNote(g, "${c.name} added you")
             show(g, true)
             askHistory(g, again = true)
