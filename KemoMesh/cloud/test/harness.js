@@ -118,7 +118,7 @@ export class Phone {
   relay(to, id, payload) { this.ws.send(frame(2, { to, id }, Buffer.from(payload))); }
 
   /** Opens and proves ownership of the key. Resolves to "welcome" or "new". */
-  async login(tamper = (tag) => tag) {
+  async login(tamper = (tag) => tag, extra = {}) {
     await this.open();
     const c = await this.next('challenge');
     const shared = crypto.diffieHellman({
@@ -126,7 +126,7 @@ export class Phone {
       publicKey: crypto.createPublicKey({ key: Buffer.concat([PREFIX, Buffer.from(c.spub, 'base64')]), format: 'der', type: 'spki' }),
     });
     const tag = crypto.createHmac('sha256', shared).update('kemo-auth|' + c.nonce).digest('hex');
-    this.send({ t: 'hello', pub: this.key.pub, tag: tamper(tag) });
+    this.send({ t: 'hello', pub: this.key.pub, tag: tamper(tag), ...extra });
     const r = await this.next(['welcome', 'new', 'error']);
     if (r.t === 'welcome') this.me = r.me;
     return r;

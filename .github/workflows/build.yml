@@ -122,4 +122,6 @@ jobs:
 
           Games: 11 of them, alone, online, or on the same Wi-Fi or hotspot. Fixed: Sky Rider did not start, Fruit Slash counted one fruit many times and slowed the phone, Snake Party hung when speeding up, dives in Penalties went the wrong way, and Play again took long in Sky Tower.
 
+          Logging in asks for a code sent to your email, once the server has email turned on. People already logged in stay logged in.
+
           Also fixed: sharing from Spotify and Anghami opens your story, a song can be taken off a story, widgets open the right place, and the movements stay on with less work for the phone."
