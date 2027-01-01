@@ -46,6 +46,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b
  function draw(w,h,tx,uy,u,amp){x.clearRect(-PAD,-AIR,W+PAD*2,AIR+HT+BELOW);const mid=HT/2,pale=k=>`rgba(${ink.pale},${k})`;
   if(D.shape==='isles'){const r=Math.min(BW/2-3,HT/2-2);C.forEach((c,i)=>{const near=Math.max(0,1-Math.abs(c-X.x)/BW),y=mid-near*7;disc(c,y,r+near*3,ink.fill);x.strokeStyle=pale(.28);x.lineWidth=1.2;x.stroke();if(near>.02){x.globalAlpha=near;disc(c,y,r+near*3,accent(y-r,y+r));x.globalAlpha=1}})}
   else if(D.shape!=='bare'){outline();x.fillStyle=ink.fill;x.fill();const g=x.createLinearGradient(0,-10,0,HT);g.addColorStop(0,pale(.2));g.addColorStop(.45,pale(.03));g.addColorStop(1,pale(.09));x.fillStyle=g;x.fill();x.strokeStyle=pale(.34);x.lineWidth=1.3;x.stroke()}
+  if(!B.some(b=>b.classList.contains('on'))&&!down)return; // a screen that has no tab here
   if(D.shape==='notch')disc(X.x,-2+PR.x*2,26,accent(-28,24));
   else if(D.shape!=='isles'){
    const far=Math.min(1,Math.abs(A.x-X.x)/26)*(amp?1:0),far2=Math.min(1,Math.abs(Z.x-X.x)/40)*(amp?1:0);

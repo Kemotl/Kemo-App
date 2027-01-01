@@ -371,6 +371,7 @@ class MainActivity : ComponentActivity() {
                 if (!id.startsWith("ai_") || !validId(id) || !e.files.of(id).exists()) return answer(obj("ok" to false, "error" to "That picture is no longer on this phone"))
                 work.execute { answer(try { e.files.save(Msg(id, "", true, "photo", name = "Buzz AI ${System.currentTimeMillis()}.jpg", mime = "image/jpeg")); obj("ok" to true) } catch (x: Exception) { Log.w("buzz", "could not save", x); obj("ok" to false, "error" to "It could not be saved") }) }
             }
+            "orient" -> { runOnUiThread { requestedOrientation = if (m.getBoolean("land")) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }; answer(obj("ok" to true)) }
             "widget_add" -> answer(obj("ok" to Widgets.add(this, m.getString("kind"))))
             "share_app" -> { answer(obj("ok" to true)); shareApp() }
             "secure" -> {
@@ -480,6 +481,7 @@ class MainActivity : ComponentActivity() {
             "avatar", "wallpaper" -> one.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             "photo" -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             "file" -> documents.launch(arrayOf("*/*"))
+            "audio" -> documents.launch(arrayOf("audio/*"))
             "camera", "video" -> ask(listOf(Manifest.permission.CAMERA)) { ok ->
                 if (!ok) return@ask js("fromEngine({t:'toast',text:'Allow the camera first'})")
                 val f = File(File(cacheDir, "shared").apply { mkdirs() }, if (kind == "video") "Video ${System.currentTimeMillis()}.mp4" else "Photo ${System.currentTimeMillis()}.jpg")
@@ -491,7 +493,7 @@ class MainActivity : ComponentActivity() {
     private fun take(uris: List<Uri>) {
         val chat = wallFor
         wallFor = null
-        if (uris.isEmpty()) return
+        if (uris.isEmpty()) return js("window.fromEngine&&fromEngine({t:'unpicked'})")
         if (chat != null) { // a picture of my own behind one chat; the others in it see it too
             work.execute {
                 try {

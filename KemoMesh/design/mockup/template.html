@@ -278,8 +278,8 @@ html[data-motion=low] .sw::after{transition:none}
  </div>
 </section>
 
-<section class="scr" id="ai"></section>
-<section class="scr" id="games"></section>
+<section class="scr" id="ai"><div class="top"><h1>Buzz AI</h1></div><p class="onwall">Works in the app.</p></section>
+<section class="scr" id="games"><div class="top"><h1>Games</h1></div><p class="onwall">Work in the app.</p></section>
 
 <section class="scr" id="calls">
  <div class="top"><h1>Calls</h1><button class="rb pop" id="newcall" aria-label="Start a call" data-i="phone"></button></div>
@@ -367,6 +367,9 @@ const PAT={
  pixels(p,lo){const r=rnd(311),u=lo?56:28;let s='';for(let y=0;y*u<844;y++)for(let x=0;x*u<390;x++){const t=y*u/844+(r()-.5)*.34;s+=`<rect x="${x*u}" y="${y*u}" width="${u+.5}" height="${u+.5}" fill="${at01(p,t)}"/>`}return s},
  stripes(p){let s=`<rect width="390" height="844" fill="${p[0]}"/><g transform="rotate(-32 195 422)">`;for(let i=0;i<34;i++)s+=`<rect x="-340" y="${-300+i*44}" width="1100" height="${i%3?22:34}" fill="${p[i%p.length]}"/>`;return s+'</g>'},
  paper(p){let s='';p.forEach((c,i)=>{const y=i*844/p.length-60,k=i%2?1:-1;s+=`<path d="M-10 ${y+46} C 60 ${y-60*k}, 130 ${y+130*k}, 215 ${y+36} S 340 ${y-50*k}, 400 ${y+52} V900H-10z" fill="#000" opacity=".13" transform="translate(0 -9)"/><path d="M-10 ${y+46} C 60 ${y-60*k}, 130 ${y+130*k}, 215 ${y+36} S 340 ${y-50*k}, 400 ${y+52} V900H-10z" fill="${c}"/>`});return s},
+ curtain(p){const r=rnd(19);let s='';for(let i=0;i<9;i++)s+=`<rect y="${i*94}" width="390" height="95" fill="${at01(p.slice(0,2),i/9)}"/>`;for(let k=2;k<p.length;k++)for(let i=0;i<9;i++){const x=r()*430-40,w=26+r()*70,h=300+r()*330,y=40+(k-2)*70+r()*90,g='c'+uid++;s+=`<linearGradient id="${g}" x2="0" y2="1"><stop stop-color="${p[k]}" stop-opacity="0"/><stop offset=".45" stop-color="${p[k]}" stop-opacity=".62"/><stop offset="1" stop-color="${p[k]}" stop-opacity="0"/></linearGradient><path d="M${x} ${y}q${w*.5} ${h*.5} 0 ${h}h${w}q${w*.5} ${-h*.5} 0 ${-h}z" fill="url(#${g})"/>`}return s},
+ scales(p,lo){const R=lo?70:44;let s=`<rect width="390" height="844" fill="${p[0]}"/>`;for(let y=-1;y*R*.5<900;y++)for(let x=-1;x*R*2<460;x++){const X=x*R*2+(y%2?R:0),Y=y*R*.5+R;for(let i=0;i<4;i++)s+=`<circle cx="${X}" cy="${Y}" r="${R*(1-i*.25)}" fill="${p[1+(i+(y%3?0:1))%(p.length-1)]}"/>`}return s},
+ rays(p){let s=`<rect width="390" height="844" fill="${p[0]}"/>`;for(let i=0;i<28;i++){const a=i/28*6.283,b=a+.112*2;s+=`<path d="M195 560L${195+1100*Math.cos(a)} ${560+1100*Math.sin(a)} ${195+1100*Math.cos(b)} ${560+1100*Math.sin(b)}z" fill="${p[1+i%(p.length-2)]}"/>`}return s+`<circle cx="195" cy="560" r="92" fill="${p.at(-1)}"/>`},
  chips(p){const r=rnd(5);let s=`<rect width="390" height="844" fill="${p[0]}"/>`;for(let i=0;i<110;i++){const x=r()*390,y=r()*844,k=7+r()*21,c=p[1+(r()*(p.length-1)|0)];let d='';for(let a=0;a<6;a++){const t=a/6*6.283+r()*.5,q=k*(.6+r()*.5);d+=(a?'L':'M')+(x+q*Math.cos(t)).toFixed(1)+' '+(y+q*Math.sin(t)).toFixed(1)}s+=`<path d="${d}z" fill="${c}"/>`}return s},
  petals(p){const r=rnd(42);let s='';for(let i=0;i<9;i++)s+=`<rect y="${i*94}" width="390" height="95" fill="${at01(p.slice(0,3),i/9)}"/>`;for(let i=0;i<46;i++){const k=.5+r()*1.300;s+=`<path d="M0-15C11-13 12 5 0 15-12 5-11-13 0-15z" fill="${p[3+(i%(p.length-3))]}" opacity="${.55+r()*.4}" transform="translate(${r()*390} ${r()*844}) rotate(${r()*360}) scale(${k})"/>`}return s}
 };
@@ -398,6 +401,18 @@ const T={
  Sakura:th('petals','ffeef3 ffdfe9 fbe4f4 f79bb8 f5b9cd ffffff','d6457c','a92a5b','43203a','255,249,251','6d4659',{fg:'#3b1629',font:2,mat:'frost'}),
  Matcha:th('topo','eef4df dfeac5 cfe0ae c2d79c 7f9c54','4f7a28','355a14','8a3f1e','252,254,246','4a5a37',{fg:'#1f2c10',mat:'frost',font:2}),
  Vapor:th('grid','1b1f5a 3a2a80 7a3f9e b0559f ffc3e6 6fd8e8','8be9f5','35b6cc','ffb3e6','28,24,82','d5d2f5',{mat:'liquid',bub:3}),
+ Aurora:th('curtain','03081c 08202e 2ee6a6 5b7cff c65bff','5ff0b4','1fae7c','ff8bd1','6,16,34','bcd9dc',{mat:'frost',font:1}),
+ Fanous:th('rays','2a0b3c 5b1a4e 7a2150 4a1548 ffb52e','ffc14d','d98a10','5ff0d8','36,12,44','ecc9da',{mat:'clay',bub:1,font:4}),
+ Koi:th('scales','08263a 0d3e5c 12597a 0a3048 e2603c','ff7a52','d94a22','ffe08a','6,30,46','bcd8e6',{mat:'solid',bub:1,font:3}),
+ Graffiti:th('chips','141218 ff3d81 21d4c4 ffd23f 6b5bff f4f1ea','21d4c4','0f9d92','ff3d81','20,18,26','cfcad8',{mat:'solid',bub:2,font:6}),
+ Cairo:th('scales','3b1d10 7a3d1c a4562a 5a2c14 e8b45a','f0b95c','c78a24','7fe0d0','50,26,14','efd3b8',{mat:'solid',bub:4,font:0}),
+ Bubblegum:th('orbs','ffe6f5 ffb3dd c9b8ff a8e6ff ffd6a8','d6338f','a81f6c','3b2a8f','255,248,253','694568',{fg:'#35133a',mat:'clay',bub:1,font:4}),
+ Matrix:th('pixels','010a04 03240f 06401a 0a6b2b 02180a 010a04','4dff88','12b84a','eaffea','2,18,8','a9d9b5',{mat:'neon',bub:2,font:5}),
+ Sunrise:th('rays','ffd9a0 ffb27d ff9d86 ffc489 fff3d0','c9402f','9c2b1d','3d2a7a','255,248,238','6b4030',{fg:'#3a1712',mat:'frost',bub:0,font:6}),
+ Lagoon:th('curtain','022b3a 064a5c 12c2c9 4fe3a8 ffe08a','42dbe0','0f93a0','ffb86b','4,38,50','b9dee2',{mat:'liquid',font:3}),
+ Velvet:th('silk','1c0410 4a0a26 7d1238 a31d47 3c0b30 14040f','ff6f91','c42350','ffd9a0','36,6,20','ecc2cd',{mat:'liquid',font:2,bub:3}),
+ Iceberg:th('topo','e8f6fb cfe9f4 b4daec 95c6e2 3f86b0','1f74a8','0f5480','c2410c','250,254,255','3b586b',{fg:'#0d2836',mat:'frost',font:1}),
+ Comet:th('stars','0a0618 241046 47206e 7a3a8c d8628e','ff9ac1','d4487f','8fe3ff','20,10,38','d9c4e2',{mat:'liquid',font:6}),
  Obsidian:th('orbs','0a080c 241a2e 33213a 4a3416 1a1320','e8c26a','b98d2c','b79bff','14,11,18','d3c9d8',{mat:'liquid',font:2,bub:3})
 };
 const FONTS=[["'Chakra Petch'",'Chakra'],['Nunito','Nunito'],['Lora','Lora'],['Rubik','Rubik'],["'Baloo 2'",'Baloo'],["'JetBrains Mono'",'Mono'],["'Bricolage Grotesque'",'Bricolage'],["'Pixelify Sans'",'Pixel']];

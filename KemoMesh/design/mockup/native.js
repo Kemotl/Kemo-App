@@ -479,7 +479,7 @@ async function camera({chat,story}){if($('#cam'))return;
  const stop=()=>{st?.getTracks().forEach(t=>t.stop());st=null};
  const open=async()=>{const n=++opening;stop();v.classList.toggle('front',facing==='user');const film=mode==='video';try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:film?1920:4096},height:{ideal:film?1080:2160},frameRate:{ideal:30}},audio:film});if(n!==opening||!d.isConnected)return s.getTracks().forEach(t=>t.stop());st=s;v.srcObject=s}catch(e){toast('Allow the camera first');close()}};
  const close=()=>{opening++;if(rec){rec.onstop=null;rec.stop();rec=null}stop();d.remove()};d.close=close;
- const review=(blob,video)=>{stop();const url=URL.createObjectURL(blob),r=mk('div','shot',(video?`<video src="${url}" controls autoplay playsinline loop></video>`:`<img src="${url}" alt="Your photo">`)+`<div class="bot"><button class="big q" data-a="again">Again</button><button class="big a" data-a="send">${story?'Add to story':'Send'}</button></div>`);d.append(r);
+ const review=(blob,video)=>{stop();const url=URL.createObjectURL(blob),r=mk('div','shot',(video?`<video src="${url}" controls autoplay playsinline loop></video>`:`<img src="${url}" alt="Your photo">`)+`<div class="bot"><button class="big q" data-a="again">Again</button><button class="big a" data-a="send">${story?'Use it':'Send'}</button></div>`);d.append(r);
   r.querySelector('[data-a=again]').onclick=()=>{URL.revokeObjectURL(url);r.remove();open()};
   r.querySelector('[data-a=send]').onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Sending...';const ok=await keepShot(blob,video,chat,story);URL.revokeObjectURL(url);if(ok)close();else{b.disabled=false;b.textContent='Send'}}};
  shut.onclick=()=>{if(!st)return;
@@ -492,9 +492,9 @@ async function camera({chat,story}){if($('#cam'))return;
  open()}
 async function keepShot(blob,video,chat,story){const token=id()+id(),STEP=384*1024,mime=blob.type||(video?'video/mp4':'image/jpeg');
  for(let i=0;i*STEP<blob.size;i++){const data=await new Promise(done=>{const f=new FileReader();f.onload=()=>done(f.result.split(',')[1]);f.readAsDataURL(blob.slice(i*STEP,(i+1)*STEP))});await nat({c:'shot_part',token,i,data})}
- const name=`${video?'Video':'Photo'} ${Date.now()}.${video?mime.includes('webm')?'webm':'mp4':'jpg'}`,r=await nat({c:'shot_done',token,name,mime,story:!!story});
+ const name=`${video?'Video':'Photo'} ${Date.now()}.${video?mime.includes('webm')?'webm':'mp4':'jpg'}`,r=await nat({c:'shot_done',token,name,mime});
  if(!r.ok){toast('That could not be used');return false}
- if(story)return true;
+ if(story){story(`/media/${token}?type=image/jpeg`);return true}
  const s=await nat({c:'media',chat,id:id()+id(),token});if(!s.ok){toast(why(s.error));return false}return true}
 cameraSheet=()=>{nearSend=null;camera({chat:openId})};
 const camBack=goBack;goBack=()=>{const c=$('#cam');if(c){c.close();return true}return camBack()};
@@ -506,8 +506,6 @@ paintStories=()=>{const g=storyGroups(),mine=g.get('me'),me=avatar({...ME,on:fal
   others.map(([k,l])=>`<button data-s="${esc(k)}"><span class="r${fresh(l)?'':' seen'}"><span class="av" style="--c:${esc(CH[k].color)}">${face(CH[k])}</span></span><span class="ell">${esc(CH[k].name)}</span></button>`).join('');
  renderChats();if(here==='chat'&&CH[openId])$('#ch-av').className='av'+ringFor(CH[openId])};
 strip.onclick=e=>{if(e.target.closest('[data-add-story]'))return storySheet();const b=e.target.closest('[data-s]');if(b)openStories(b.dataset.s)};
-const textStory=storySheet;storySheet=()=>{textStory();const b=$('#modal #si');if(!b)return;b.textContent='Choose from gallery';
- const c=mk('button','big q','Open camera');c.style.marginTop='8px';c.onclick=()=>{closeSheet();camera({story:true})};b.before(c)};
 viewStory=(l,k)=>{clearTimeout(storyT);$('#story')?.remove();const s=l[k];if(!s)return closeStory();
  const left=Math.max(1,Math.ceil((s.at+864e5-Date.now())/36e5)),likes=s.likes||[];
  const d=mk('div','',(s.img?`<img src="/media/${s.id}?type=image/jpeg" alt="Story">`:`<p dir="auto">${esc(s.text)}</p>`)+
@@ -515,8 +513,8 @@ viewStory=(l,k)=>{clearTimeout(storyT);$('#story')?.remove();const s=l[k];if(!s)
   (s.me?`<div class="foot mine">${likes.length?`\u2764\uFE0F ${likes.length}: ${esc(likes.join(', '))}`:'No likes yet'}</div>`
    :`<div class="foot"><div class="quick">${['\u2764\uFE0F','\u{1F602}','\u{1F62E}','\u{1F622}','\u{1F525}','\u{1F44F}'].map(e=>`<button data-e="${e}">${e}</button>`).join('')}</div><form><input maxlength="500" dir="auto" placeholder="Reply..." aria-label="Reply to this story" enterkeyhint="send"><button type="button" data-like aria-label="Like" aria-pressed="${!!s.liked}">${s.liked?'\u2764\uFE0F':'\u2661'}</button><button type="submit" aria-label="Send">${ic('send')}</button></form></div>`));
  d.id='story';if(!s.img)d.style.background=s.bg||STORY_COLORS[0];$('#app').append(d);
- const run=d.querySelectorAll('.time i')[k].animate([{width:'0'},{width:'100%'}],{duration:6000,fill:'forwards'});
- let t0=Date.now(),rest=6000,held=0,typing=false;const next=()=>viewStory(l,k+1);storyT=setTimeout(next,rest);
+ const run=d.querySelectorAll('.time i')[k].animate([{width:'0'},{width:'100%'}],{duration:s.snd||s.song?15000:6000,fill:'forwards'}); /* music needs longer than a look */
+ let t0=Date.now(),rest=s.snd||s.song?15000:6000,held=0,typing=false;const next=()=>viewStory(l,k+1);storyT=setTimeout(next,rest);
  const pause=()=>{if(run.playState!=='running')return;run.pause();clearTimeout(storyT);rest-=Date.now()-t0},go=()=>{if(typing||run.playState!=='paused'||!d.isConnected)return;run.play();t0=Date.now();clearTimeout(storyT);storyT=setTimeout(next,Math.max(300,rest))};
  const reply=t=>{const m=M('text',{me:1,txt:t,st:0,q:{who:'Story',txt:(s.text||'Photo').slice(0,80)}});add(s.chat,m);post(s.chat,m);toast(`Sent to ${s.name}`)};
  d.onpointerdown=e=>{if(e.target.closest('button,input,.foot'))return;held=Date.now();pause()};d.onpointercancel=go;

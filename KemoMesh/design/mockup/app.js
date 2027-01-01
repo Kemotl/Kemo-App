@@ -296,7 +296,7 @@ const STEPS=[
  {at:'#dock',go:'chats',h:'Hold the menu and drag',p:'A drop rises to show where you are. Let go to open that tab. Try it now.',ev:'dock',fin:1},
  {at:'#newchat',go:'chats',h:'Add friends by username',p:'No phone numbers. Type a username, send a request, and chat once they accept.'},
  {at:'#dock [data-tab=nearby]',go:'chats',h:'Share without internet',p:'Nearby sends photos, files, chats and calls over a hotspot, at full quality.'},
- {at:'#dock [data-tab=style]',go:'chats',h:'Make it yours',p:'24 themes, any color, glass, fonts, and Low, Normal or High animations.'},
+ {at:'#dock [data-tab=style]',go:'chats',h:'Make it yours',p:'36 themes, any color, glass, fonts, and Low, Normal or High animations.'},
  {at:'last',chat:1,h:'Hold a message to react',p:'Slide to an emoji and let go, or double-tap for a heart. Try it on this message.',ev:'react',thru:'rx:open'},
  {at:'#micb',chat:1,h:'Record your voice',p:'Hold and let go to send. Slide left to delete. A quick tap records hands-free.',thru:'rec:start',ev:'rec:end'},
  {at:'#attb',chat:1,h:'Send anything',p:'Photos, videos and files go at original quality, with no size limit from the app.'},
