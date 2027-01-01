@@ -114,4 +114,4 @@ jobs:
           mv *.apk Buzz.apk
           code=$((100 + GITHUB_RUN_NUMBER))
           gh release create "v$code" Buzz.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Buzz 1.0.$code" \
-            --notes "Games, rebuilt: 11 of them, alone, online, or on the same Wi-Fi or hotspot. The shooter has new weapons, 3 places and 4 ways to play. New: karts, Sky Rider with 7 things to fly, a labyrinth with monsters and 4 ways to play, penalties, snakes, Ludo, Sky Tower and Fruit Slash. Tanks and hockey are now 3D, and the hockey puck no longer gets stuck. Songs for your story: pick from a list with covers, hear them first, or choose in Spotify or Anghami and share back to Buzz. Fixed: screens that could freeze, and calls that could hide under a game."
+            --notes "Logging in now asks for a code sent to your email, once the server has email turned on. People already logged in stay logged in. Getting ready for Buzz on PC: one phone and one PC for each account."
