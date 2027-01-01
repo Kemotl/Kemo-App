@@ -80,9 +80,17 @@ async function paint(env, prompt, style) {
   return Uint8Array.from(atob(r.image), (c) => c.charCodeAt(0));
 }
 
+/** These open services refuse now and then, because many people share Cloudflare's addresses. One more try is usually enough. */
 const json = async (url) => {
-  const r = await fetch(url, { headers: { 'User-Agent': AGENT }, signal: AbortSignal.timeout(7000) });
-  return r.ok ? r.json() : null;
+  for (const wait of [600, 0]) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': AGENT }, signal: AbortSignal.timeout(6000) });
+      if (r.ok) return await r.json();
+      console.error('search source refused', new URL(url).host, r.status);
+    } catch (e) { console.error('search source failed', new URL(url).host, e.name); }
+    if (wait) await new Promise((done) => setTimeout(done, wait));
+  }
+  return null;
 };
 
 /** Wikipedia for facts, GDELT for news. Both are open to anyone. A source that is down is left out. */

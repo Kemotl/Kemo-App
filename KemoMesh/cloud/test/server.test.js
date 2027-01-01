@@ -709,3 +709,22 @@ test('a phone and a PC share one account, and each gets every message', async ()
   assert.equal((await a.next('msg')).id, 'mine');
   } finally { await own.stop(); }
 });
+
+test('a search source that refuses once is asked again, and one that stays down is left out', async (t) => {
+  const { search } = await import('../src/ai.js');
+  const real = globalThis.fetch, said = console.error;
+  t.after(() => { globalThis.fetch = real; console.error = said; });
+  const logs = [];
+  console.error = (...a) => logs.push(a.join(' '));
+  const wiki = { query: { pages: { 1: { index: 1, title: 'Lima', fullurl: 'https://en.wikipedia.org/wiki/Lima', extract: 'A city.' } } } };
+  const calls = { wiki: 0, press: 0 };
+  globalThis.fetch = async (url) => {
+    if (url.includes('wikipedia')) return ++calls.wiki === 1 ? new Response('slow down', { status: 429 }) : Response.json(wiki);
+    calls.press++;
+    throw new TypeError('no connection');
+  };
+  assert.deepEqual((await search('Lima')).map((p) => p.url), ['https://en.wikipedia.org/wiki/Lima']);
+  assert.deepEqual(calls, { wiki: 2, press: 2 });
+  assert.ok(logs.some((l) => l.includes('wikipedia.org') && l.includes('429')));
+  assert.ok(logs.every((l) => !l.includes('Lima')), 'what people search for is not logged');
+});
