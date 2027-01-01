@@ -49,8 +49,12 @@ class GamesTest {
             log("$game draws: " + js("JSON.stringify($('#game3').gl?.info.render||0)")); Thread.sleep(2000); shot("20-$game${more.filter(Char::isLetter)}")
             if (game == "fly") { // a real finger, not a call from the test: the taps once went to the page behind the game
                 val m = ctx.resources.displayMetrics
-                ins.uiAutomation.executeShellCommand("input tap ${m.widthPixels / 2} ${m.heightPixels / 2}").close()
-                until("the tap to start the flight", 20) { isTrue("$('#game3').fly.go") }
+                // the virtual phone's own home screen sometimes hangs, and its warning then lies over the game and takes the tap
+                until("the tap to start the flight", 30) {
+                    ins.uiAutomation.executeShellCommand("am force-stop com.google.android.apps.nexuslauncher").close(); Thread.sleep(700)
+                    ins.uiAutomation.executeShellCommand("input tap ${m.widthPixels / 2} ${m.heightPixels / 2}").close(); Thread.sleep(700)
+                    isTrue("$('#game3').fly.go")
+                }
             }
             js("$('#game3').close()"); Thread.sleep(1000); log("$game closed")
         }
