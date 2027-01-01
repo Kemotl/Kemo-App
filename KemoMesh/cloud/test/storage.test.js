@@ -409,3 +409,20 @@ test('the keys reach Cloudflare through its own tool, and a refusal is reported'
     await assert.rejects(hand({ B2_KEY: 'hidden-value' }, env), (e) => /did not take/.test(e.message) && !e.message.includes('hidden-value'));
   } finally { api.close(); }
 });
+
+test('the mail key is tried first: it must work, and the address must be confirmed there', async () => {
+  const { mailSecrets } = await import('../tools/keys.mjs');
+  const api = http.createServer((req, res) => {
+    const good = req.url === '/v3/senders' && req.headers['api-key'] === 'good';
+    res.writeHead(good ? 200 : 401, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(good ? { senders: [{ email: 'Buzz@example.com', active: true }, { email: 'new@example.com', active: false }] } : { code: 'unauthorized' }));
+  });
+  await new Promise((r) => api.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${api.address().port}/v3/senders`;
+  try {
+    assert.deepEqual(await mailSecrets('good', 'buzz@example.com', at), { MAIL_KEY: 'good', MAIL_FROM: 'buzz@example.com' });
+    await assert.rejects(mailSecrets('bad', 'buzz@example.com', at), /refused/);
+    await assert.rejects(mailSecrets('good', 'new@example.com', at), /confirm/);
+    await assert.rejects(mailSecrets('good', 'other@example.com', at), /confirm/);
+  } finally { api.close(); }
+});

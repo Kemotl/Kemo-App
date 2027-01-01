@@ -1,6 +1,7 @@
 // Gives the server the keys of a storage place. Run by Kemo only:
 //   node tools/keys.mjs backblaze
 //   node tools/keys.mjs drive <the JSON file downloaded from Google>
+//   node tools/keys.mjs mail        (Brevo, for the code at login)
 // Keys are typed here or read from that file, tried once with a tiny file, and handed to Cloudflare as secrets.
 // They are never shown, never written to a file, and never sent anywhere else.
 import { spawn } from 'node:child_process';
@@ -65,7 +66,19 @@ export async function consent({ client_id, client_secret }, { show = (url) => co
   } finally { srv.close(); }
 }
 
+export async function mailSecrets(key, from, url = 'https://api.brevo.com/v3/senders') {
+  const r = await fetch(url, { headers: { 'api-key': key } });
+  if (!r.ok) throw new Error(r.status === 401 ? 'The key was refused.' : `Brevo did not answer (${r.status}).`);
+  const { senders } = await r.json();
+  if (!senders.some((x) => x.active && x.email.toLowerCase() === from.toLowerCase())) throw new Error('Brevo does not know that address yet. Add it under Senders and confirm it from its inbox.');
+  return { MAIL_KEY: key, MAIL_FROM: from };
+}
+
 async function main([what, file]) {
+  if (what === 'mail') {
+    await hand(await mailSecrets(await ask('API key (stays hidden): ', true), await ask('The address that sends the codes: ')));
+    return console.log('Done. Tell Claude: ready.');
+  }
   let secrets, place;
   if (what === 'backblaze') {
     secrets = { B2_ENDPOINT: (await ask('Endpoint (on the bucket, like s3.us-west-004.backblazeb2.com): ')).replace(/^https?:\/\//, '').replace(/\/$/, ''), B2_BUCKET: await ask('Bucket name: '), B2_KEY_ID: await ask('keyID: '), B2_KEY: await ask('applicationKey (stays hidden): ', true) };
@@ -76,7 +89,7 @@ async function main([what, file]) {
     if (!c?.client_id || !c.client_secret) throw new Error('That is not the JSON file of a "Desktop app" client.');
     secrets = { DRIVE_CLIENT_ID: c.client_id, DRIVE_CLIENT_SECRET: c.client_secret, DRIVE_REFRESH: await consent(c) };
     place = drive(secrets);
-  } else throw new Error('Say which one: backblaze, or drive with its JSON file.');
+  } else throw new Error('Say which one: backblaze, mail, or drive with its JSON file.');
   console.log('Trying the keys with a small test file...');
   await tryOut(place);
   console.log('They work. Giving them to the server...');
