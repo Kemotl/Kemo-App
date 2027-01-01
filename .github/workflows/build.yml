@@ -136,7 +136,7 @@ jobs:
           gh release create "v$code" Buzz.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Buzz 1.0.$code" \
             --notes "The last update for some time.
 
-          New: this week's scores between friends, and the chat says who beat whom. A Play button inside every chat and group. Talk to each other while you play. Show your screen in a call. Choose which 15 or 30 seconds of a song play on your story, and put its cover on the story. Buzz AI can answer with no internet, in Arabic or English, after one download, and it can search your own chats. In groups you see everyone's photo; tap it for the name.
+          New: this week's scores between friends, and the chat says who beat whom. A Play button inside every chat and group. Talk to each other while you play. Show your screen in a call. Choose which 15 or 30 seconds of a song play on your story, and put its cover on the story. Buzz AI can answer with no internet, in Arabic or English, after one download, and it can search your own chats. You can also talk to Buzz AI: tap the microphone, speak, tap again. In groups you see everyone's photo; tap it for the name.
 
           Games: 11 of them, alone, online, or on the same Wi-Fi or hotspot. Fixed: Sky Rider did not start, Fruit Slash counted one fruit many times and slowed the phone, Snake Party hung when speeding up, dives in Penalties went the wrong way, and Play again took long in Sky Tower.
 

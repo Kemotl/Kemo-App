@@ -47,6 +47,7 @@ Publishing: update the notes in `build.yml`, then push to the `release` branch. 
 - News search is weak: only open sources (Wikipedia, GDELT) are used, and GDELT often refuses.
 - Spotify songs play in Spotify's own player (usually a preview). Anghami has no player for other apps, so it opens there.
 - One account works on one phone at a time. Backups skip files over 180 KB. No forward secrecy.
+- The live server is the version before "one phone and one PC per account" and the login code, plus voice for Buzz AI. Those two are in `cloud/src` and tested, but were not deployed yet: ask Kemo first.
 - Mutation testing has not been run.
 - Never tried on a real phone by Claude: the large offline model (2.5 GB), screen sharing between two phones, voice in games.
 - In a packet between phones `g` always means a group. In a request from the page `n` is its number. Use other names for anything new.
