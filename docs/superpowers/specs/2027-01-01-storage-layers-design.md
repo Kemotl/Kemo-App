@@ -1,6 +1,6 @@
 # Storage layers: backups move from Cloudflare to Backblaze to Google Drive
 
-Status: Kemo agreed to the layers, the two triggers and the admin settings, and likes the admin pictures. Steps 2 and 3 are built and tested on the computer. Waiting for Kemo: the Backblaze account, and a clear yes before the live server changes.
+Status: Kemo agreed to the layers, the two triggers and the admin settings, and likes the admin pictures. Steps 2 and 3 are built and tested on the computer. The server is live. Waiting for Kemo: the Backblaze and Google accounts.
 
 ## Why
 The server keeps everything in one SQLite Durable Object. The free plan gives 5 GB per account, and Cloudflare's own page says both 1 GB and 10 GB for one object, so plan for 1 GB. Encrypted backups (up to about 10 MB each) take the most room. This does not raise the daily request and write limits.
@@ -57,7 +57,7 @@ A new Gmail for Buzz, a Backblaze B2 account with a private bucket and a key lim
 - Only the admin can see or change any of this.
 - Older app versions keep working.
 
-## Built so far (not deployed)
+## Built so far (live on the server since 1 January 2027; the app's screen is not published)
 - Google Drive is the third layer. Its key reaches only the files Buzz puts there. Tested against a local stand-in, never yet against Google.
 - `cloud/tools/keys.mjs` takes the keys from Kemo, tries them with a tiny file, and hands them to Cloudflare as secrets. Claude never sees them.
 - The Google project must be set to "In production", not "Testing": in Testing, Google ends the key after 7 days.
