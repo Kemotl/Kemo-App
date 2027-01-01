@@ -30,8 +30,11 @@ Kemo writes casual English, wants the finished thing rather than questions, and 
 |---|---|
 | `dock.js` | Navigation and the bottom menu (one canvas; the user's choice is `S.dock`) |
 | `ai.js`, `story.js`, `more.js` | Buzz AI, the story editor and music, email codes, Google, widgets row |
-| `arena.js` | Live games: `party` connects the phones (WebRTC data channels, one host), then Strike, Tanks, Hockey |
-| `check_games.py`, `check_speed.py`, `shots.py` | Two phones playing, speed on a weak phone, pictures of any screen |
+| `arena.js` | Live games: `party` connects the phones (WebRTC data channels, one host), the list `GAMES3`, the choices `PICKS`, `startGame`, Tanks, Hockey |
+| `kit3.js` | The 3D workshop all games share: models, skies, light, smoke, music |
+| `strike.js`, `play3.js`, `play4.js` | Shooter; Sky Rider and Labyrinth; karts, penalties, tower, snakes, Ludo, Fruit Slash |
+| `check_solo.py`, `check_hockey.py`, `check_monkey.py` | Every game alone from start to end, the puck never stuck, random taps |
+| `check_games.py <dir> fight/move/board`, `check_speed.py`, `shots.py` | Two phones playing, speed on a weak phone, pictures of any screen |
 
 `assets/three/three.js` is a bundle of only the parts of three.js the shooter uses (MIT licence beside it).
 Publishing: update the notes in `build.yml`, then push to the `release` branch. It is released only after every test passes.

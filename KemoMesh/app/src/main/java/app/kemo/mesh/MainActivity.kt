@@ -358,6 +358,16 @@ class MainActivity : ComponentActivity() {
             }
             "song_player" -> { player2 = m.getBoolean("on"); answer(obj("ok" to true)) }
             "song_open" -> { if (Engine.SONG.matches(m.getString("url"))) act { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(m.getString("url")))) }; answer(obj("ok" to true)) }
+            "song_search" -> work.execute { answer(try { Songs.search(m.optString("text"), java.util.Locale.getDefault().country.ifBlank { "eg" }) } catch (x: java.io.IOException) { obj("ok" to false, "error" to "offline") } catch (x: org.json.JSONException) { obj("ok" to false, "error" to "The song search did not answer. Try again.") }) }
+            "song_app" -> {
+                val (pack, page) = Songs.app(m.getString("app"), m.optString("text")) ?: return answer(obj("ok" to false))
+                act { startActivity((if (m.optString("text").isBlank()) packageManager.getLaunchIntentForPackage(pack) else null) ?: Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
+                answer(obj("ok" to true))
+            }
+            "song_clip" -> { // read only when the user comes back from picking a song
+                val t = (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.take(1000).orEmpty()
+                answer(obj("ok" to true, "text" to t.takeIf { Songs.link(it) }))
+            }
             "song_find" -> work.execute { answer(try { Songs.find(m.getString("text")) } catch (x: java.io.IOException) { obj("ok" to false, "error" to "offline") }) }
             "google_open" -> {
                 val state = Crypto.hex(Box.random(16)) // only the answer to this very request is accepted
@@ -620,7 +630,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val HOST = "appassets.androidplatform.net"
-        val SONG_HOSTS = listOf("spotify.com", "spotifycdn.com", "scdn.co")
+        val SONG_HOSTS = listOf("spotify.com", "spotifycdn.com", "scdn.co", "audio-ssl.itunes.apple.com", "mzstatic.com")
         var unlocked = false // kept while the app's process lives, so turning the phone does not ask again
         var leftAt = 0L
         private val wallName = Regex("[\\w-]{1,64}")

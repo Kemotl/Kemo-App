@@ -61,9 +61,9 @@ post=(i,m)=>{if(CH[i].guide)return demoPost(i,m);if(m.k==='text')nat({c:'send',c
 openChat=i=>{if(!CH[i])return;plainOpen(i);nat({c:'open',chat:CH[i].guide?null:i});};
 go=s=>{const was=here;plainGo(s);if(was==='chat'&&s!=='chat')nat({c:'open',chat:null})};
 const isMine=id=>CH[openId]?.msgs.find(m=>m.id===id)?.me;
-AC[2].onclick=()=>{const m=rx.m,i=openId;closeRx();dropMsg(i,m.id);if(!CH[i].guide)nat({c:'remove',id:m.id})};
+AC[2].onclick=()=>{if(!rx)return;const m=rx.m,i=openId;closeRx();dropMsg(i,m.id);if(!CH[i].guide)nat({c:'remove',id:m.id})};
 const copyText=AC[1].onclick,plainReply=AC[0].onclick;
-AC[0].onclick=()=>{const mine=rx.m.me&&CH[openId].group;plainReply();if(mine){quote.who=ME.name;tray()}};
+AC[0].onclick=()=>{if(!rx)return;const mine=rx.m.me&&CH[openId].group;plainReply();if(mine){quote.who=ME.name;tray()}};
 function menuFor(m){$('#rx-fw').hidden=!!CH[openId].guide;$('#rx-ed').hidden=!(m.me&&m.k==='text'&&!CH[openId].guide);const f=m.k==='photo'||m.k==='file';AC[1].style.display=m.k==='sticker'?'none':'';AC[1].innerHTML=ic(f?'down':'copy')+(f?'Save':'Copy');AC[1].onclick=f?async()=>{closeRx();const r=await nat({c:'file_save',id:m.id});toast(r.ok?'Saved to Downloads/Buzz':why(r.error))}:copyText}
 msgs.addEventListener('click',async e=>{if(sup||rx)return;const n=e.target.closest('.pic,.fl');if(!n)return;const pm=CH[openId].msgs.find(x=>x.id===n.closest('.bub').dataset.id);if(pm?.k==='photo')return pm.url||pm.full?openView(pm):toast(xfer(pm));const r=await nat({c:'file_open',id:n.closest('.bub').dataset.id});if(!r.ok)toast(why(r.error))});
 let older=false;msgs.addEventListener('scroll',async()=>{const c=CH[openId];if(older||msgs.scrollTop>60||!c||c.guide||c.end||c.from||!c.msgs.length)return;older=true;const r=await nat({c:'older',chat:openId,before:c.msgs[0].at}),l=(r.msgs||[]).map(msgOf);if(!l.length)c.end=true;else{const h=msgs.scrollHeight;c.msgs.unshift(...l);msgs.prepend(...l.map(bubble));msgs.scrollTop+=msgs.scrollHeight-h}older=false});
@@ -84,7 +84,7 @@ $('#ch-set').onclick=()=>{const c=CH[openId];if(!c||c.guide)return;const s=sheet
 /* ---- edit, forward, search, shared ---- */
 let editing=null;
 function stopEdit(){if(!editing)return;editing=null;inp.value='';tray();micIcon()}
-$('#rx-ed').onclick=()=>{const m=rx.m;closeRx();editing={chat:openId,id:m.id};quote=null;picked=[];inp.value=m.txt;micIcon();const t=$('#tray');t.hidden=false;t.innerHTML=`<span class="m" style="flex:1;min-width:0;border-left:3px solid var(--pop);padding-left:10px"><b>Editing</b><div class="sm mut ell">${esc(m.txt)}</div></span><button class="pill q" id="ex">Cancel</button>`;$('#ex').onclick=stopEdit;inp.focus()};
+$('#rx-ed').onclick=()=>{if(!rx)return;const m=rx.m;closeRx();editing={chat:openId,id:m.id};quote=null;picked=[];inp.value=m.txt;micIcon();const t=$('#tray');t.hidden=false;t.innerHTML=`<span class="m" style="flex:1;min-width:0;border-left:3px solid var(--pop);padding-left:10px"><b>Editing</b><div class="sm mut ell">${esc(m.txt)}</div></span><button class="pill q" id="ex">Cancel</button>`;$('#ex').onclick=stopEdit;inp.focus()};
 const plainSend=send;
 send=()=>{if(!editing)return plainSend();const e=editing,text=inp.value.trim();if(!text)return;stopEdit();nat({c:'edit',id:e.id,text}).then(r=>{if(r.ok)upsert(e.chat,r.msg);else toast(why(r.error))})};
 const openPlain=openChat;openChat=i=>{stopEdit();openPlain(i);if(openId!==i)return;paintWall(i);};
@@ -123,7 +123,7 @@ msgs.addEventListener('pointerdown',e=>{const n=e.target.closest('.bub:not(.typi
 addEventListener('pointermove',e=>{if(!sw||rx)return;const x=e.clientX-sw.x,y=e.clientY-sw.y;if(!sw.on){if(Math.abs(y)>10)sw=null;else if(x>14)sw.on=true;return}sw.d=Math.max(0,Math.min(90,x));sw.n.style.translate=`${sw.d}px 0`});
 function swipeEnd(ok){if(!sw)return;const s=sw;sw=null;s.n.style.translate='';if(!s.on)return;sup=true;setTimeout(()=>sup=false,80);const m=CH[openId]?.msgs.find(x=>x.id===s.n.dataset.id);if(!ok||s.d<60||!m||m.k==='note'||m.k==='call'||CH[openId].guide)return;stopEdit();quote={who:m.me?(CH[openId].group?ME.name:'You'):m.who||CH[openId].name,txt:glimpse({...m,me:0,who:''}).slice(0,80)};tray();inp.focus();if(navigator.vibrate)navigator.vibrate(15)}
 addEventListener('pointerup',()=>swipeEnd(true));addEventListener('pointercancel',()=>swipeEnd(false));
-$('#rx-fw').onclick=()=>{const m=rx.m;closeRx();whoSheet('Forward to',async c=>{const r=await nat({c:'forward',id:m.id,chat:c.id});toast(r.ok?`Sent to ${c.name}`:why(r.error))})};
+$('#rx-fw').onclick=()=>{if(!rx)return;const m=rx.m;closeRx();whoSheet('Forward to',async c=>{const r=await nat({c:'forward',id:m.id,chat:c.id});toast(r.ok?`Sent to ${c.name}`:why(r.error))})};
 function hits(box,list,empty){box.innerHTML=list.length?list.map((m,i)=>`<button class="pick" data-h="${i}"><span class="m"><b class="ell" style="display:block" dir="auto">${esc(m.k==='text'?m.text:m.name)}</b><div class="sm mut">${m.me?'You, ':''}${esc(when(m.at))}</div></span></button>`).join(''):`<p class="mut">${empty}</p>`;
  box.querySelectorAll('[data-h]').forEach(b=>b.onclick=async()=>{const m=list[+b.dataset.h];if(m.k==='text'){try{await navigator.clipboard.writeText(m.text);toast('Copied')}catch(e){toast('Could not copy')}}else{const r=await nat({c:'file_open',id:m.id});if(!r.ok)toast(why(r.error))}})}
 function searchSheet(chat){const s=sheet('Search this chat','<div class="field"><input id="sq" placeholder="Word or file name" aria-label="Search this chat"></div><div id="sr2" style="max-height:45vh;overflow:auto;margin-top:8px"></div>'),q=s.querySelector('#sq'),box=s.querySelector('#sr2');let n=0;q.oninput=async()=>{const k=++n,v=q.value.trim();if(!v){box.innerHTML='';return}const r=await nat({c:'search',chat,q:v});if(k===n)hits(box,r.msgs||[],'Nothing found')};q.focus()}

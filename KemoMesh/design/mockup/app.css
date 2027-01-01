@@ -501,9 +501,11 @@ html:not([data-motion=low]) .stage[class*=look-],html:not([data-motion=low]) #st
 #ai .hello{margin:auto 0;padding:6px 0}
 
 /* ---- games to play live ---- */
-.gcard{position:relative;border-radius:28px;padding:18px;margin-bottom:12px;color:#fff;display:grid;gap:3px;overflow:hidden;text-shadow:0 1px 6px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.28)}
-.gcard>b{font-size:23px}.gcard .pic{position:absolute;right:14px;top:8px;width:auto;height:auto;opacity:.9}.gcard .pic svg{width:66px;height:66px}
-.gcard>div{display:flex;gap:8px;margin-top:12px}.gcard button{flex:1;min-height:46px;border-radius:16px;font-weight:700;background:rgba(8,5,24,.62);border:1px solid rgba(255,255,255,.3);color:#fff}.gcard button+button{background:#fff;color:#15102c;text-shadow:none}
+.ggrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.gcard{position:relative;border-radius:24px;padding:132px 12px 12px;color:#fff;display:grid;gap:2px;align-content:end;overflow:hidden;background-size:100% auto!important;background-position:top;background-repeat:no-repeat;background-color:#0d0826;text-shadow:0 1px 6px rgba(0,0,0,.8);border:1px solid rgba(255,255,255,.28)}
+.gcard::before{content:'';position:absolute;inset:0;background:linear-gradient(transparent 38%,#0d0826 62%)}.gcard:last-child:nth-child(odd){grid-column:1/-1;background-position:0 30%}.gcard>*{position:relative}
+.gcard>b{font-size:18px}.gcard>span{font-size:12.5px;line-height:1.35;min-height:2.7em}
+.gcard>div{display:flex;gap:6px;margin-top:8px}.gcard button{flex:1;min-width:0;min-height:44px;padding:0 4px;border-radius:14px;font-size:13.5px;font-weight:700;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.34);color:#fff}.gcard button+button{background:#fff;color:#15102c;text-shadow:none}
 #games .row>svg{width:20px;height:20px;color:var(--mute)}
 #lobby{position:absolute;inset:0;z-index:29;color:#fff;padding:calc(var(--ti,28px) + 12px) 16px calc(18px + var(--nb,0px));display:flex;flex-direction:column;gap:16px}
 #lobby .top{display:flex;gap:12px;align-items:center}#lobby .rbc,#game3 .rbc{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.5);color:#fff;flex:none}
@@ -548,3 +550,33 @@ html.lg #app .bub:not(.me,.stickerb,.typing){background:var(--lq),rgba(var(--tin
 html.lg #app .bub.me:not(.stickerb){background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 86%,transparent),color-mix(in srgb,var(--a2) 90%,transparent))}
 html.lg #app .big.a{background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 40%,var(--a2)),var(--a2))}
 .sheet .tabs button{padding-left:5px;padding-right:5px;font-size:13px}
+
+/* ---- choices before a game ---- */
+.picks button{display:grid;place-content:center;gap:2px;min-height:50px;flex:1 0 30%;text-align:center}.picks small{font-size:11.5px;font-weight:500;opacity:.8;line-height:1.3}.seg.picks button:has(small){flex:1 0 45%;padding:8px}
+#lobby .picks button{color:#fff}#lobby .picks button.on{background:#fff;color:#15102c}#lobby .lab{margin-top:12px}
+/* ---- shooter, second edition ---- */
+#game3 .nade{right:196px;bottom:calc(76px + var(--nb,0px));width:54px;height:54px}#game3 .nade b{font-size:20px}#game3 .nade::after{content:'';position:absolute;right:5px;top:3px;width:13px;height:13px;border-radius:50%;background:#9ad13a;border:2px solid #20222c}
+#game3 .shout{left:0;right:0;top:24%;text-align:center;font-size:40px;font-weight:800;letter-spacing:.01em;color:#fff;text-shadow:0 0 24px #ff5d86,0 3px 0 rgba(0,0,0,.5);opacity:0}#game3 .shout.small{font-size:25px;text-shadow:0 0 18px #42dbe0,0 2px 0 rgba(0,0,0,.5)}
+#game3 .nums{inset:0;overflow:hidden}#game3 .nums b{position:absolute;font-size:19px;color:#fff;text-shadow:0 1px 3px #000}#game3 .nums .head{color:#ffd166;font-size:25px}
+#game3 .from{left:50%;top:50%;width:190px;height:190px;margin:-95px;opacity:0;background:conic-gradient(from -26deg,rgba(255,40,70,.95),rgba(255,40,70,.95) 52deg,transparent 52deg);mask:radial-gradient(circle,transparent 62%,#000 63%,#000 70%,transparent 71%)}
+#game3 .scope::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at center,transparent 0 min(36vh,36vw),#000 calc(min(36vh,36vw) + 2px));z-index:0}
+#game3 .scope .cross i:nth-child(1),#game3 .scope .cross i:nth-child(2){height:34vmin}#game3 .scope .cross i:nth-child(1){top:-36vmin}#game3 .scope .cross i:nth-child(3),#game3 .scope .cross i:nth-child(4){width:34vmin}#game3 .scope .cross i:nth-child(3){left:-36vmin}
+@media(orientation:landscape){#game3 .nade{right:216px;bottom:58px}}
+/* ---- the other live games ---- */
+#game3 canvas.mini{inset:auto;left:14px;top:calc(var(--ti,28px) + 62px);width:96px;height:96px;border-radius:18px;background:rgba(8,5,24,.45);padding:5px;touch-action:auto}
+#game3 .hint3{left:20px;right:20px;bottom:calc(64px + var(--nb,0px));text-align:center;font-size:18px;font-weight:700;text-shadow:0 1px 8px #000}
+#game3.maze .life{left:50%;translate:-50% 0;bottom:calc(18px + var(--nb,0px))}#game3 .spell b,#game3 .use b{position:absolute;right:-3px;top:-5px;min-width:22px;height:22px;border-radius:99px;background:#fff;color:#15102c;font-size:13px;display:grid;place-items:center}#game3 .spell svg{rotate:none!important}
+#game3.snakes .move{top:0;width:100%}#game3 .board3{left:14px;top:calc(var(--ti,28px) + 62px);display:grid;gap:2px;font-size:12.5px;padding:8px 12px;border-radius:16px;background:rgba(8,5,24,.45)}#game3 .board3 .me{color:#c9f73a;font-weight:800}#game3 .board3 b{margin-inline-start:6px;font-variant-numeric:tabular-nums}
+#game3 .steer{bottom:calc(24px + var(--nb,0px));width:92px;height:92px;border-radius:28px;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.34);pointer-events:auto;touch-action:none}#game3 .steer.l{left:22px}#game3 .steer.r{left:128px}#game3 .steer:active{background:rgba(255,255,255,.4)}#game3 .steer::before{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;border:solid #fff;border-width:5px 0 0 5px;border-radius:5px;translate:-32% -50%;rotate:-45deg}#game3 .steer.r::before{translate:-68% -50%;rotate:135deg}
+#game3 .drift{right:128px;bottom:calc(30px + var(--nb,0px));width:82px;height:82px;font-size:14px;font-weight:800}#game3 .use.empty{opacity:.35}
+#game3 .place{right:20px;top:calc(var(--ti,28px) + 62px);font-size:52px;font-weight:800;line-height:1;font-style:italic;text-shadow:0 3px 0 rgba(0,0,0,.5),0 0 22px #ffb52e}#game3 .place small{font-size:22px;font-style:normal}
+#game3 .dots3{left:0;right:0;top:calc(var(--ti,28px) + 64px);display:flex;justify-content:center;gap:22px}#game3 .dots3 div{display:flex;align-items:center;gap:5px;padding:7px 11px;border-radius:99px;background:rgba(8,5,24,.5);font-size:13px;font-weight:700}#game3 .dots3 span{max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#game3 .dots3 i{width:11px;height:11px;border-radius:50%;border:2px solid rgba(255,255,255,.6)}#game3 .dots3 i.g{background:#4dff88;border-color:#4dff88}#game3 .dots3 i.x{background:#ff4d5e;border-color:#ff4d5e}
+#game3.ludo{background:linear-gradient(#241a52,#0e0a26)}
+@media(orientation:landscape){#game3 canvas.mini,#game3 .board3{top:64px;left:20px}#game3 .drift{right:150px;bottom:26px}#game3 .place{top:62px;right:24px}#game3 .dots3{top:12px}#game3.kart .use{bottom:26px}}
+/* ---- picking a song ---- */
+.apps2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.songs{height:min(38vh,320px);overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;margin-top:8px}.songs>p{display:block;margin:0;padding:6px 4px}.srow+.srow{margin-top:4px}
+.srow{display:flex;align-items:center;gap:6px;min-width:0}.pick2{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px;border-radius:14px;text-align:start;color:inherit}.pick2:active{background:rgba(255,255,255,.14)}.pick2 .m{display:grid;min-width:0;flex:1}
+.pick2 .art{width:48px;height:48px;border-radius:10px;overflow:hidden;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.14)}.pick2 .art img{width:100%;height:100%;object-fit:cover}
+.hear{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;flex:none;color:inherit;background:rgba(255,255,255,.14)}.hear.on{background:var(--a);color:#fff}
+.more2{margin-top:10px}.more2 summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}.more2[open]{display:grid;gap:8px}.more2 .big{margin-top:8px}
+#story .song.full{top:calc(var(--ti,20px) + 98px);background:#fff;color:#15102c;min-height:44px;font-weight:700}

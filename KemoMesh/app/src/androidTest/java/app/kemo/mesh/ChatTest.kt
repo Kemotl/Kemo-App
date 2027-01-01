@@ -380,6 +380,21 @@ class ChatTest {
         assertEquals("https://play.anghami.com/song/1234", Songs.clean("https://play.anghami.com/song/1234?refer=x"))
         assertNull(Songs.clean("https://open.spotify.com/playlist/4uLU6hMCjMI75M1A2tKUQC"))
 
+        // the song list: only what can be heard, each once, and only from Apple's music servers
+        val piece = "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/5e/df/09/5edf0981/mzaf_17144740537777531434.plus.aac.p.m4a"
+        fun track(name: String, url: String?, art: String = "https://is1-ssl.mzstatic.com/image/thumb/Music69/v4/31/dj.jpg/100x100bb.jpg") = obj("trackName" to name, "artistName" to "Amr Diab", "previewUrl" to url, "artworkUrl100" to art)
+        val found = Songs.list(obj("results" to org.json.JSONArray(listOf(track("Tamly Maak", piece), track("tamly maak", piece), track("No sound", null), track("Elsewhere", "https://evil.example/a.m4a"), track("Odd cover", piece, "https://evil.example/a.jpg")))))
+        assertEquals(listOf("Tamly Maak", "Odd cover"), (0 until found.length()).map { found.getJSONObject(it).getString("name") })
+        assertNull(found.getJSONObject(1).str("art"))
+        assertEquals(0, Songs.list(obj("results" to null)).length())
+        assertTrue(Engine.SONG.matches(piece))
+        assertFalse(Engine.SONG.matches("https://evil.example/itunes-assets/aaaaaaaaaaaaaa.m4a"))
+        assertEquals("com.anghami" to "https://play.anghami.com/search/%D8%AA%D9%85%D9%84%D9%8A%20%D9%85%D8%B9%D8%A7%D9%83", Songs.app("anghami", "تملي معاك"))
+        assertEquals("com.spotify.music" to "https://open.spotify.com/", Songs.app("spotify", ""))
+        assertNull(Songs.app("other", "x"))
+        a.ok("c" to "story_add", "text" to "a piece", "song" to piece, "title" to "Tamly Maak")
+        until("the story with a piece of a song") { (0 until b.stories().length()).any { b.stories().getJSONObject(it).str("song") == piece } }
+
         // the home screen: what I sent and its state; a locked chat hides its words
         a.say(b.space, "secret plan")
         until("it to arrive") { "secret plan" in b.texts(a.space) }

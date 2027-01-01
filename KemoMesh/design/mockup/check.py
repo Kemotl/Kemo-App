@@ -158,6 +158,9 @@ async def media(b):
     await p.click("#dock [data-tab=me]"); await p.wait_for_timeout(700); await p.click("#retour"); await p.wait_for_timeout(1200); ok("tour can be replayed", await p.is_visible("#tour .cardt")); await p.click("#tour [data-x]"); await p.wait_for_timeout(500); ok("tour can be skipped", await p.is_hidden("#tour"))
     await p.click("#dock [data-tab=me]"); await p.wait_for_timeout(700); await p.click("#out"); await p.wait_for_timeout(700); ok("sign out", await here(p) == "sign")
     dead = await p.evaluate("""()=>$$('button').filter(b=>!b.onclick&&!b.closest('[data-go],[data-chat],[data-ring],#dock,#dockpane,#chat,#reqs,.req')&&!['micb'].includes(b.id)&&!b.classList.contains('grab')&&!b.classList.contains('re')).map(b=>b.id||b.textContent.trim()||b.getAttribute('aria-label'))""")
+    # this page is the prototype; some buttons get their work only in the app, from the app's own scripts
+    wired = "".join((Path(__file__).parent / f).read_text(encoding="utf-8") for f in ("native.js", "more.js", "ai.js", "story.js"))
+    dead = [b for b in dead if f"'#{b}'" not in wired]
     ok("no dead buttons", not dead, dead)
     await p.close()
 

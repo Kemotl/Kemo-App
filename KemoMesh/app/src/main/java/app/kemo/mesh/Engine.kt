@@ -1499,7 +1499,7 @@ class Engine(
         const val HISTORY = 100
         private const val STORY = 200_000
         /** The only song links that are kept; anything else in a story is dropped. */
-        val SONG = Regex("https://(open\\.spotify\\.com/track/[A-Za-z0-9]{10,30}|play\\.anghami\\.com/song/[0-9]{1,15})")
+        val SONG = Regex("https://(open\\.spotify\\.com/track/[A-Za-z0-9]{10,30}|play\\.anghami\\.com/song/[0-9]{1,15}|audio-ssl\\.itunes\\.apple\\.com/itunes-assets/[A-Za-z0-9/_.-]{10,220}\\.m4a)")
         private val LOOK = Regex("[a-z]{2,12}")
         const val ONCE = "View once photo"
         private const val DAY = 24 * 3600_000L
