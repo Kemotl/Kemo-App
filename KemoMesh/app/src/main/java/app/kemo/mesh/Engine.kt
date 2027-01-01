@@ -924,7 +924,10 @@ class Engine(
             val done = "ghist:${g.id}:${x.pub}"
             if (again) db.set(done, null) else if (db.get(done) != null) continue
             val id = contactId(x.pub)
-            db.queue("h${g.id.take(20)}-${id.take(32)}", id, Packet(obj("t" to "ghist", "g" to g.id)).bytes())
+            // One question per member waits at a time. After the group was lost it must be a new one: the last may already be answered.
+            val name = "h${g.id.take(20)}-${id.take(24)}"
+            if (again) db.done(name)
+            db.queue(if (again) name + "-" + UUID.randomUUID().toString().take(6) else name, id, Packet(obj("t" to "ghist", "g" to g.id)).bytes())
         }
         pump()
     }
