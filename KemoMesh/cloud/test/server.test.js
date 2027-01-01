@@ -562,6 +562,28 @@ test('only the admin sees the accounts, posts news and gives a lost account back
 const said = (content, tool) => [200, { choices: [{ message: tool ? { content: null, tool_calls: [{ function: { name: tool[0], arguments: JSON.stringify(tool[1]) } }] } : { content } }] }];
 const me = (text) => ({ turns: [{ who: 'me', text }] });
 
+test('Buzz AI hears a voice: the words become the question, and the phone is told what was heard', async () => {
+  const ai = await fakeService(({ model, input }) => {
+    if (model.includes('whisper')) return [200, { text: { AAAA: ' draw a cat ', BBBB: ' ezayak ' }[input.audio] ?? '  ' }];
+    if (model.includes('flux')) return [200, { image: '/9j/' }];
+    const text = input.messages.findLast((m) => m.role === 'user').content;
+    return text.includes('draw') ? said(null, ['make_image', { prompt: text }]) : said(`heard ${text}`);
+  });
+  const own = await startServer({ vars: { ...vars(), AI_TEST_URL: ai.url } });
+  try {
+    const p = await new Phone(own).register(name('talker'));
+    const a = await p.ai({ ...me(''), voice: 'BBBB' });
+    assert.deepEqual([a.text, a.heard, a.left.chats], ['heard ezayak', 'ezayak', 79]);
+    const pic = await p.ai({ ...me(''), voice: 'AAAA' });
+    assert.deepEqual([pic.heard, pic.image.length], ['draw a cat', 3]);
+    const calls = ai.got.length;
+    assert.deepEqual(await p.ai({ ...me(''), voice: 'CCCC' }), { error: 'ai_unheard' }); // silence is not a question
+    assert.equal(ai.got.length, calls + 1);
+    for (const voice of ['"><script>', 5, '']) assert.deepEqual(await p.ai({ ...me(''), voice }), { error: 'bad_request' });
+    assert.equal((await p.ai(me('typed'))).heard, undefined);
+  } finally { await own.stop(); ai.close(); }
+});
+
 test('Buzz AI answers, draws, sees pictures, and refuses what it should', async () => {
   const jpg = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]);
   const ai = await fakeService(({ model, input }) => {

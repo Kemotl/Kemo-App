@@ -7,6 +7,7 @@ http.createServer(async (req, res) => {
   const { model, input } = JSON.parse(body);
   res.setHeader('content-type', 'application/json');
   if (model.includes('flux')) return res.end(JSON.stringify({ image: jpg }));
+  if (model.includes('whisper')) return res.end(JSON.stringify({ text: ' hello from my voice ' }));
   const last = input.messages.findLast((m) => m.role === 'user').content;
   const text = typeof last === 'string' ? last : last[0].text;
   res.end(JSON.stringify({ choices: [{ message: text.startsWith('draw') ? { content: null, tool_calls: [{ function: { name: 'make_image', arguments: JSON.stringify({ prompt: text }) } }] } : { content: `**You said** ${text}` } }] }));

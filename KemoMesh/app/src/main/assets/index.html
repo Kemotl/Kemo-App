@@ -843,6 +843,11 @@ html.lg #app .big.a{background:var(--lq),linear-gradient(160deg,color-mix(in srg
 #bro[hidden]{display:none}
 .brn{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:14px;border-radius:20px;background:rgba(var(--edge),.1);margin-bottom:9px}.brn .m{flex:1;min-width:180px}.brn.on{box-shadow:inset 0 0 0 2px var(--pop)}.brn .bar{width:100%}.brn .warn{color:#ffb7a8}
 #ai .top .rb+.rb{margin-inline-start:8px}
+/* ---- talking to the AI ---- */
+#ai-bar>form{min-width:0;max-width:100%;box-sizing:border-box}#ai-bar{grid-template-columns:minmax(0,1fr)}
+#ai form [hidden]{display:none}#ai .air{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 6px}#ai .air .dot{width:11px;height:11px;border-radius:50%;background:#f0294d;flex:none}#ai .air time{font-variant-numeric:tabular-nums;font-weight:700}
+.lv3{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:3px;height:30px;overflow:hidden}.lv3 i{flex:none;width:3.5px;height:100%;border-radius:3px;background:var(--pop);scale:1 .08}
+.saidb{display:flex;gap:9px;align-items:center;min-height:40px;padding:0 12px 0 8px;margin:-3px 0 2px -5px;border-radius:99px;background:rgba(255,255,255,.2);color:inherit;font-weight:700}.saidb svg{width:20px;height:20px}
 
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
@@ -2418,7 +2423,7 @@ const GAMES={
 
 /* ---------------- Buzz AI: chat, pictures, search ----------------
    The server answers with free models. What is written here is read by that server, unlike chats between friends, and the screen says so. */
-Object.assign(WHY,{ai_resting:'Buzz AI used all its free answers for today. It wakes up again at midnight, London time.',ai_no_chats:'You used your questions for today. More tomorrow.',ai_no_images:'You made your pictures for today. More tomorrow. You can still chat.',ai_busy:'One moment, I am still answering.',ai_failed:'That did not work. Try again.',ai_refused:'I cannot make that picture. Try describing something else.',ai_off:'Buzz AI is not switched on yet.',bad_request:'I could not read that. Try again.',too_big:'That picture is too large.',login_first:'Log in with an email to use Buzz AI.',no_room:'Not enough free space on this phone.',damaged:'The download was damaged. Try again.',brain_failed:'The AI on this phone could not answer. Try again.',brain_memory:'This phone did not have enough free memory. Close other apps and try again.',no_brain:'Download the AI for this phone first.'});
+Object.assign(WHY,{ai_resting:'Buzz AI used all its free answers for today. It wakes up again at midnight, London time.',ai_no_chats:'You used your questions for today. More tomorrow.',ai_no_images:'You made your pictures for today. More tomorrow. You can still chat.',ai_busy:'One moment, I am still answering.',ai_failed:'That did not work. Try again.',ai_refused:'I cannot make that picture. Try describing something else.',ai_off:'Buzz AI is not switched on yet.',bad_request:'I could not read that. Try again.',too_big:'That picture is too large.',login_first:'Log in with an email to use Buzz AI.',ai_unheard:'I could not hear any words. Try again, a little closer.',voice_offline:'Talking to the AI needs the internet. You can type instead.',no_room:'Not enough free space on this phone.',damaged:'The download was damaged. Try again.',brain_failed:'The AI on this phone could not answer. Try again.',brain_memory:'This phone did not have enough free memory. Close other apps and try again.',no_brain:'Download the AI for this phone first.'});
 const ai={log:[],busy:false,mode:'chat',style:'',pic:null,ready:false};
 const AI_STYLES=[['','Free'],['photo','Photo'],['anime','Anime'],['glass','Glass'],['cartoon','3D cartoon'],['pixel','Pixel'],['paint','Painting']];
 const AI_START=[['عايز فكرة خروجة حلوة وببلاش','chat'],['Draw a neon city on the moon','image'],['ezay azaker mn 8er ma azh2?','chat'],['آخر أخبار الفضاء','web']];
@@ -2429,7 +2434,7 @@ aiS.innerHTML=`<div class="top"><h1>Buzz AI</h1><button class="rb glass" id="ai-
  <div id="ai-bar"><div class="chips" role="radiogroup" aria-label="What Buzz AI should do">${[['chat','Chat','chat'],['image','Draw','brush'],['web','Search','search']].map(m=>`<button role="radio" data-m="${m[0]}">${ic(P[m[2]]?m[2]:'spark')}${m[1]}</button>`).join('')}</div>
  <div class="chips" id="ai-styles" role="radiogroup" aria-label="Picture style" hidden>${AI_STYLES.map(s=>`<button role="radio" data-s="${s[0]}">${s[1]}</button>`).join('')}</div>
  <div id="ai-pic" hidden></div>
- <form class="glass"><button type="button" class="ic" id="ai-add" aria-label="Show Buzz AI a picture">${ic('image')}</button><textarea rows="1" maxlength="4000" dir="auto" aria-label="Message to Buzz AI"></textarea><button class="ic go" aria-label="Send">${ic('send')}</button></form></div>`;
+ <form class="glass"><button type="button" class="ic" id="ai-add" aria-label="Show Buzz AI a picture">${ic('image')}</button><textarea rows="1" maxlength="4000" dir="auto" aria-label="Message to Buzz AI"></textarea><div class="air" hidden><i class="dot"></i><time>0:00</time><span class="lv3"></span></div><button type="button" class="ic go" id="ai-mic" aria-label="Talk to Buzz AI">${ic('mic')}</button><button class="ic go" id="ai-send" aria-label="Send" hidden>${ic('send')}</button></form></div>`;
 const aiIn=aiS.querySelector('textarea'),aiLog=$('#ai-log');
 
 /* the few marks a model writes, turned into real elements; everything else stays plain text */
@@ -2439,6 +2444,7 @@ function rich(t){const inline=s=>esc(s).replace(/`([^`\n]+)`/g,'<code>$1</code>'
 const aiPic=i=>`/media/${i}?type=image/jpeg`;
 function aiNode(m,k){const d=mk('div','aim '+(m.who==='me'?'mine':'its'));
  if(m.seen)d.insertAdjacentHTML('beforeend',`<img class="seen" src="${m.seen}" alt="The picture you sent">`);
+ if(m.said)d.insertAdjacentHTML('beforeend',`<button class="saidb" data-play="1" aria-label="Play what I said">${ic('play')}<span>${mmss(m.said)}</span></button>`);
  if(m.text)d.insertAdjacentHTML('beforeend',m.who==='me'?`<p dir="auto">${esc(m.text)}</p>`:rich(m.text));
  if(m.image)d.insertAdjacentHTML('beforeend',`<button class="made" data-open="${m.image}"><img src="${aiPic(m.image)}" alt="${esc(m.prompt||'Picture made by Buzz AI')}"></button>`);
  if(m.found?.length)d.insertAdjacentHTML('beforeend',`<div class="src"><p class="sm mut">In your chats</p>${m.found.map(x=>`<button data-chat="${esc(x.chat)}" data-mid="${esc(x.id)}" dir="auto"><b>${esc(x.me?'You':x.who||'')}</b> ${esc(x.text)}</button>`).join('')}</div>`);
@@ -2447,21 +2453,21 @@ function aiNode(m,k){const d=mk('div','aim '+(m.who==='me'?'mine':'its'));
  if(m.sources?.length)d.insertAdjacentHTML('beforeend',`<div class="src">${m.sources.map(s=>`<button data-url="${esc(s.url)}" dir="auto">${esc(s.title)}</button>`).join('')}</div>`);
  if(m.who==='ai'&&!m.bad)d.insertAdjacentHTML('beforeend',`<div class="act">${m.image?`<button data-a="send">${ic('send')}Send</button><button data-a="story">${ic('image')}Story</button><button data-a="save">${ic('down')}Save</button>`:`<button data-a="copy">${ic('copy')}Copy</button><button data-a="fwd">${ic('send')}Send to a friend</button>`}</div>`);
  if(m.bad)d.classList.add('bad');d.dataset.k=k;return d}
-function aiDraw(){const e=!ai.log.length;aiLog.innerHTML=e?`<div class="hello"><span class="orb">${ic('spark')}</span><h2>What do you need?</h2><p class="mut">Ask in Egyptian, Franco or English. I can draw, look at your pictures, and search. Free, with a daily limit.</p>${AI_START.map((s,i)=>`<button class="glass" data-start="${i}" dir="auto">${esc(s[0])}</button>`).join('')}<p class="sm mut">To answer you, Buzz AI's server reads what you send it here. It never sees your chats with friends. It can be wrong, so check what matters.</p></div>`:'';
+function aiDraw(){const e=!ai.log.length;aiLog.innerHTML=e?`<div class="hello"><span class="orb">${ic('spark')}</span><h2>What do you need?</h2><p class="mut">Ask in Egyptian, Franco or English. Type or talk. I can draw, look at your pictures, and search. Free, with a daily limit.</p>${AI_START.map((s,i)=>`<button class="glass" data-start="${i}" dir="auto">${esc(s[0])}</button>`).join('')}<p class="sm mut">To answer you, Buzz AI's server reads what you send it here. It never sees your chats with friends. It can be wrong, so check what matters.</p></div>`:'';
  if(e){aiLog.scrollTop=0;return}aiLog.append(...ai.log.map(aiNode));aiEnd()}
 const aiEnd=()=>{aiLog.scrollTop=1e7};
-const aiKeep=()=>{ai.log=ai.log.slice(-60);nat({c:'ai_log',log:ai.log.map(({seen,...m})=>m)})};
+const aiKeep=()=>{ai.log=ai.log.slice(-60);nat({c:'ai_log',log:ai.log.map(({seen,said,url,...m})=>m).filter(m=>m.who!=='me'||m.text)})};
 function aiMode(m,s){ai.mode=m;if(s!==undefined)ai.style=s;aiS.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-checked',b.dataset.m===m));aiS.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-checked',b.dataset.s===ai.style));$('#ai-styles').hidden=m!=='image';aiIn.placeholder={chat:'Ask anything',image:'Describe the picture',web:'What should I look for?'}[m]}
-function aiGrow(){aiIn.style.height='auto';aiIn.style.height=Math.min(130,aiIn.scrollHeight)+'px'}
-function aiShow(){const p=$('#ai-pic');p.hidden=!ai.pic;p.innerHTML=ai.pic?`<img src="${ai.pic}" alt="Picture to ask about"><button class="ic" aria-label="Remove the picture">${ic('x')}</button>`:'';if(ai.pic)p.querySelector('button').onclick=()=>{ai.pic=null;aiShow()}}
+function aiGrow(){const t=!!aiIn.value.trim()||!!ai.pic;$('#ai-send').hidden=!t;$('#ai-mic').hidden=t;aiIn.style.height='auto';aiIn.style.height=Math.min(130,aiIn.scrollHeight)+'px'}
+function aiShow(){const p=$('#ai-pic');p.hidden=!ai.pic;p.innerHTML=ai.pic?`<img src="${ai.pic}" alt="Picture to ask about"><button class="ic" aria-label="Remove the picture">${ic('x')}</button>`:'';if(ai.pic)p.querySelector('button').onclick=()=>{ai.pic=null;aiShow()};aiGrow()}
 /* a small copy is enough to understand a picture, and it fits in one message */
 async function smallCopy(url,side=768,max=150000){const i=new Image();i.src=url;await i.decode();const k=Math.min(1,side/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);for(const q of[.8,.65,.5,.35]){const d=c.toDataURL('image/jpeg',q);if(d.length<max)return d}return c.toDataURL('image/jpeg',.2)}
 
-async function aiAsk(text,o={}){text=text.trim();const pic=o.pic??ai.pic;if(ai.busy)return toast(WHY.ai_busy);if(!text&&!pic)return;
- const mine={who:'me',text,seen:pic||undefined};if(!ai.log.length)aiLog.innerHTML='';ai.log.push(mine);aiLog.append(aiNode(mine,ai.log.length-1));ai.pic=null;aiShow();
+async function aiAsk(text,o={}){text=text.trim();const pic=o.pic??ai.pic;if(ai.busy)return toast(WHY.ai_busy);if(!text&&!pic&&!o.voice)return;
+ const mine={who:'me',text,seen:pic||undefined,said:o.voice?.secs,url:o.voice?.url};if(!ai.log.length)aiLog.innerHTML='';ai.log.push(mine);aiLog.append(aiNode(mine,ai.log.length-1));ai.pic=null;aiShow();
  const mode=pic?'chat':o.mode||ai.mode,wait2=mk('div','aim its thinking',mode==='image'?'<span class="paint"></span><p>Drawing...</p>':mode==='web'?'<i></i><i></i><i></i><p>Looking it up...</p>':'<i></i><i></i><i></i>');aiLog.append(wait2);aiEnd();ai.busy=true;aiS.classList.add('busy');
- const turns=ai.log.filter(m=>!m.bad).slice(-12).map(m=>({who:m.who,text:m.text||(m.image?`(I drew: ${m.prompt||'a picture'})`:'(a picture)')})),n=id()+id();
- const r=await aiAnswer({c:'ai',id:n,turns,mode,style:ai.style,image:pic?.split(',')[1]},text,wait2);ai.busy=false;aiS.classList.remove('busy');wait2.remove();
+ const turns=ai.log.filter(m=>!m.bad&&(m===mine||m.text||m.image||m.seen)).slice(-12).map(m=>({who:m.who,text:m.text||(m.said?'':m.image?`(I drew: ${m.prompt||'a picture'})`:'(a picture)')})),n=id()+id();
+ const r=await aiAnswer({c:'ai',id:n,turns,mode,style:ai.style,image:pic?.split(',')[1],voice:o.voice?.data},text,wait2);if(r.heard){mine.text=r.heard;aiLog.querySelector(`.mine[data-k="${ai.log.indexOf(mine)}"]`)?.replaceWith(aiNode(mine,ai.log.indexOf(mine)))}ai.busy=false;aiS.classList.remove('busy');wait2.remove();
  const m=r.ok?{who:'ai',text:r.text||(r.image?'':'...'),image:r.image,prompt:r.prompt,sources:r.sources,found:r.found,local:r.local}:{who:'ai',text:why(r.error),bad:true,offer:r.offer};
  ai.log.push(m);const d=aiNode(m,ai.log.length-1);aiLog.append(d);an(d,[{translate:'0 24px',opacity:0},{translate:'0 0',opacity:1}],{duration:460});aiEnd();d.querySelector('img')?.addEventListener('load',aiEnd,{once:true});aiKeep();if(r.left)ai.left=r.left;return m}
 /* ---- without internet: a model that was downloaded once answers on this phone, and searching looks through your own chats ---- */
@@ -2472,7 +2478,7 @@ function unfranco(t){const words=t.split(/(\s+|[.,!?؟]+)/),latin=words.filter(w
  const two={sh:'ش',ch:'تش',kh:'خ',gh:'غ',th:'ث',aa:'ا',ee:'ي',oo:'و',ou:'و'},one={a:'ا',b:'ب',c:'ك',d:'د',f:'ف',g:'ج',h:'ه',i:'ي',j:'ج',k:'ك',l:'ل',m:'م',n:'ن',o:'و',p:'ب',q:'ق',r:'ر',s:'س',t:'ت',u:'و',v:'ف',w:'و',x:'كس',y:'ي',z:'ز',2:'ق',3:'ع',5:'خ',6:'ط',7:'ح',8:'غ',9:'ص'};
  const turn=w=>{let s=low(w);if(!/[a-z]/.test(s))return w;if(FRANCO[s])return FRANCO[s];let head='';if(/^el(?=..)/.test(s)&&!FRANCO[s]){head='ال';s=s.slice(2);if(FRANCO[s])return head+FRANCO[s]}let o='';for(let i=0;i<s.length;i++){const p=two[s.slice(i,i+2)];if(p){o+=p;i++;continue}const c=s[i],first=!i;if(c==='e'){o+=first&&!head?'ا':i===s.length-1?'ي':'';continue}if(c==='a'&&i===s.length-1&&i>1){o+='ا';continue}if(c==='a'&&!first&&i<s.length-2&&!/[aeiouy]/.test(s[i+2]||'')&&/[a-z\d]/.test(s[i+2]||'')){continue}o+=one[c]??c}return head+o};return words.map(turn).join('').replace(/(^|\s)ل\s+(?=[ء-ي])/g,'$1ل').replace(/\?/g,'؟')}
 const BRAINS={smart:['Smart','Arabic, Franco and English. For strong phones',5400],light:['Light','English only. Smaller and faster',2600]};let brain={list:[]},brainWait=null;
-async function aiAnswer(q,text,box){const only=kept('brainonly',false)&&brain.ready&&q.mode!=='image'&&!q.image,r=only?{ok:false,error:'offline'}:cloudOn||!hasOnline?await tryAi(q):{ok:false,error:'offline'};
+async function aiAnswer(q,text,box){if(q.voice){const r=cloudOn?await tryAi(q):{ok:false,error:'offline'};return r.error==='offline'?{...r,error:'voice_offline'}:r}const only=kept('brainonly',false)&&brain.ready&&q.mode!=='image'&&!q.image,r=only?{ok:false,error:'offline'}:cloudOn||!hasOnline?await tryAi(q):{ok:false,error:'offline'};
  if(r.ok||q.mode==='image'||q.image||!['offline','connecting','login_first','ai_resting','ai_no_chats'].includes(r.error))return r.ok||r.error!=='offline'?r:{...r,error:q.mode==='image'?'draw_offline':'look_offline'};
  const found=q.mode==='web'?(await nat({c:'find_all',q:text})).list||[]:null;brain=await nat({c:'brain',do:'state'});
  if(!brain.ready){if(found?.length)return{ok:true,text:'No internet, so I looked in your own chats.',found};return{...r,error:r.error==='offline'||r.error==='connecting'?found?'none_offline':'no_net':r.error,offer:brain.able!==false}}
@@ -2491,9 +2497,18 @@ async function tryAi(q){if(!hasOnline)return{ok:false,error:'login_first'};for(l
 
 aiS.querySelector('form').onsubmit=e=>{e.preventDefault();const t=aiIn.value;if(ai.busy)return toast(WHY.ai_busy);aiIn.value='';aiGrow();aiAsk(t)};
 aiIn.oninput=aiGrow;
+/* ---- talking to the AI: one tap starts, the next one sends. What was said is turned into words on the server and shown, so a mistake is seen ---- */
+const aiTalk={src:null,t0:0,raf:0,opening:false,
+ look(on){const f=aiS.querySelector('form');f.classList.toggle('talking',on);aiIn.hidden=on;f.querySelector('.air').hidden=!on;const a=$('#ai-add'),m=$('#ai-mic');a.innerHTML=ic(on?'x':'image');a.setAttribute('aria-label',on?'Cancel the recording':'Show Buzz AI a picture');m.innerHTML=ic(on?'send':'mic');m.setAttribute('aria-label',on?'Send what I said':'Talk to Buzz AI')},
+ async start(){if(ai.busy)return toast(WHY.ai_busy);if(!cloudOn)return toast(WHY.voice_offline);if(!hasOnline)return toast(WHY.login_first);if(this.src||this.opening)return;this.opening=true;const s=await openMic();this.opening=false;if(!s)return;if(here!=='ai')return void s.stop();this.src=s;this.t0=performance.now();this.look(true);if(navigator.vibrate)navigator.vibrate(12);const b=aiS.querySelector('.lv3'),t=aiS.querySelector('.air time');b.innerHTML='<i></i>'.repeat(26);const l=[...b.children];let at=0;
+  const tick=n=>{if(this.src!==s)return;const secs=(n-this.t0)/1000;if(n-at>90){at=n;t.textContent=mmss(Math.max(0,secs));const v=s.level();for(let i=0;i<l.length-1;i++)l[i].style.scale=l[i+1].style.scale;l.at(-1).style.scale=`1 ${v.toFixed(2)}`}if(secs>=45)return this.stop(true);this.raf=requestAnimationFrame(tick)};this.raf=requestAnimationFrame(tick)},
+ async stop(send){const s=this.src;if(!s)return;this.src=null;cancelAnimationFrame(this.raf);const secs=(performance.now()-this.t0)/1000;this.look(false);const blob=await s.stop();if(!send)return;if(secs<.7)return toast('Tap, talk, then tap again to send');const data=(await new Promise(d=>{const r=new FileReader();r.onload=()=>d(r.result);r.readAsDataURL(blob)})).split(',')[1];aiAsk('',{voice:{data,secs,url:URL.createObjectURL(blob)},mode:ai.mode})}};
+$('#ai-mic').onclick=()=>aiTalk.src?aiTalk.stop(true):aiTalk.start();document.addEventListener('visibilitychange',()=>{if(document.hidden)aiTalk.stop(false)});let aiHeard=null;
+function aiPlay(k){const m=ai.log[k];if(aiHeard&&!aiHeard.paused){aiHeard.pause();return}if(!m?.url)return;aiHeard=new Audio(m.url);aiHeard.play().catch(()=>toast('That recording could not play'))}
 /* while typing, the menu below makes room */
 aiIn.onfocus=()=>$('#app').classList.add('typing');aiIn.onblur=()=>setTimeout(()=>{if(document.activeElement!==aiIn)$('#app').classList.remove('typing')},120);
 aiS.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.play)return aiPlay(+t.closest('.aim').dataset.k);
  if(t.dataset.m)return aiMode(t.dataset.m);if(t.dataset.s!==undefined)return aiMode('image',t.dataset.s);
  if(t.dataset.start!==undefined){const[s,m]=AI_START[+t.dataset.start];aiMode(m);return aiAsk(s)}
  if(t.dataset.url)return nat({c:'link_open',url:t.dataset.url});
@@ -2507,10 +2522,10 @@ aiS.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)
  if(t.dataset.a==='send')sendPicture(m.image);
  if(t.dataset.a==='story')storyEditor({photo:aiPic(m.image)})});
 $('#ai-new').onclick=()=>{if(!ai.log.length)return;const s=sheet('Clear this chat?','<p class="mut" style="margin-bottom:14px">What you and Buzz AI said is removed from this phone, with its pictures. Pictures you saved or sent stay.</p><button class="big a" id="cy">Clear</button><button class="big q" id="cn" style="margin-top:8px">Keep it</button>');s.querySelector('#cn').onclick=()=>closeSheet();s.querySelector('#cy').onclick=()=>{nat({c:'ai_drop',ids:ai.log.map(m=>m.image).filter(Boolean)});ai.log=[];aiKeep();aiDraw();closeSheet()}};
-$('#ai-add').onclick=()=>{wantFace=async f=>{try{ai.pic=await smallCopy(`/media/${f.token}?type=${encodeURIComponent(f.mime)}`);aiMode('chat');aiShow();aiIn.focus()}catch(x){toast('That picture could not be used')}};nat({c:'pick',kind:'avatar'})};
+$('#ai-add').onclick=()=>{if(aiTalk.src)return aiTalk.stop(false);wantFace=async f=>{try{ai.pic=await smallCopy(`/media/${f.token}?type=${encodeURIComponent(f.mime)}`);aiMode('chat');aiShow();aiIn.focus()}catch(x){toast('That picture could not be used')}};nat({c:'pick',kind:'avatar'})};
 const sendPicture=i=>whoSheet('Send to',async c=>{const p=await nat({c:'ai_use',id:i});if(!p.ok)return toast(why(p.error));const r=await nat({c:'media',chat:c.id,id:id()+id(),token:p.token});toast(r.ok?`Sent to ${c.name}`:why(r.error))});
 function openPicture(i){const d=mk('div','',`<img src="${aiPic(i)}" alt="Picture made by Buzz AI">`);d.id='bigface';d.className='whole';d.onclick=()=>d.remove();$('#app').append(d);an(d,[{opacity:0},{opacity:1}],{duration:160})}
-const aiGo=go;go=s=>{aiGo(s);if(s==='ai'&&!ai.ready){ai.ready=true;nat({c:'ai_log'}).then(r=>{ai.log=(r.log||[]).concat(ai.log);aiDraw()})}};
+const aiGo=go;go=s=>{if(s!=='ai')aiTalk.stop(false);aiGo(s);if(s==='ai'&&!ai.ready){ai.ready=true;nat({c:'ai_log'}).then(r=>{ai.log=(r.log||[]).concat(ai.log);aiDraw()})}};
 aiMode('chat','');
 
 /* ---- a message in a chat can be handed to Buzz AI. Only that one message is sent, and only after this tap ---- */

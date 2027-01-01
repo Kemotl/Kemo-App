@@ -389,6 +389,8 @@ class ChatTest {
         val turns = { t: String -> org.json.JSONArray().put(obj("who" to "me", "text" to t)) }
         val said = a.ok("c" to "ai", "id" to "q1", "turns" to turns("hello"), "mode" to "chat")
         assertEquals("**You said** hello", said.getString("text"))
+        val spoken = a.ok("c" to "ai", "id" to "q5", "turns" to turns(""), "mode" to "chat", "voice" to "AAAA")
+        assertEquals(listOf("hello from my voice", "**You said** hello from my voice"), listOf(spoken.getString("heard"), spoken.getString("text")))
         val art = a.ok("c" to "ai", "id" to "q2", "turns" to turns("draw a cat"), "mode" to "chat")
         assertEquals("ai_q2", art.getString("image"))
         assertEquals(11, art.getJSONObject("left").getInt("images"))

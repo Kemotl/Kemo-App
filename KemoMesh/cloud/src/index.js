@@ -10,7 +10,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { newChallenge, ownsKey, googleAccount } from './identity.js';
 import { googlePage } from './google.js';
-import { AiError, readQuestion, answer } from './ai.js';
+import { AiError, readQuestion, answer, hear } from './ai.js';
 import { mailReady, sendCode } from './mail.js';
 
 const MESSAGE = 1;
@@ -609,10 +609,11 @@ export class Hub extends DurableObject {
       if (f.payload.byteLength > MAX_PAYLOAD) throw new AiError('too_big');
       const q = readQuestion(f.payload);
       this.aiSpend(me, 'chats');
+      if (q.voice) q.turns.at(-1).text = await hear(this.env, q.voice);
       const a = await answer(this.env, q, () => this.aiSpend(me, 'images'));
       const image = a.image ?? new Uint8Array();
       if (image.byteLength > MAX_AI_ANSWER) throw new Error('the picture is too large');
-      const words = new TextEncoder().encode(JSON.stringify({ text: a.text, sources: a.sources, prompt: a.prompt }));
+      const words = new TextEncoder().encode(JSON.stringify({ text: a.text, sources: a.sources, prompt: a.prompt, heard: q.voice ? q.turns.at(-1).text : undefined }));
       const body = new Uint8Array(words.length + image.byteLength);
       body.set(words);
       body.set(image, words.length);

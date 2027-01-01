@@ -563,8 +563,8 @@ class Engine(
     private fun ask(m: JSONObject, answer: (JSONObject) -> Unit) {
         val id = m.getString("id")
         require(validId(id))
-        val q = obj("turns" to m.getJSONArray("turns"), "image" to m.str("image"), "mode" to m.str("mode"), "style" to m.str("style")).toString().toByteArray()
-        if (q.size > 250 * 1024) return answer(obj("ok" to false, "error" to "That picture is too large"))
+        val q = obj("turns" to m.getJSONArray("turns"), "image" to m.str("image"), "voice" to m.str("voice"), "mode" to m.str("mode"), "style" to m.str("style")).toString().toByteArray()
+        if (q.size > 250 * 1024) return answer(obj("ok" to false, "error" to if (m.has("voice")) "That was too long. Say it in less than 45 seconds." else "That picture is too large"))
         asking[id] = answer
         if (!cloud.ask(id, q)) { asking.remove(id); return answer(obj("ok" to false, "error" to "offline")) }
         loop.later(75_000) { asking.remove(id)?.invoke(obj("ok" to false, "error" to "ai_failed")) }
@@ -577,7 +577,7 @@ class Engine(
         val said = JSONObject(String(body, 0, words))
         val picture = body.size > words
         if (picture) files.of("ai_$id").writeBytes(body.copyOfRange(words, body.size))
-        answer(obj("ok" to true, "text" to said.optString("text"), "sources" to said.optJSONArray("sources"), "prompt" to said.str("prompt"), "image" to if (picture) "ai_$id" else null, "left" to head.optJSONObject("left")))
+        answer(obj("ok" to true, "text" to said.optString("text"), "sources" to said.optJSONArray("sources"), "prompt" to said.str("prompt"), "heard" to said.str("heard"), "image" to if (picture) "ai_$id" else null, "left" to head.optJSONObject("left")))
     }
 
     /** Answers only after the server has really saved it. */

@@ -3,6 +3,7 @@
 
 const CHAT = '@cf/google/gemma-4-26b-a4b-it';
 const PAINT = '@cf/black-forest-labs/flux-1-schnell';
+const HEAR = '@cf/openai/whisper-large-v3-turbo';
 const MAX_TURNS = 16;
 const MAX_TEXT = 6000;
 const AGENT = 'BuzzChat/1.0';
@@ -46,8 +47,10 @@ export function readQuestion(bytes) {
   if (last.who !== 'me') throw new AiError('bad_request');
   const image = q.image === undefined ? null : q.image;
   if (image !== null && (typeof image !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(image))) throw new AiError('bad_request');
-  if (!last.text.trim() && !image) throw new AiError('bad_request');
-  return { turns, image, mode: ['chat', 'image', 'web'].includes(q.mode) ? q.mode : 'chat', style: Object.hasOwn(STYLES, q.style) ? STYLES[q.style] : '' };
+  const voice = q.voice === undefined ? null : q.voice;
+  if (voice !== null && (typeof voice !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(voice))) throw new AiError('bad_request');
+  if (!last.text.trim() && !image && !voice) throw new AiError('bad_request');
+  return { turns, image, voice, mode: ['chat', 'image', 'web'].includes(q.mode) ? q.mode : 'chat', style: Object.hasOwn(STYLES, q.style) ? STYLES[q.style] : '' };
 }
 
 async function run(env, model, input) {
@@ -106,6 +109,13 @@ async function readLink(text) {
     const words = html.replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 7000);
     return { title: /<title[^>]*>([^<]*)/i.exec(html)?.[1]?.trim() || url, url, text: words };
   } catch { return null; } // a dead or slow page: the model answers without it
+}
+
+/** What was said in a short recording, in the language it was said in. */
+export async function hear(env, voice) {
+  const heard = String((await run(env, HEAR, { audio: voice, task: 'transcribe', vad_filter: true }))?.text ?? '').trim().slice(0, MAX_TEXT);
+  if (!heard) throw new AiError('ai_unheard');
+  return heard;
 }
 
 /** Answers one question. Resolves to { text, sources } or { text, image, prompt }. "spend" is asked before a picture is made. */
