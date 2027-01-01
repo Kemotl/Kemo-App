@@ -78,6 +78,24 @@ jobs:
         env: { BUZZ_SERVER: "ws://10.0.2.2:8787/ws" }
         run: gradle assembleDebug assembleDebugAndroidTest --no-daemon
       - name: Test on a virtual phone
+        id: phone
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        env: { BUZZ_SERVER: "ws://10.0.2.2:8787/ws" }
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          working-directory: KemoMesh
+          script: bash ci-test.sh "${{ matrix.classes }}"
+      - name: A failed test stops everything
+        if: steps.phone.outcome == 'failure' && hashFiles('KemoMesh/died') == ''
+        run: exit 1
+      - name: Once more, only when the virtual phone itself stopped
+        if: steps.phone.outcome == 'failure' && hashFiles('KemoMesh/died') != ''
         uses: reactivecircus/android-emulator-runner@v2
         env: { BUZZ_SERVER: "ws://10.0.2.2:8787/ws" }
         with:

@@ -14,5 +14,7 @@ log=$!
 pics=$!
 timeout 900 adb shell am instrument -w -r -e class "$1" app.kemo.mesh.test/androidx.test.runner.AndroidJUnitRunner | tee test.log
 kill $log $pics
+# the virtual phone itself sometimes stops on these servers, whatever app runs on it. Only then the tests may run again; a failed test or a crashed app never gets a second try
+rm -f died; timeout 15 adb shell true || touch died
 timeout 60 adb pull /sdcard/Android/data/app.kemo.mesh/files/shots/. shots || true
 grep -E "^OK \(" test.log

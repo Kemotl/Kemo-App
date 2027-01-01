@@ -27,7 +27,7 @@ class ScreenTest {
     private fun js(s: String): String {
         val f = CompletableFuture<String>()
         ins.runOnMainSync { activity.web.evaluateJavascript(s) { f.complete(it) } }
-        return f.get(10, TimeUnit.SECONDS)
+        return f.get(25, TimeUnit.SECONDS) // right after it starts the virtual phone is busy with itself
     }
 
     private fun isTrue(s: String) = js("(()=>{try{return !!($s)}catch(e){return false}})()") == "true"
