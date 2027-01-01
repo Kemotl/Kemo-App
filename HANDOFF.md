@@ -48,6 +48,8 @@ Publishing: update the notes in `build.yml`, then push to the `release` branch. 
 - Spotify songs play in Spotify's own player (usually a preview). Anghami has no player for other apps, so it opens there.
 - One account works on one phone at a time. Backups skip files over 180 KB. No forward secrecy.
 - The live server is the version before "one phone and one PC per account" and the login code, plus voice for Buzz AI. Those two are in `cloud/src` and tested, but were not deployed yet: ask Kemo first.
+- Rehearsed: the live code, then the new code on the same data, then the live code again. Accounts, friends, backups, email login and waiting messages survive in both directions. To go back after a deploy: `npx wrangler rollback d1e7c0aa-5739-47ad-ab4d-193b46588598`.
+- After that deploy only keys are missing. `node KemoMesh/cloud/tools/keys.mjs backblaze` and `... drive <file>` take them from Kemo; nobody else should see them. Mail needs `MAIL_KEY` and `MAIL_FROM` as secrets.
 - Mutation testing has not been run.
 - Never tried on a real phone by Claude: the large offline model (2.5 GB), screen sharing between two phones, voice in games.
 - In a packet between phones `g` always means a group. In a request from the page `n` is its number. Use other names for anything new.
