@@ -346,6 +346,7 @@ class Engine(
             }
             "forward" -> forward(m.getString("id"), chat!!)?.let { no(it) } ?: ok()
             "search" -> ok("msgs" to JSONArray(db.search(chat!!, m.getString("q").trim()).map { message(it) }))
+            "find_all" -> ok("list" to JSONArray(m.getString("q").trim().take(80).takeIf { it.length > 1 }?.let { db.searchAll(it) }.orEmpty().map { x -> obj("chat" to x.chat, "id" to x.id, "text" to x.text.take(160), "at" to x.at, "me" to x.mine, "who" to (nameOf(x.sender) ?: db.contact(x.chat)?.name)) }))
             "shared" -> ok("msgs" to JSONArray(db.shared(chat!!).map { message(it) }))
             "open" -> { openChat = chat; if (chat != null) read(chat); ok() }
             "mute" -> { db.set("mute:${chat!!}", if (m.getBoolean("on")) "1" else null); ok() }

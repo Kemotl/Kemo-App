@@ -26,8 +26,11 @@ class App : Application() {
     var engine: Engine? = null; private set
     var problem: String? = null; private set // shown instead of the app; nothing is deleted
 
+    val brain by lazy { Brain(this) }
+
     override fun onCreate() {
         super.onCreate()
+        if (java.io.File("/proc/self/cmdline").readText().trim('\u0000', ' ') != packageName) return // the AI model's own process needs none of this, and two engines must never share the chats
         sounds = Sounds(this)
         alerts = Notifier(this, sounds)
         try {

@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
         })
         attach()
         App.of(this).onNewEngine = { attach(); web.reload() }
+        App.of(this).brain.tell = { m -> if (!isDestroyed) js("fromEngine($m)") }
         if (savedInstanceState == null) route(intent)
     }
 
@@ -485,6 +486,8 @@ class MainActivity : ComponentActivity() {
                 if (m.getBoolean("on")) CallService.start(this, m.optString("chat"), m.optString("name"), m.optBoolean("video"), cast != null) else { cast?.stop(); CallService.stop(this) }
                 answer(obj("ok" to true))
             }
+            "brain" -> { val b = App.of(this).brain; val why = when (m.optString("do")) { "get" -> b.get(m.getString("kind")); "pause" -> { b.pause(); null }; "drop" -> { b.drop(); null }; "hush" -> { b.hush(); null }; else -> null }; answer(if (why == null) b.state() else obj("ok" to false, "error" to why)) }
+            "brain_ask" -> App.of(this).brain.ask(m.getString("id"), m.getJSONArray("turns"), ::answer)
             "screen_start" -> startCast(m.optString("chat"), m.optString("name"), m.optBoolean("video")) { answer(obj("ok" to it)) }
             "screen_stop" -> { cast?.stop(); answer(obj("ok" to true)) }
             // talking during a game: the same echo cancelling as a call, on the loudspeaker
@@ -669,7 +672,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         super.onDestroy()
-        if (::web.isInitialized) { App.of(this).onNewEngine = null; cast?.stop(); CallService.stop(this); engine?.screen = null; web.destroy() }
+        if (::web.isInitialized) { App.of(this).onNewEngine = null; App.of(this).brain.tell = null; cast?.stop(); CallService.stop(this); engine?.screen = null; web.destroy() }
         work.shutdown()
     }
 

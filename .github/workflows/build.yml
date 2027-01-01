@@ -52,6 +52,7 @@ jobs:
         include:
           - { part: chat, classes: "app.kemo.mesh.ChatTest,app.kemo.mesh.ScreenTest" }
           - { part: games, classes: "app.kemo.mesh.GamesTest" }
+          - { part: ai, classes: "app.kemo.mesh.BrainTest" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

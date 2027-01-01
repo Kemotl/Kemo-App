@@ -15,6 +15,7 @@ android {
         targetSdk = 34
         versionCode = (System.getenv("BUZZ_VERSION") ?: "100").toInt()
         versionName = "1.0.$versionCode"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         buildConfigField("String", "SERVER", "\"${System.getenv("BUZZ_SERVER") ?: "wss://chat-cloud.kemootak999k.workers.dev/ws"}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -53,6 +54,7 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") // QR codes, works without Google services
     implementation("net.zetetic:sqlcipher-android:4.6.1@aar")
     implementation("androidx.sqlite:sqlite:2.4.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.15.0") // runs the AI model on the phone; 0.15 is the last one that needs nothing else beside it
 
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

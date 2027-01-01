@@ -1,12 +1,12 @@
 
 /* ---------------- Buzz AI: chat, pictures, search ----------------
    The server answers with free models. What is written here is read by that server, unlike chats between friends, and the screen says so. */
-Object.assign(WHY,{ai_resting:'Buzz AI used all its free answers for today. It wakes up again at midnight, London time.',ai_no_chats:'You used your questions for today. More tomorrow.',ai_no_images:'You made your pictures for today. More tomorrow. You can still chat.',ai_busy:'One moment, I am still answering.',ai_failed:'That did not work. Try again.',ai_refused:'I cannot make that picture. Try describing something else.',ai_off:'Buzz AI is not switched on yet.',bad_request:'I could not read that. Try again.',too_big:'That picture is too large.',login_first:'Log in with an email to use Buzz AI.'});
+Object.assign(WHY,{ai_resting:'Buzz AI used all its free answers for today. It wakes up again at midnight, London time.',ai_no_chats:'You used your questions for today. More tomorrow.',ai_no_images:'You made your pictures for today. More tomorrow. You can still chat.',ai_busy:'One moment, I am still answering.',ai_failed:'That did not work. Try again.',ai_refused:'I cannot make that picture. Try describing something else.',ai_off:'Buzz AI is not switched on yet.',bad_request:'I could not read that. Try again.',too_big:'That picture is too large.',login_first:'Log in with an email to use Buzz AI.',no_room:'Not enough free space on this phone.',damaged:'The download was damaged. Try again.',brain_failed:'The AI on this phone could not answer. Try again.',brain_memory:'This phone did not have enough free memory. Close other apps and try again.',no_brain:'Download the AI for this phone first.'});
 const ai={log:[],busy:false,mode:'chat',style:'',pic:null,ready:false};
 const AI_STYLES=[['','Free'],['photo','Photo'],['anime','Anime'],['glass','Glass'],['cartoon','3D cartoon'],['pixel','Pixel'],['paint','Painting']];
 const AI_START=[['عايز فكرة خروجة حلوة وببلاش','chat'],['Draw a neon city on the moon','image'],['ezay azaker mn 8er ma azh2?','chat'],['آخر أخبار الفضاء','web']];
 const aiS=$('#ai');
-aiS.innerHTML=`<div class="top"><h1>Buzz AI</h1><button class="rb glass" id="ai-new" aria-label="Start a new chat">${ic('trash')}</button></div>
+aiS.innerHTML=`<div class="top"><h1>Buzz AI</h1><button class="rb glass" id="ai-off" aria-label="AI without internet">${ic('phone2')}</button><button class="rb glass" id="ai-new" aria-label="Start a new chat">${ic('trash')}</button></div>
  <div id="ai-log" role="log" aria-live="polite"></div>
  <div id="ai-bar"><div class="chips" role="radiogroup" aria-label="What Buzz AI should do">${[['chat','Chat','chat'],['image','Draw','brush'],['web','Search','search']].map(m=>`<button role="radio" data-m="${m[0]}">${ic(P[m[2]]?m[2]:'spark')}${m[1]}</button>`).join('')}</div>
  <div class="chips" id="ai-styles" role="radiogroup" aria-label="Picture style" hidden>${AI_STYLES.map(s=>`<button role="radio" data-s="${s[0]}">${s[1]}</button>`).join('')}</div>
@@ -23,6 +23,9 @@ function aiNode(m,k){const d=mk('div','aim '+(m.who==='me'?'mine':'its'));
  if(m.seen)d.insertAdjacentHTML('beforeend',`<img class="seen" src="${m.seen}" alt="The picture you sent">`);
  if(m.text)d.insertAdjacentHTML('beforeend',m.who==='me'?`<p dir="auto">${esc(m.text)}</p>`:rich(m.text));
  if(m.image)d.insertAdjacentHTML('beforeend',`<button class="made" data-open="${m.image}"><img src="${aiPic(m.image)}" alt="${esc(m.prompt||'Picture made by Buzz AI')}"></button>`);
+ if(m.found?.length)d.insertAdjacentHTML('beforeend',`<div class="src"><p class="sm mut">In your chats</p>${m.found.map(x=>`<button data-chat="${esc(x.chat)}" data-mid="${esc(x.id)}" dir="auto"><b>${esc(x.me?'You':x.who||'')}</b> ${esc(x.text)}</button>`).join('')}</div>`);
+ if(m.local)d.insertAdjacentHTML('beforeend','<p class="sm mut">Answered on this phone, without internet. It can be wrong.</p>');
+ if(m.offer)d.insertAdjacentHTML('beforeend','<button class="big a" data-brain style="margin-top:10px">Get the AI that needs no internet</button>');
  if(m.sources?.length)d.insertAdjacentHTML('beforeend',`<div class="src">${m.sources.map(s=>`<button data-url="${esc(s.url)}" dir="auto">${esc(s.title)}</button>`).join('')}</div>`);
  if(m.who==='ai'&&!m.bad)d.insertAdjacentHTML('beforeend',`<div class="act">${m.image?`<button data-a="send">${ic('send')}Send</button><button data-a="story">${ic('image')}Story</button><button data-a="save">${ic('down')}Save</button>`:`<button data-a="copy">${ic('copy')}Copy</button><button data-a="fwd">${ic('send')}Send to a friend</button>`}</div>`);
  if(m.bad)d.classList.add('bad');d.dataset.k=k;return d}
@@ -40,9 +43,26 @@ async function aiAsk(text,o={}){text=text.trim();const pic=o.pic??ai.pic;if(ai.b
  const mine={who:'me',text,seen:pic||undefined};if(!ai.log.length)aiLog.innerHTML='';ai.log.push(mine);aiLog.append(aiNode(mine,ai.log.length-1));ai.pic=null;aiShow();
  const mode=pic?'chat':o.mode||ai.mode,wait2=mk('div','aim its thinking',mode==='image'?'<span class="paint"></span><p>Drawing...</p>':mode==='web'?'<i></i><i></i><i></i><p>Looking it up...</p>':'<i></i><i></i><i></i>');aiLog.append(wait2);aiEnd();ai.busy=true;aiS.classList.add('busy');
  const turns=ai.log.filter(m=>!m.bad).slice(-12).map(m=>({who:m.who,text:m.text||(m.image?`(I drew: ${m.prompt||'a picture'})`:'(a picture)')})),n=id()+id();
- const r=await tryAi({c:'ai',id:n,turns,mode,style:ai.style,image:pic?.split(',')[1]});ai.busy=false;aiS.classList.remove('busy');wait2.remove();
- const m=r.ok?{who:'ai',text:r.text||(r.image?'':'...'),image:r.image,prompt:r.prompt,sources:r.sources}:{who:'ai',text:why(r.error),bad:true};
+ const r=await aiAnswer({c:'ai',id:n,turns,mode,style:ai.style,image:pic?.split(',')[1]},text,wait2);ai.busy=false;aiS.classList.remove('busy');wait2.remove();
+ const m=r.ok?{who:'ai',text:r.text||(r.image?'':'...'),image:r.image,prompt:r.prompt,sources:r.sources,found:r.found,local:r.local}:{who:'ai',text:why(r.error),bad:true,offer:r.offer};
  ai.log.push(m);const d=aiNode(m,ai.log.length-1);aiLog.append(d);an(d,[{translate:'0 24px',opacity:0},{translate:'0 0',opacity:1}],{duration:460});aiEnd();d.querySelector('img')?.addEventListener('load',aiEnd,{once:true});aiKeep();if(r.left)ai.left=r.left;return m}
+/* ---- without internet: a model that was downloaded once answers on this phone, and searching looks through your own chats ---- */
+P.phone2='M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3zM11 18h2M12 7v5M9.800 10.200L12 12.400l2.200-2.200';$('#ai-off').innerHTML=ic('phone2');
+const BRAINS={smart:['Smart','Arabic, Franco and English. For strong phones',5400],light:['Light','English only. Smaller and faster',2600]};let brain={list:[]},brainWait=null;
+async function aiAnswer(q,text,box){const only=kept('brainonly',false)&&brain.ready&&q.mode!=='image'&&!q.image,r=only?{ok:false,error:'offline'}:cloudOn||!hasOnline?await tryAi(q):{ok:false,error:'offline'};
+ if(r.ok||q.mode==='image'||q.image||!['offline','connecting','login_first','ai_resting','ai_no_chats'].includes(r.error))return r.ok||r.error!=='offline'?r:{...r,error:q.mode==='image'?'draw_offline':'look_offline'};
+ const found=q.mode==='web'?(await nat({c:'find_all',q:text})).list||[]:null;brain=await nat({c:'brain',do:'state'});
+ if(!brain.ready){if(found?.length)return{ok:true,text:'No internet, so I looked in your own chats.',found};return{...r,error:r.error==='offline'||r.error==='connecting'?found?'none_offline':'no_net':r.error,offer:brain.able!==false}}
+ const p=mk('p');p.dir='auto';box.querySelectorAll('p').forEach(x=>x.remove());brainWait={id:q.id,put:t=>{if(!p.isConnected)box.append(p);p.textContent=t;aiEnd()}};const a=await nat({c:'brain_ask',id:q.id,turns:q.turns});brainWait=null;return a.ok?{ok:true,text:a.text,local:true,found}:found?.length?{ok:true,text:'I looked in your own chats.',found}:a}
+Object.assign(WHY,{no_net:'No internet now. The AI for this phone can answer without it.',none_offline:'No internet now, and nothing like that in your chats.',draw_offline:'Drawing needs the internet.',look_offline:'Looking at pictures needs the internet.'});
+EV.brain_part=e=>{if(brainWait?.id===e.id)brainWait.put(e.text)};
+async function openFound(chat,mid){if(!CH[chat])return;openChat(chat);await wait(350);const c=CH[chat];while(!nodeOf(mid)&&drawEarlier(c));const n=nodeOf(mid);if(n){n.scrollIntoView({block:'center'});an(n,[{scale:1},{scale:1.06},{scale:1}],{duration:600})}}
+const gb=n=>n>1e9?(n/1e9).toFixed(1)+' GB':Math.round(n/1e6)+' MB';
+async function brainSheet(){brain=await nat({c:'brain',do:'state'});const ram=window.specs?.ram||4000,s=sheet('AI without internet',`<p class="mut" style="margin-bottom:12px">Download it once, on Wi-Fi. Then Buzz AI answers with no internet, and what you ask stays on this phone. It is slower, knows less than the online one, and has no news.</p><div id="brl"></div><button class="tg" role="switch" id="bro" hidden><span>Always answer on this phone</span><span class="sw"></span></button><p class="sm mut">Without it, Search still looks through your own chats when you are offline.</p>`),l=s.querySelector('#brl'),only=s.querySelector('#bro');
+ const draw=()=>{if(!l.isConnected)return;if(brain.able===false){l.innerHTML='<p class="mut">This phone is too old for it.</p>';return}l.innerHTML=brain.list.map(m=>{const[n,line,need]=BRAINS[m.kind],on=brain.ready===m.kind,busy=brain.getting===m.kind,some=m.got>0&&!on;return`<div class="brn${on?' on':''}"><div class="m"><b>${n}</b> <span class="sm mut">${gb(m.size)}</span><div class="sm mut">${line}</div>${ram<need&&!on?'<div class="sm warn">Your phone may not have enough memory for this one</div>':''}</div>${on?'<button class="pill q" data-b="drop">Delete</button>':busy?'<button class="pill q" data-b="pause">Pause</button>':`<button class="pill" data-b="get" data-k="${m.kind}"${brain.getting?' disabled':''}>${some?'Continue':'Download'}</button>`}${busy||some?`<div class="bar"><i data-bar="${m.kind}" style="width:${m.got/m.size*100}%"></i></div><span class="sm mut" data-got="${m.kind}">${gb(m.got)} of ${gb(m.size)}</span>`:''}</div>`}).join('');only.hidden=!brain.ready;only.setAttribute('aria-checked',kept('brainonly',false))};draw();
+ EV.brain=e=>{brain=e;draw();if(e.error)toast(why(e.error==='offline'?'The download stopped. Tap Continue when you are connected.':e.error));else if(e.ready)toast('Buzz AI works without internet now')};EV.brain_got=e=>{const m=brain.list.find(x=>x.kind===e.kind);if(m)m.got=e.got;const b=l.querySelector(`[data-bar="${e.kind}"]`);if(b){b.style.width=e.got/e.size*100+'%';l.querySelector(`[data-got="${e.kind}"]`).textContent=`${gb(e.got)} of ${gb(e.size)}`}};
+ only.onclick=()=>{keep('brainonly',!kept('brainonly',false));draw()};l.onclick=async e=>{const b=e.target.closest('[data-b]');if(!b)return;const r=await nat({c:'brain',do:b.dataset.b,kind:b.dataset.k});if(!r.ok)return toast(why(r.error));brain=r;if(b.dataset.b==='pause')brain.getting=undefined;draw()}}
+EV.brain=e=>{brain=e};EV.brain_got=()=>{};
 /* the first try may come before the phone has connected */
 async function tryAi(q){if(!hasOnline)return{ok:false,error:'login_first'};for(let i=0;;i++){const r=await nat(q);if(r.ok||r.error!=='offline'||i>2)return r;await wait(1200)}}
 
@@ -54,6 +74,8 @@ aiS.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)
  if(t.dataset.m)return aiMode(t.dataset.m);if(t.dataset.s!==undefined)return aiMode('image',t.dataset.s);
  if(t.dataset.start!==undefined){const[s,m]=AI_START[+t.dataset.start];aiMode(m);return aiAsk(s)}
  if(t.dataset.url)return nat({c:'link_open',url:t.dataset.url});
+ if(t.id==='ai-off'||t.dataset.brain!==undefined)return brainSheet();
+ if(t.dataset.chat)return openFound(t.dataset.chat,t.dataset.mid);
  if(t.dataset.open)return openPicture(t.dataset.open);
  if(!t.dataset.a)return;const m=ai.log[+t.closest('.aim').dataset.k];
  if(t.dataset.a==='copy')try{await navigator.clipboard.writeText(m.text);toast('Copied')}catch(x){toast('Could not copy')}

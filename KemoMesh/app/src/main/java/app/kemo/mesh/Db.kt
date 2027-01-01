@@ -135,6 +135,11 @@ class Db(ctx: Context, name: String, key: ByteArray) : SQLiteOpenHelper(ctx, "$n
         val like = "%" + q.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
         return list("SELECT $msgCols FROM messages WHERE chat = ? AND ((kind = 'text' AND text LIKE ? ESCAPE '!') OR (kind IN ('file', 'photo') AND name LIKE ? ESCAPE '!')) ORDER BY at DESC LIMIT 100", chat, like, like) { msg(it) }
     }
+    /** The same in every chat, newest first. Locked chats stay out of it. */
+    fun searchAll(q: String): List<Msg> {
+        val like = "%" + q.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        return list("SELECT $msgCols FROM messages WHERE kind = 'text' AND text LIKE ? ESCAPE '!' AND NOT EXISTS (SELECT 1 FROM kv WHERE k = 'lock:' || chat) ORDER BY at DESC LIMIT 12", like) { msg(it) }
+    }
     fun shared(chat: String) = list("SELECT $msgCols FROM messages WHERE chat = ? AND (kind IN ('photo', 'file') OR (kind = 'text' AND (text LIKE '%http://%' OR text LIKE '%https://%'))) ORDER BY at DESC LIMIT 300", chat) { msg(it) }
     fun setText(id: String, text: String) = run("UPDATE messages SET text = ? WHERE id = ?", text, id)
     fun got(id: String, n: Long) = run("UPDATE messages SET got = ? WHERE id = ?", n, id)
