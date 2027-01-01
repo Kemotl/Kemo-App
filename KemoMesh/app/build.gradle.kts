@@ -40,10 +40,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
+
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
@@ -54,7 +55,7 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") // QR codes, works without Google services
     implementation("net.zetetic:sqlcipher-android:4.6.1@aar")
     implementation("androidx.sqlite:sqlite:2.4.0")
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.15.0") // runs the AI model on the phone; 0.15 is the last one that needs nothing else beside it
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1") // runs the AI model on the phone; older ones cannot open the Arabic model, newer ones need two more libraries
 
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

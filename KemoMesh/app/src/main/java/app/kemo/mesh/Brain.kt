@@ -199,7 +199,7 @@ class BrainService : Service() {
             val before = l.dropLast(1).takeLast(6).map { val t = it.getString("text").take(600); if (it.getString("who") == "me") LmMessage.user(t) else LmMessage.model(t) }
             val said = StringBuilder()
             var told = 0L
-            e.createConversation(ConversationConfig(systemInstruction = Contents.of(RULES), initialMessages = before.dropWhile { it.role != com.google.ai.edge.litertlm.Role.USER },
+            e.createConversation(ConversationConfig(systemInstruction = Contents.of(if (path.contains("light")) PLAIN else RULES), initialMessages = before.dropWhile { it.role != com.google.ai.edge.litertlm.Role.USER },
                 samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.5), maxOutputToken = 400)).use { c ->
                 talk = c
                 val end = java.util.concurrent.CompletableFuture<Throwable?>()
@@ -221,6 +221,7 @@ class BrainService : Service() {
     }
 
     private companion object {
+        const val PLAIN = "You are Buzz AI, a friendly helper inside the Buzz chat app, working with no internet, so you have no news. Answer in English, shortly and naturally. If you are not sure of a fact, say so."
         const val RULES = "You are Buzz AI, a friendly helper inside the Buzz chat app. You are working on the phone itself, with no internet, so you do not know today's news, prices or weather: say so when asked. " +
             "Answer shortly and naturally, in the language of the last message. For Arabic, or Arabic written in English letters and numbers (Franco, like \"ezayak 3amel eh\"), answer in everyday Egyptian Arabic. If you are not sure of a fact, say that you are not sure."
     }

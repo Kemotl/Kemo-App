@@ -33,8 +33,11 @@ Kemo writes casual English, wants the finished thing rather than questions, and 
 | `arena.js` | Live games: `party` connects the phones (WebRTC data channels, one host), the list `GAMES3`, the choices `PICKS`, `startGame`, Tanks, Hockey |
 | `kit3.js` | The 3D workshop all games share: models, skies, light, smoke, music |
 | `strike.js`, `play3.js`, `play4.js` | Shooter; Sky Rider and Labyrinth; karts, penalties, tower, snakes, Ludo, Fruit Slash |
+| `together.js` | Invitations in chats (`play` inside a text message), voice while playing (`talk`), weekly scores, showing the screen in a call (`cast`, with `ScreenCast.kt`) |
+| `Brain.kt` | The AI without internet: downloads one of two models and runs it in the process `:brain`. A newer model file may need a newer `litertlm-android`: test it with the Python package of the same version first |
+| `check_fixes.py touch/rules/speed`, `check_story.py`, `check_ai.py` | The faults players reported, with real touches; songs on stories and faces in groups; the offline AI |
 | `check_solo.py`, `check_hockey.py`, `check_monkey.py` | Every game alone from start to end, the puck never stuck, random taps |
-| `check_games.py <dir> fight/move/board`, `check_speed.py`, `shots.py` | Two phones playing, speed on a weak phone, pictures of any screen |
+| `check_games.py <dir> fight/move/board/together`, `check_speed.py`, `shots.py` | Two phones playing, speed on a weak phone, pictures of any screen |
 
 `assets/three/three.js` is a bundle of only the parts of three.js the shooter uses (MIT licence beside it).
 Publishing: update the notes in `build.yml`, then push to the `release` branch. It is released only after every test passes.
@@ -45,3 +48,5 @@ Publishing: update the notes in `build.yml`, then push to the `release` branch. 
 - Spotify songs play in Spotify's own player (usually a preview). Anghami has no player for other apps, so it opens there.
 - One account works on one phone at a time. Backups skip files over 180 KB. No forward secrecy.
 - Mutation testing has not been run.
+- Never tried on a real phone by Claude: the large offline model (2.5 GB), screen sharing between two phones, voice in games.
+- In a packet between phones `g` always means a group. In a request from the page `n` is its number. Use other names for anything new.

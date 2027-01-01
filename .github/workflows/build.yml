@@ -115,4 +115,10 @@ jobs:
           mv *.apk Buzz.apk
           code=$((100 + GITHUB_RUN_NUMBER))
           gh release create "v$code" Buzz.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Buzz 1.0.$code" \
-            --notes "Games, rebuilt: 11 of them, alone, online, or on the same Wi-Fi or hotspot. The shooter has new weapons, 3 places and 4 ways to play. New: karts, Sky Rider with 7 things to fly, a labyrinth with monsters and 4 ways to play, penalties, snakes, Ludo, Sky Tower and Fruit Slash. Tanks and hockey are now 3D, and the hockey puck no longer gets stuck. Songs for your story: pick from a list with covers, hear them first, or choose in Spotify or Anghami and share back to Buzz. Fixed: screens that could freeze, and calls that could hide under a game."
+            --notes "The last update for some time.
+
+          New: this week's scores between friends, and the chat says who beat whom. A Play button inside every chat and group. Talk to each other while you play. Show your screen in a call. Choose which 15 or 30 seconds of a song play on your story, and put its cover on the story. Buzz AI can answer with no internet, in Arabic or English, after one download, and it can search your own chats. In groups you see everyone's photo; tap it for the name.
+
+          Games: 11 of them, alone, online, or on the same Wi-Fi or hotspot. Fixed: Sky Rider did not start, Fruit Slash counted one fruit many times and slowed the phone, Snake Party hung when speeding up, dives in Penalties went the wrong way, and Play again took long in Sky Tower.
+
+          Also fixed: sharing from Spotify and Anghami opens your story, a song can be taken off a story, widgets open the right place, and the movements stay on with less work for the phone."
