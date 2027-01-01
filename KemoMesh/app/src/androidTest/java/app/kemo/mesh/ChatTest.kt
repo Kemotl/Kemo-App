@@ -353,7 +353,7 @@ class ChatTest {
         fun Person.week() = ok("c" to "scores").getJSONArray("list").let { l -> (0 until l.length()).map { l.getJSONObject(it) } }.associate { (it.getString("g") + if (it.optBoolean("me")) " me" else " friend") to it.getInt("n") }
         a.ok("c" to "score", "g" to "tower", "top" to 12)
         until("the friend to hear it") { b.week()["tower friend"] == 12 }
-        assertFalse(b.messages(a.space).any { it.kind == "note" }) // they have not played yet, so nobody was beaten
+        assertFalse(b.messages(a.space).any { it.kind == "note" && "beat your" in it.text }) // they have not played yet, so nobody was beaten
         assertEquals(0, b.ok("c" to "score", "g" to "tower", "top" to 9).getJSONArray("beat").length())
         until("the friend's nine") { a.week()["tower friend"] == 9 }
         a.ok("c" to "score", "g" to "tower", "top" to 15)

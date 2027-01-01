@@ -50,7 +50,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: chat, classes: "app.kemo.mesh.ChatTest,app.kemo.mesh.ScreenTest" }
+          - { part: chat, classes: "app.kemo.mesh.ChatTest" }
+          - { part: screen, classes: "app.kemo.mesh.ScreenTest" }
           - { part: games, classes: "app.kemo.mesh.GamesTest" }
           - { part: ai, classes: "app.kemo.mesh.BrainTest" }
     steps:
