@@ -54,7 +54,7 @@ async def main():
         if "speed" in PART:
             cdp = await ctx.new_cdp_session(p)
             await play("snakes"); ms = await p.evaluate("""(()=>{const d=$('#game3'),g=d.snakes,t=b=>{for(const p of g.all){p.len=220;p.dead=0;p.safe=9;p.boost=b}d.run.step(.001,false);for(const p of g.all){p.boost=b;p.x=g.me.x+p.i*9;p.y=g.me.y+p.i*9;p.body.forEach((q,i)=>{q[0]=g.me.x+Math.cos(i/9)*(60+i/3);q[1]=g.me.y+Math.sin(i/9)*(60+i/3)})}const x=$('#game3 canvas').getContext('2d'),s=performance.now();for(let i=0;i<20;i++){d.run.draw(.016);x.getImageData(0,0,1,1)}return(performance.now()-s)/20};t(0);return[t(0),t(1)]})()""")
-            ok("snakes: speeding up costs about the same as not", ms[1] < ms[0] * 1.6 and ms[1] < 25, [round(x, 1) for x in ms]); await p.evaluate("$('#game3').run.draw(.016)"); await p.screenshot(path=str(Path(__file__).with_name('snake.png')))
+            ok("snakes: speeding up costs about the same as not", ms[1] < ms[0] * 1.6 and ms[1] < 25, [round(x, 1) for x in ms])
             await play("tower"); await cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4}); same = []
             for i in range(5):
                 await p.evaluate("(()=>{window.gl0=$('#game3').gl;const g=$('#game3').tower;g.cur[g.cur.ax]=50;g.drop()})()"); await p.wait_for_function("!$('.g3end').hidden"); t = time.time(); await p.tap("[data-again]")
