@@ -324,6 +324,12 @@ class MainActivity : ComponentActivity() {
 
     private fun act(f: () -> Unit) = runOnUiThread { try { f() } catch (x: android.content.ActivityNotFoundException) { toast("No app on this phone could open that") } }
     private var player2 = false // a story is showing a song's player
+    /** Where the phone is, from its network or SIM card. The language says little: many phones in Egypt are set to American English. */
+    private fun country(): String {
+        val t = getSystemService(android.telephony.TelephonyManager::class.java)
+        return listOf(t?.networkCountryIso, t?.simCountryIso).firstOrNull { !it.isNullOrBlank() } ?: java.util.TimeZone.getDefault().id.let { if (it == "Africa/Cairo" || it == "Egypt") "eg" else java.util.Locale.getDefault().country.ifBlank { "eg" } }
+    }
+
     private fun toast(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show()
 
     private fun closeVideo() {
@@ -367,7 +373,7 @@ class MainActivity : ComponentActivity() {
             }
             "song_player" -> { player2 = m.getBoolean("on"); answer(obj("ok" to true)) }
             "song_open" -> { if (Engine.SONG.matches(m.getString("url"))) act { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(m.getString("url")))) }; answer(obj("ok" to true)) }
-            "song_search" -> work.execute { answer(try { Songs.search(m.optString("text"), java.util.Locale.getDefault().country.ifBlank { "eg" }) } catch (x: java.io.IOException) { obj("ok" to false, "error" to "offline") } catch (x: org.json.JSONException) { obj("ok" to false, "error" to "The song search did not answer. Try again.") }) }
+            "song_search" -> work.execute { answer(try { Songs.search(m.optString("text"), country()) } catch (x: java.io.IOException) { obj("ok" to false, "error" to "offline") } catch (x: org.json.JSONException) { obj("ok" to false, "error" to "The song search did not answer. Try again.") }) }
             "song_app" -> {
                 val (pack, page) = Songs.app(m.getString("app"), m.optString("text")) ?: return answer(obj("ok" to false))
                 act { startActivity((if (m.optString("text").isBlank()) packageManager.getLaunchIntentForPackage(pack) else null) ?: Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
