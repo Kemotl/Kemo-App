@@ -120,8 +120,8 @@ class ScreenTest {
         ui { activity.player!!.seekTo(6500) }
         until("the video to play after a jump", 30) { ui { (activity.player?.currentPosition ?: 0) > 7000 } }
         shot("08-video")
-        shell("input keyevent KEYCODE_BACK")
-        until("the video to close") { ui { activity.player == null } }
+        // the virtual phone's home screen may show its own warning on top, and that takes the first Back
+        until("the video to close") { if (ui { activity.player != null }) { shell("input keyevent KEYCODE_BACK"); Thread.sleep(2000) }; ui { activity.player == null } }
         js("$('#stkb').click()"); shot("08-stickers"); js("$('[data-stk=habibi]').click()")
         until("my sticker to arrive") { friend.messages("Kemo_$n").any { it.kind == "sticker" && it.text == "habibi" } }
 
