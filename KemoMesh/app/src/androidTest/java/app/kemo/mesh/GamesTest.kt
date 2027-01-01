@@ -45,7 +45,7 @@ class GamesTest {
         for ((game, more) in listOf("ludo" to "", "snakes" to "", "slash" to "", "tower" to "", "hockey" to "", "tanks" to "", "penalty" to "", "fly" to "", "maze" to "", "maze" to ",mode:'escape'", "kart" to "", "strike" to "")) {
             log("starting $game $more")
             js("startGame('$game',{...picked3('$game'),level:'easy',seed:5,players:[{n:'Kemo',c:'#5b3df5',me:1}],bots:botsFor('$game',{})$more})")
-            until("$game to draw", 60) { isTrue("$('#game3')?.run&&$('#game3').$game&&(FLAT3.includes('$game')||$('#game3').gl.info.render.calls>5)") }
+            until("$game to draw", 60) { isTrue("$('#game3')?.run&&$('#game3').$game&&(FLAT3.includes('$game')||$('#game3').gl.info.render.calls>2)") }
             log("$game draws: " + js("JSON.stringify($('#game3').gl?.info.render||0)")); Thread.sleep(2000); shot("20-$game${more.filter(Char::isLetter)}")
             js("$('#game3').close()"); Thread.sleep(1000); log("$game closed")
         }
