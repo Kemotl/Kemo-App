@@ -29,9 +29,9 @@ export async function tryOut(place) {
   if (!back.equals(sent)) throw new Error('The test file came back changed.');
 }
 
-function hand(secrets) {
+export function hand(secrets, env = {}) {
   return new Promise((done, fail) => {
-    const p = spawn(process.execPath, [path.join(root, 'node_modules/wrangler/bin/wrangler.js'), 'secret', 'bulk'], { cwd: root, stdio: ['pipe', 'ignore', 'pipe'] });
+    const p = spawn(process.execPath, [path.join(root, 'node_modules/wrangler/bin/wrangler.js'), 'secret', 'bulk'], { cwd: root, windowsHide: true, env: { ...process.env, ...env }, stdio: ['pipe', 'ignore', 'pipe'] });
     let bad = '';
     p.stderr.on('data', (d) => { bad += d; });
     p.on('exit', (c) => (c ? fail(new Error('Cloudflare did not take the keys. ' + bad.replace(/[^\x20-\x7e\n]/g, '').slice(0, 300))) : done()));
@@ -40,7 +40,7 @@ function hand(secrets) {
 }
 
 /** Google's consent page in the browser; its answer comes back to this computer only. */
-async function consent({ client_id, client_secret }) {
+export async function consent({ client_id, client_secret }, { show = (url) => console.log('\nOpen this page and choose the Buzz Gmail:\n\n' + url + '\n'), tokenUrl = 'https://oauth2.googleapis.com/token' } = {}) {
   const state = crypto.randomBytes(16).toString('hex'), verifier = crypto.randomBytes(32).toString('base64url');
   let got;
   const answer = new Promise((done, fail) => { got = { done, fail }; });
@@ -55,10 +55,10 @@ async function consent({ client_id, client_secret }) {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const redirect_uri = `http://127.0.0.1:${srv.address().port}`;
   const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id, redirect_uri, response_type: 'code', scope: 'https://www.googleapis.com/auth/drive.file', access_type: 'offline', prompt: 'consent', state, code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
-  console.log('\nOpen this page and choose the Buzz Gmail:\n\n' + url + '\n');
   try {
+    show(url);
     const code = await answer;
-    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ client_id, client_secret, code, code_verifier: verifier, redirect_uri, grant_type: 'authorization_code' }) });
+    const r = await fetch(tokenUrl, { method: 'POST', body: new URLSearchParams({ client_id, client_secret, code, code_verifier: verifier, redirect_uri, grant_type: 'authorization_code' }) });
     const t = await r.json();
     if (!t.refresh_token) throw new Error('Google gave no lasting key: ' + (t.error ?? r.status));
     return t.refresh_token;

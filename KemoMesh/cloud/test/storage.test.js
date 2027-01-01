@@ -58,6 +58,10 @@ async function fakeDrive() {
     const json = (status, o) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
     if (u.pathname === '/token') {
       const q = new URLSearchParams(body.toString());
+      if (q.get('grant_type') === 'authorization_code') {
+        const good = q.get('code') === 'yes' && crypto.createHash('sha256').update(q.get('code_verifier')).digest('base64url') === g.challenge;
+        return good ? json(200, { access_token: g.token, refresh_token: 'refresh', expires_in: 3600 }) : json(400, { error: 'invalid_grant' });
+      }
       if (g.revoked || q.get('refresh_token') !== 'refresh' || q.get('client_id') !== 'cid' || q.get('client_secret') !== 'csecret') return json(400, { error: 'invalid_grant' });
       g.tokens++;
       return json(200, { access_token: g.token, expires_in: 3600 });
@@ -365,4 +369,43 @@ test('the key command tries the keys first, and leaves no test file behind', asy
     await assert.rejects(tryOut(drive({ ...g.vars, DRIVE_REFRESH: 'wrong' })), (e) => e.why === 'refused');
     await assert.rejects(tryOut(backblaze({ ...b.vars, B2_KEY: '' })), /missing/);
   } finally { b.close(); g.close(); }
+});
+
+test('the Google page gives a lasting key, and only for the page this computer opened', async () => {
+  const { consent } = await import('../tools/keys.mjs');
+  const g = await fakeDrive();
+  const client = { client_id: 'cid', client_secret: 'csecret' };
+  const visit = (change) => (url) => {
+    const q = new URL(url).searchParams;
+    assert.deepEqual([q.get('scope'), q.get('access_type')], ['https://www.googleapis.com/auth/drive.file', 'offline']);
+    g.challenge = q.get('code_challenge');
+    fetch(`${q.get('redirect_uri')}/?${new URLSearchParams({ state: q.get('state'), code: 'yes', ...change })}`);
+  };
+  try {
+    assert.equal(await consent(client, { show: visit({}), tokenUrl: g.vars.DRIVE_TOKEN_URL }), 'refresh');
+    await assert.rejects(consent(client, { show: visit({ state: 'someone else' }), tokenUrl: g.vars.DRIVE_TOKEN_URL }), /permission/);
+    await assert.rejects(consent(client, { show: visit({ code: 'no' }), tokenUrl: g.vars.DRIVE_TOKEN_URL }), /invalid_grant/);
+  } finally { g.close(); }
+});
+
+test('the keys reach Cloudflare through its own tool, and a refusal is reported', async () => {
+  const { hand } = await import('../tools/keys.mjs');
+  const seen = [];
+  let ok = true;
+  const api = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    seen.push({ method: req.method, url: req.url, body });
+    res.writeHead(ok ? 200 : 403, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(ok ? { success: true, errors: [], messages: [], result: { bindings: [] } } : { success: false, errors: [{ code: 10000, message: 'Authentication error' }], messages: [], result: null }));
+  });
+  await new Promise((r) => api.listen(0, '127.0.0.1', r));
+  const env = { CLOUDFLARE_API_BASE_URL: `http://127.0.0.1:${api.address().port}/client/v4`, CLOUDFLARE_API_TOKEN: 'none', CLOUDFLARE_ACCOUNT_ID: 'none', WRANGLER_SEND_METRICS: 'false' };
+  try {
+    await hand({ B2_BUCKET: 'box', B2_KEY: 'hidden-value' }, env);
+    const sent = seen.filter((r) => r.method !== 'GET');
+    assert.ok(sent.every((r) => r.url.includes('/scripts/chat-cloud/')) && sent.some((r) => r.body.includes('hidden-value') && r.body.includes('B2_BUCKET')), JSON.stringify(seen).slice(0, 600));
+    ok = false;
+    await assert.rejects(hand({ B2_KEY: 'hidden-value' }, env), (e) => /did not take/.test(e.message) && !e.message.includes('hidden-value'));
+  } finally { api.close(); }
 });
