@@ -1,6 +1,6 @@
 # Buzz: handoff for the next Claude
 
-**In short:** Buzz is an Android chat app (Kotlin + a WebView screen) with its own server on Cloudflare Workers. It has email and password accounts, friends by username, end-to-end encrypted chat online and over a hotspot, photos, videos, files, voice notes, Arabic stickers, voice and video calls that also work between different networks, notifications with chosen sounds, 24 themes, and in-app updates from GitHub releases. Version 1.0.113 is published. All tests pass on a virtual phone; hotspot, background microphone and camera flip still need checking on real phones.
+**In short:** Buzz is an Android chat app (Kotlin + a WebView screen) with its own server on Cloudflare Workers. It has email accounts, friends, groups, end-to-end encrypted chat online and over a hotspot, files, stories with music, calls and group calls, Buzz AI (free models on the server), live games between phones, home screen widgets, 36 styles, a bottom menu the user shapes, and in-app updates from GitHub releases.
 
 ## The owner
 Kemo writes casual English, wants the finished thing rather than questions, and tests on real phones. Show new designs before big visual changes. The interface is in English; stickers are Arabic.
@@ -25,11 +25,20 @@ Kemo writes casual English, wants the finished thing rather than questions, and 
 - Database changes need a migration in `Db.onUpgrade` and a test like `oldDatabaseIsUpgraded`.
 - The signing key is only with Kemo and in the repository secrets. It must never be committed.
 
+## Newer parts
+| Path in `design/mockup/` | What |
+|---|---|
+| `dock.js` | Navigation and the bottom menu (one canvas; the user's choice is `S.dock`) |
+| `ai.js`, `story.js`, `more.js` | Buzz AI, the story editor and music, email codes, Google, widgets row |
+| `arena.js` | Live games: `party` connects the phones (WebRTC data channels, one host), then Strike, Tanks, Hockey |
+| `check_games.py`, `check_speed.py`, `shots.py` | Two phones playing, speed on a weak phone, pictures of any screen |
+
+`assets/three/three.js` is a bundle of only the parts of three.js the shooter uses (MIT licence beside it).
+Publishing: update the notes in `build.yml`, then push to the `release` branch. It is released only after every test passes.
+
 ## Not done yet
-- Groups (the button is hidden). Messages are encrypted per person, so a group can send one copy to each member, but the server must first allow members who are not friends.
-- Google sign-in: the server supports it (`GOOGLE_CLIENT_ID`), the app has no button. It needs a Google Cloud OAuth client from Kemo.
-- A forgotten password cannot be reset, by design: it also locks the backup. Email addresses are not verified, because no email service is connected.
-- One account works on one phone at a time.
-- Backups skip files over 180 KB. Received ones are fetched again from the friend's phone.
-- No forward secrecy.
+- Email codes and Google sign-in are built but wait for the owner's own keys: see `cloud/README.md`.
+- News search is weak: only open sources (Wikipedia, GDELT) are used, and GDELT often refuses.
+- Spotify songs play in Spotify's own player (usually a preview). Anghami has no player for other apps, so it opens there.
+- One account works on one phone at a time. Backups skip files over 180 KB. No forward secrecy.
 - Mutation testing has not been run.

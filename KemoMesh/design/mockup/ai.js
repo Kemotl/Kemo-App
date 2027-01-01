@@ -44,7 +44,7 @@ async function aiAsk(text,o={}){text=text.trim();const pic=o.pic??ai.pic;if(ai.b
  const m=r.ok?{who:'ai',text:r.text||(r.image?'':'...'),image:r.image,prompt:r.prompt,sources:r.sources}:{who:'ai',text:why(r.error),bad:true};
  ai.log.push(m);const d=aiNode(m,ai.log.length-1);aiLog.append(d);an(d,[{translate:'0 24px',opacity:0},{translate:'0 0',opacity:1}],{duration:460});aiEnd();d.querySelector('img')?.addEventListener('load',aiEnd,{once:true});aiKeep();if(r.left)ai.left=r.left;return m}
 /* the first try may come before the phone has connected */
-async function tryAi(q){for(let i=0;;i++){const r=await nat(q);if(r.ok||r.error!=='offline'||i>2)return r;await wait(1200)}}
+async function tryAi(q){if(!hasOnline)return{ok:false,error:'login_first'};for(let i=0;;i++){const r=await nat(q);if(r.ok||r.error!=='offline'||i>2)return r;await wait(1200)}}
 
 aiS.querySelector('form').onsubmit=e=>{e.preventDefault();const t=aiIn.value;if(ai.busy)return toast(WHY.ai_busy);aiIn.value='';aiGrow();aiAsk(t)};
 aiIn.oninput=aiGrow;

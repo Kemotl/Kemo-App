@@ -536,3 +536,7 @@ html:not([data-motion=low]) .stage[class*=look-],html:not([data-motion=low]) #st
 /* lying down there is less height, so the thumbs get closer together */
 @media(orientation:landscape){#game3 .g3end{left:22%;right:22%;max-height:94%;overflow:auto;padding:12px 16px;gap:5px}#game3 .g3end h2{font-size:20px}#game3 .g3end .found{padding:4px 12px;min-height:0}#game3 .g3end .big{min-height:40px}#game3 .fire{right:40px;bottom:58px}#game3 .jump{right:146px;bottom:30px}#game3 .next{right:142px;bottom:104px}#game3 .zoomb{right:58px;bottom:160px}#game3 .auto{right:44px;bottom:16px}#game3 .ammo{right:50%;translate:50% 0;bottom:10px}#game3 .life{left:24px;bottom:16px}#game3 .move{top:0}#game3 .g3top{top:10px;left:20px;right:20px}#game3 .feed{top:64px;left:20px}}
 #app:has(#game3){--ti:0px}
+/* a middling phone keeps see-through glass, and blurs only what opens on top (unless blur was chosen by hand) */
+html.lg[data-gfx=mid]:not(.lgown) .scr *{backdrop-filter:none!important}
+/* style previews are drawn when they come into view */
+#ths button{content-visibility:auto;contain-intrinsic-size:auto 92px}

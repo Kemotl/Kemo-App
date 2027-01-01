@@ -108,4 +108,4 @@ jobs:
           mv *.apk Buzz.apk
           code=$((100 + GITHUB_RUN_NUMBER))
           gh release create "v$code" Buzz.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Buzz 1.0.$code" \
-            --notes "Group messages now show in the group, not in private chats. New game controls you can choose. A better looking car race. The hidden games no longer show in settings."
+            --notes "Buzz AI is here: it chats in Egyptian, Franco and English, draws pictures, looks at yours and searches, all free. A bottom menu you can shape: 8 shapes, sizes, colours and your own tabs. Three live games with friends, online or on the same Wi-Fi: a 3D shooter, tanks and hockey. Stories with music, moving backgrounds and words on photos. Home screen widgets. 12 new styles, 11 new sounds. Much faster start, chats and menu on slower phones. Groups: no more private chats for people you only share a group with."
