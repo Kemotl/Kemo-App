@@ -59,7 +59,7 @@ class ScreenTest {
         calmPhone()
         open()
         until("the sign-in screen", 40) { isTrue("document.documentElement.classList.contains('native')&&here==='sign'") }
-        js("set({motion:'low',move:false});document.documentElement.dataset.gfx='low'") // the virtual phone draws without a graphics chip
+        js("set({motion:'low',move:false});learned=0;tune()") // the virtual phone draws without a graphics chip
         shot("01-sign-in")
         js("$('#le').value='bad';$('#lp').value='x';$('#nw').click()")
         until("a refusal") { isTrue("$('#lh').textContent.includes('email')") }
@@ -143,6 +143,15 @@ class ScreenTest {
         js("storyEditor({text:'A song'})"); js("$('[data-k=mus]').click()")
         until("the songs, or a clear word about them", 30) { isTrue("!!$('#mul .srow, #mul [data-retry]')") }; Thread.sleep(2500); shot("11-songs")
         js("closeSheet()"); js("$('#sed').close()"); Thread.sleep(700)
+        // a song shared from a music app, as styled text together with a picture, must reach the page as a song
+        js("window.plainShared=EV.shared;EV.shared=e=>{window.got=e.text}")
+        open { action = Intent.ACTION_SEND; type = "text/plain"; putExtra(Intent.EXTRA_TEXT, android.text.SpannableString("Listen https://play.anghami.com/song/55")) }
+        until("the shared song") { isTrue("window.got.includes('anghami.com/song/55')") }; js("EV.shared=plainShared")
+        // showing the screen: Android asks the person, which the test answers beforehand
+        shell("appops set ${ctx.packageName} PROJECT_MEDIA allow")
+        js("window.seen=0;nat({c:'screen_start',chat:Object.keys(CH)[0],name:'Ziad',video:false}).then(r=>{if(!r.ok)return window.seen=-1;cast.track=cast.feed();const v=document.createElement('video');v.muted=true;v.srcObject=new MediaStream([cast.track]);v.play();v.onresize=()=>window.seen=v.videoHeight})")
+        until("the picture of the screen", 30) { isTrue("seen>600") }
+        js("cast.stop(true);nat({c:'call_audio',on:false})")
         js("setDock({shape:'notch',mark:'solid'})"); js("go('chats')"); shot("11-menu"); js("setDock(DOCK_START)")
 
         val sounds = App.of(ctx).sounds

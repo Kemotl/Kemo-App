@@ -270,7 +270,9 @@ class Engine(
                 }
                 ok()
             }
-            "send" -> { send(chat!!, m.getString("id"), m.getString("text"), m.optJSONObject("q")); ok() }
+            "send" -> { send(chat!!, m.getString("id"), m.getString("text"), m.optJSONObject("q"), m.optJSONObject("play")); ok() }
+            "score" -> answer(scored(m.getString("g"), m.optInt("top"), m.optBoolean("win")))
+            "scores" -> ok("list" to scores())
             "media" -> {
                 val p = picked.remove(m.getString("token")) ?: return@post no("The file is no longer available")
                 if (m.optBoolean("once") && p.mime.startsWith("image/")) once(chat!!, m.getString("id"), p, answer) else { media(chat!!, m.getString("id"), p); ok() }
@@ -990,11 +992,12 @@ class Engine(
     private fun mayPost(chat: String) = db.group(chat)?.let { !it.only || pub in it.admins } != false
 
     // ---------- sending ----------
-    fun send(chat: String, id: String, text: String, quote: JSONObject?) {
+    fun send(chat: String, id: String, text: String, quote: JSONObject?, play: JSONObject? = null) {
         require(validId(id))
+        keepPlay(id, play)
         db.transaction {
             db.add(Msg(id, chat, true, "text", text.take(20_000), quote = quote?.toString()))
-            queue(chat, obj("t" to "text", "id" to id, "text" to text.take(20_000), "q" to quote, "at" to System.currentTimeMillis()), id = id)
+            queue(chat, obj("t" to "text", "id" to id, "text" to text.take(20_000), "q" to quote, "play" to play, "at" to System.currentTimeMillis()), id = id)
         }
     }
 
@@ -1133,6 +1136,47 @@ class Engine(
         db.set("story:$id", s.put("liked", on).toString())
         db.queue(UUID.randomUUID().toString(), c.id, Packet(obj("t" to "slike", "id" to id, "on" to on)).bytes())
         loop.post { pump() }
+    }
+
+    // ---------- games: an invitation inside a message, and this week's best among friends ----------
+    private fun keepPlay(id: String, play: JSONObject?) {
+        val room = play?.optString("id").orEmpty()
+        val game = play?.optString("g").orEmpty()
+        if (validId(room) && game in GAMES) db.set("play:$id", "$room $game")
+    }
+
+    private fun week() = (System.currentTimeMillis() / DAY + 3) / 7 // starts on Monday
+    private fun best(game: String, who: String) = db.get("score:$game:$who")?.split(' ')?.takeIf { it[0] == week().toString() }?.get(1)?.toInt() ?: 0
+
+    /** A finished game on this phone. Friends hear about it only when it is this week's best. */
+    private fun scored(game: String, n: Int, win: Boolean): JSONObject {
+        val had = best(game, "me")
+        val now = if (win) had + 1 else n
+        if (game !in GAMES || now !in 1..TOP_SCORE || now <= had) return obj("ok" to true, "best" to had)
+        db.set("score:$game:me", "${week()} $now")
+        toFriends(UUID.randomUUID().toString(), Packet(obj("t" to "score", "g" to game, "n" to now, "w" to week())))
+        return obj("ok" to true, "best" to now, "beat" to JSONArray(friendsList().filter { best(game, it.pub) in maxOf(1, had) until now }.map { it.name }))
+    }
+
+    private fun scoreFrom(c: Contact, j: JSONObject) {
+        val game = j.optString("g")
+        val n = j.optInt("n")
+        val before = best(game, c.pub)
+        if (game !in GAMES || n !in (before + 1)..TOP_SCORE || j.optLong("w") != week() || db.get("via:${c.pub}") != null) return
+        db.set("score:$game:${c.pub}", "${week()} $n")
+        val mine = best(game, "me")
+        if (mine in before until n && mine > 0) arrived(c, Msg(UUID.randomUUID().toString(), c.id, false, "note", "${c.name} beat your score in ${GAMES[game]}: $n to $mine", status = Msg.READ, unread = true))
+        tell("t" to "scores")
+    }
+
+    private fun scores(): JSONArray {
+        val friends = friendsList().associateBy { it.pub }
+        return JSONArray(db.keys("score:").mapNotNull { (k, v) ->
+            val (game, who) = k.split(':', limit = 2)
+            val n = v.split(' ').takeIf { it[0] == week().toString() }?.get(1)?.toInt()
+            if (n == null) { db.set("score:$k", null); return@mapNotNull null } // last week is over
+            if (who == "me") obj("g" to game, "me" to true, "n" to n) else friends[who]?.let { obj("g" to game, "chat" to it.id, "n" to n) }
+        })
     }
 
     private fun removeStory(id: String) {
@@ -1326,7 +1370,8 @@ class Engine(
                 files.setWall(chat, preset, jpg)
                 tell("t" to "wallpaper", "chat" to chat, "v" to if (jpg.isEmpty()) 0L else files.wall(chat, "jpg").lastModified(), "preset" to preset)
             }
-            "text" -> if (validId(id) && isNew()) arrived(c, Msg(id, chat, false, "text", j.getString("text"), quote = j.optJSONObject("q")?.toString(), at = time, status = Msg.READ, unread = !old, sender = sender))
+            "text" -> if (validId(id) && isNew()) { keepPlay(id, j.optJSONObject("play")); arrived(c, Msg(id, chat, false, "text", j.getString("text"), quote = j.optJSONObject("q")?.toString(), at = time, status = Msg.READ, unread = !old, sender = sender)) }
+            "score" -> if (g == null) scoreFrom(c, j)
             "media" -> if (validId(id) && isNew()) {
                 val inline = j.getBoolean("inline")
                 if (inline && j.optBoolean("once")) db.set("once:$id", "new")
@@ -1505,7 +1550,7 @@ class Engine(
         "safety" to Crypto.safetyNumber(key.pub, Base64.decode(c.pub, Base64.NO_WRAP)), "msgs" to if (msgs) JSONArray(db.messages(c.id).map { message(it) }) else null)
 
     private fun message(m: Msg) = obj("id" to m.id, "me" to m.mine, "k" to m.kind, "text" to m.text, "name" to m.name, "size" to m.size, "mime" to m.mime, "got" to m.got, "dur" to m.dur,
-        "once" to db.get("once:${m.id}"), "lv" to m.levels?.let { JSONArray(it) }, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at, "ed" to m.edited, "who" to m.sender?.let { nameOf(it) }, "by" to m.sender, "st" to m.status, "r" to m.reaction, "thumb" to files.thumb(m.id).exists(), "here" to (m.kind != "photo" && m.kind != "file" && m.kind != "voice" || files.of(m.id).exists()))
+        "once" to db.get("once:${m.id}"), "lv" to m.levels?.let { JSONArray(it) }, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at, "ed" to m.edited, "who" to m.sender?.let { nameOf(it) }, "by" to m.sender, "play" to (if (m.kind == "text") db.get("play:${m.id}")?.split(' ')?.let { obj("id" to it[0], "g" to it[1]) } else null), "st" to m.status, "r" to m.reaction, "thumb" to files.thumb(m.id).exists(), "here" to (m.kind != "photo" && m.kind != "file" && m.kind != "voice" || files.of(m.id).exists()))
 
     companion object {
         const val INLINE = 180 * 1024
@@ -1514,6 +1559,9 @@ class Engine(
         /** The only song links that are kept; anything else in a story is dropped. */
         val SONG = Regex("https://(open\\.spotify\\.com/track/[A-Za-z0-9]{10,30}|play\\.anghami\\.com/song/[0-9]{1,15}|audio-ssl\\.itunes\\.apple\\.com/itunes-assets/[A-Za-z0-9/_.-]{10,220}\\.m4a)")
         private val LOOK = Regex("[a-z]{2,12}")
+        private val GAMES = mapOf("fly" to "Sky Rider", "maze" to "Labyrinth", "tower" to "Sky Tower", "snakes" to "Snake Party", "slash" to "Fruit Slash", "zombies" to "Buzz Strike, zombies",
+            "strike" to "Buzz Strike wins", "kart" to "Buzz GP wins", "penalty" to "Penalties wins", "ludo" to "Ludo wins", "tanks" to "Tank Town wins", "hockey" to "Neon Hockey wins")
+        private const val TOP_SCORE = 999_999
         const val ONCE = "View once photo"
         private const val DAY = 24 * 3600_000L
         private val TTLS = setOf(0, 3600, 86400, 604800)

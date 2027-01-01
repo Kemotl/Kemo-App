@@ -1,5 +1,7 @@
-"""Two copies of the app's real page call each other in Chrome, with a fake camera and microphone. A small stand-in replaces the Android engine."""
-import asyncio, functools, http.server, json, socket, sys, threading
+"""Two copies of the app's real page call each other in Chrome, with a fake camera and microphone. A small stand-in replaces the Android engine.
+Run: py -3 check_calls.py <folder for pictures> [screen: only showing the screen]"""
+import asyncio, functools, http.server, io, json, socket, sys, threading
+from PIL import Image, ImageDraw
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -63,6 +65,25 @@ async def phone(ctx, name, other, link):
 
 async def state(p): return await p.evaluate("[$('#call').dataset.st,here,!!call.c,$('#call-s').textContent]")
 
+def picture(n):
+    """What a phone's screen could look like: tall, and different each time."""
+    im = Image.new("RGB", (486, 1080), (20, 30, 90)); d = ImageDraw.Draw(im); d.rectangle((0, 0, 485, 90), fill=(230, 60, 60)); d.rectangle((0, 990, 485, 1079), fill=(60, 220, 90)); d.rectangle((20 + n * 30 % 400, 400, 80 + n * 30 % 400, 460), fill=(255, 255, 255)); b = io.BytesIO(); im.save(b, "JPEG"); return b.getvalue()
+
+async def screen(a, c, check, moving):
+    n = 0
+    async def frame(r):
+        nonlocal n; n += 1; await asyncio.sleep(.08); await r.fulfill(body=picture(n), content_type="image/jpeg", headers={"X-N": str(n)})
+    await a.route("**/screen/*", frame)
+    await a.evaluate("startCall(CH.ben,false)"); await c.wait_for_function("call.c&&$('#call').dataset.st==='ringing'"); await c.evaluate("$('#acc').click()")
+    for p in (a, c): await p.wait_for_function("call.t0", timeout=20000)
+    await asyncio.sleep(.6); await a.click("#call .castb"); w = await c.evaluate(moving); check("the friend sees my screen in a voice call", w > 0, w); await asyncio.sleep(1.5)
+    look = "()=>{const v=$('#their'),q=document.createElement('canvas');q.width=v.videoWidth;q.height=v.videoHeight;const x=q.getContext('2d');x.drawImage(v,0,0);const at=(a,b)=>[...x.getImageData(q.width*a|0,q.height*b|0,1,1).data].slice(0,3);return[at(.5,.03),at(.5,.97),getComputedStyle(v).objectFit,v.videoWidth<v.videoHeight]}"
+    r = await c.evaluate(look); check("all of it, from top to bottom, not cut", r[0][0] > 150 and r[1][1] > 150 and r[2] == "contain" and r[3], r); await c.screenshot(path=str(shots / "screen-seen.png")); await a.screenshot(path=str(shots / "screen-shown.png"))
+    check("it keeps moving", await c.evaluate("async()=>{const v=$('#their'),t=v.currentTime;await wait(900);return v.currentTime>t}")); await a.evaluate("go('chats')"); await asyncio.sleep(.4); check("I can leave the call screen and still see that it is on", await a.is_visible(".castbar"))
+    await a.click(".castbar button"); await asyncio.sleep(.5); check("Stop takes it away", await a.evaluate("!cast.track&&!$('.castbar')") and await c.evaluate("!$('#call').classList.contains('castin')"))
+    await a.evaluate("go('call')"); await a.evaluate("$('#call [data-c=vid]').click()"); await c.wait_for_function("!$('#vt').hidden"); await asyncio.sleep(1); check("the camera works after it", await c.evaluate("async()=>{const v=$('#their'),t=v.currentTime;await wait(900);return v.currentTime>t&&v.videoWidth>v.videoHeight}"))
+    await a.click("#call .castb"); await asyncio.sleep(1.8); check("from a video call too", await c.evaluate("$('#their').videoWidth<$('#their').videoHeight")); await a.evaluate("$('#call .ctl .end').click()"); await c.wait_for_function("here!=='call'"); check("the end of the call ends it", await a.evaluate("!cast.track&&!$('.castbar')"))
+
 async def main():
     ok = True
     def check(what, good, extra=""):
@@ -75,6 +96,8 @@ async def main():
         moving = "async()=>{const v=$('#their');for(let i=0;i<60&&!(v.videoWidth&&!$('#vt').hidden);i++)await wait(100);return v.videoWidth}"
         bytes_in = "async()=>{let n=0;(await rtc.pc.getStats()).forEach(s=>{if(s.type==='inbound-rtp'&&s.kind==='audio')n=s.bytesReceived});return n}"
 
+        if sys.argv[2:] == ["screen"]:
+            await screen(a, c, check, moving); await b.close(); print("page errors:", errors[:5]); print("ALL PASS" if ok and not errors else "PROBLEMS"); return
         await a.evaluate("startCall(CH.ben,true)"); await asyncio.sleep(1.2); await a.screenshot(path=str(shots / "calling.png"))
         await c.wait_for_function("call.c&&here==='call'&&$('#call').dataset.st==='ringing'")
         check("video call rings on the other phone", True); await c.screenshot(path=str(shots / "ringing.png"))

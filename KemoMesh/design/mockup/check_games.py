@@ -1,5 +1,5 @@
 """Two copies of the app's real page play the live games against each other, directly and through the chat server's road.
-Run: py -3 check_games.py <folder for pictures> <part: fight, move or board>"""
+Run: py -3 check_games.py <folder for pictures> <part: fight, move, board or together>"""
 import asyncio, functools, http.server, json, socket, sys, threading
 from pathlib import Path
 from playwright.async_api import async_playwright
@@ -15,6 +15,7 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
     probe.connect(("192.0.2.1", 9)); HOST = probe.getsockname()[0]
 tunnels, errors, results = {}, [], []
+weeks = {"ann": [{"g": "tower", "chat": "ben", "n": 3}], "ben": []}
 
 class Tunnel(asyncio.DatagramProtocol):
     def __init__(self, other): self.other, self.callers, self.moved = other, set(), 0
@@ -37,6 +38,12 @@ async def phone(ctx, name, other, link):
         if c == "sounds": r.update(ring="ring_ripple", note="note_drop", rings=[], notes=[])
         if c == "settings": r.update(version="test", battery=True, notify=True)
         if c == "stories": r["list"] = []
+        if c == "scores": r["list"] = weeks[name]
+        if c == "score":
+            old = next((x for x in weeks[name] if x["g"] == m["g"] and x.get("me")), None); n = (old["n"] if old else 0) + 1 if m.get("win") else m["top"]
+            if not old: weeks[name].append({"g": m["g"], "me": True, "n": n})
+            else: old["n"] = max(n, old["n"])
+        if c == "send": asyncio.ensure_future(link[other].evaluate("e=>fromEngine(e)", {"t": "msg", "chat": name, "msg": {"id": m["id"], "me": False, "k": "text", "text": m["text"], "play": m.get("play"), "at": 1798000000000, "st": 3}}))
         if c == "tunnel":
             old = tunnels.pop(name, None)
             if old: old.t.close()
@@ -133,12 +140,28 @@ async def board(a, b):
         await asyncio.sleep(.25)
     check("the two Ludo boards stay the same", x == y and "40" not in x.split("],[")[1], x + " " + y); await b.screenshot(path=str(shots / "ludo-guest.png")); await leave(a, b)
 
+LOUD = """async()=>{const a=party.peers.values().next().value?.ear;if(!a?.srcObject)return -1;const c=new AudioContext(),n=c.createAnalyser();c.createMediaStreamSource(a.srcObject).connect(n);const b=new Float32Array(n.fftSize);let top=0;for(let i=0;i<25;i++){await wait(100);n.getFloatTimeDomainData(b);top=Math.max(top,...b)}c.close();return top}"""
+async def together(a, b):
+    # a game button inside the chat; the friend did not see the first call and joins from the message
+    await a.evaluate("openChat('ben')"); await a.wait_for_timeout(500); await a.click("#attb"); await a.wait_for_timeout(900); await a.screenshot(path=str(shots / "attach.png")); await a.click("#att button:nth-of-type(5)"); await a.wait_for_selector(".pgrid [data-k=tower]"); await a.wait_for_timeout(400); await a.screenshot(path=str(shots / "play-sheet.png")); await a.click(".pgrid [data-k=tower]")
+    await b.evaluate("openChat('ann')"); await b.wait_for_selector("#pj"); await b.click("#pn"); await b.wait_for_selector(".joinb"); await b.wait_for_timeout(600); await b.screenshot(path=str(shots / "invite.png")); await b.click(".joinb")
+    await a.wait_for_function("$('#ls')&&!$('#ls').disabled"); check("a friend joins from the message", True)
+    # talking: off at the start, then each hears the other, in the room and in the game
+    check("nobody is heard before they turn it on", await b.evaluate(LOUD) < .01); await a.click("#lobby [data-mic]"); await b.wait_for_function("party.peers.get('ann').mic"); v = await b.evaluate(LOUD); check("the friend hears the host", v > .02, v)
+    await a.click("#ls"); await asyncio.gather(*(p.wait_for_function("$('#game3')?.tower") for p in (a, b))); await b.click("#game3 [data-mic]"); await a.wait_for_function("party.peers.get('ben').mic"); v = await a.evaluate(LOUD); check("the host hears the friend while playing", v > .02, v)
+    await b.click("#game3 [data-mic]"); await asyncio.sleep(.5); v = await a.evaluate(LOUD); check("and no longer after turning it off", v < .01, v)
+    await a.evaluate("(()=>{const g=$('#game3').tower;for(let i=0;i<5;i++){g.cur[g.cur.ax]=g.top[g.cur.ax];g.drop()}})()"); await asyncio.gather(*(p.evaluate("(()=>{const g=$('#game3').tower;g.cur[g.cur.ax]=50;g.drop()})()") for p in (a, b)))
+    await a.wait_for_selector(".g3end .wk"); check("the end shows this week's best among friends", "You 5" in await a.inner_text(".wk") and "Ben" in await a.inner_text(".wk"), await a.inner_text(".wk")); await a.screenshot(path=str(shots / "week-end.png")); await leave(a, b)
+    check("the microphone is off after the game", await a.evaluate("!talk.on&&!talk.st"))
+    await b.wait_for_timeout(300); await b.click(".joinb"); await b.wait_for_function("!$('#lobby')&&!party.role"); check("an old invitation says the game is over", True)
+    await a.evaluate("go('games')"); await a.wait_for_timeout(1500); await a.screenshot(path=str(shots / "games-tab.png")); await a.click(".wkb"); await a.click("[data-g=tower]"); await a.wait_for_selector("#wkl .found"); await a.wait_for_timeout(1300); await a.screenshot(path=str(shots / "week.png"))
+
 async def main():
     async with async_playwright() as pw:
-        br = await pw.chromium.launch(channel="chrome", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-        ctx = await br.new_context(viewport={"width": 480, "height": 240}); link = {}
+        br = await pw.chromium.launch(channel="chrome", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
+        ctx = await br.new_context(viewport={"width": 360, "height": 740} if PART == "together" else {"width": 480, "height": 240}, permissions=["microphone"]); link = {}
         a, b = await phone(ctx, "ann", "ben", link), await phone(ctx, "ben", "ann", link)
 
-        await {'fight': fight, 'move': move, 'board': board}[PART](a, b); await br.close()
+        await {'fight': fight, 'move': move, 'board': board, 'together': together}[PART](a, b); await br.close()
     check("no errors", not errors, errors[:5]); sys.exit(0 if all(results) else 1)
 asyncio.run(main())

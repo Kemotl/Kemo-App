@@ -65,6 +65,28 @@ class MainActivity : ComponentActivity() {
     private val scan = registerForActivityResult(ScanContract()) { r -> r.contents?.let { js("fromEngine(${obj("t" to "scanned", "qr" to it)})") } }
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> take(if (ok) listOfNotNull(shot) else emptyList()) }
 
+    // ---------- showing the screen in a call ----------
+    private var cast: ScreenCast? = null
+    private var onScreenAsk: ((Intent?) -> Unit)? = null
+    private val screenAsk = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> onScreenAsk?.invoke(r.data.takeIf { r.resultCode == RESULT_OK }); onScreenAsk = null }
+    private fun startCast(chat: String, name: String, video: Boolean, done: (Boolean) -> Unit) {
+        if (cast != null) return done(false)
+        onScreenAsk = { allowed ->
+            if (allowed == null) done(false) else {
+                CallService.onScreen = {
+                    try { cast = ScreenCast(this, allowed) { cast = null; js("fromEngine({t:'cast_off'})") }; done(true) }
+                    catch (x: SecurityException) { Log.w("buzz", "Android did not give the screen", x); done(false) }
+                }
+                CallService.start(this, chat, name, video, screen = true)
+            }
+        }
+        screenAsk.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
+    }
+    private fun screenPicture(seen: Int): WebResourceResponse {
+        val p = cast?.next(seen) ?: return WebResourceResponse("image/jpeg", null, 204, "Nothing new", emptyMap(), "".byteInputStream())
+        return WebResourceResponse("image/jpeg", null, 200, "OK", mapOf("Cache-Control" to "no-store", "X-N" to "${p.first}"), p.second.inputStream())
+    }
+
     // ---------- app lock: the phone's own fingerprint, face or PIN ----------
     private val prefs get() = getSharedPreferences("lock", Context.MODE_PRIVATE)
     private val keyguard get() = getSystemService(android.app.KeyguardManager::class.java)
@@ -182,6 +204,7 @@ class MainActivity : ComponentActivity() {
                 if (r.url.host != HOST && player2 && SONG_HOSTS.any { h -> r.url.host == h || r.url.host.orEmpty().endsWith(".$h") } && r.url.scheme == "https") return null // the song's own player, only while a story shows it
                 if (r.url.host != HOST) return WebResourceResponse("text/plain", null, 403, "Blocked", emptyMap(), "".byteInputStream())
                 if (r.url.path?.startsWith("/wall/") == true) return wall(r.url.lastPathSegment.orEmpty())
+                if (r.url.path?.startsWith("/screen/") == true) return screenPicture(r.url.lastPathSegment?.toIntOrNull() ?: 0)
                 return if (r.url.path?.startsWith("/media/") == true) media(r) else assets.shouldInterceptRequest(r.url)
             }
             override fun onPageFinished(v: WebView, url: String) = js(insets)
@@ -459,9 +482,13 @@ class MainActivity : ComponentActivity() {
             }
             "call_audio" -> {
                 audio(m.getBoolean("on"), m.optBoolean("speaker"))
-                if (m.getBoolean("on")) CallService.start(this, m.optString("chat"), m.optString("name"), m.optBoolean("video")) else CallService.stop(this)
+                if (m.getBoolean("on")) CallService.start(this, m.optString("chat"), m.optString("name"), m.optBoolean("video"), cast != null) else { cast?.stop(); CallService.stop(this) }
                 answer(obj("ok" to true))
             }
+            "screen_start" -> startCast(m.optString("chat"), m.optString("name"), m.optBoolean("video")) { answer(obj("ok" to it)) }
+            "screen_stop" -> { cast?.stop(); answer(obj("ok" to true)) }
+            // talking during a game: the same echo cancelling as a call, on the loudspeaker
+            "game_voice" -> { audio(m.getBoolean("on"), true); answer(obj("ok" to true)) }
             else -> e.command(m, ::answer)
         }
     }
@@ -642,7 +669,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         super.onDestroy()
-        if (::web.isInitialized) { App.of(this).onNewEngine = null; CallService.stop(this); engine?.screen = null; web.destroy() }
+        if (::web.isInitialized) { App.of(this).onNewEngine = null; cast?.stop(); CallService.stop(this); engine?.screen = null; web.destroy() }
         work.shutdown()
     }
 

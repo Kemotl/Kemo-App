@@ -41,12 +41,17 @@ class GamesTest {
             ::activity.isInitialized
         }
         until("the page", 40) { isTrue("document.documentElement.classList.contains('native')&&here==='sign'") }
-        js("set({motion:'low',move:false});document.documentElement.dataset.gfx='low';keep('gamequiet',true)") // the virtual phone draws without a graphics chip
+        js("set({motion:'low',move:false});learned=0;tune();keep('gamequiet',true)") // the virtual phone draws without a graphics chip
         for ((game, more) in listOf("ludo" to "", "snakes" to "", "slash" to "", "tower" to "", "hockey" to "", "tanks" to "", "penalty" to "", "fly" to "", "maze" to "", "maze" to ",mode:'escape'", "kart" to "", "strike" to "")) {
             log("starting $game $more")
             js("startGame('$game',{...picked3('$game'),level:'easy',seed:5,players:[{n:'Kemo',c:'#5b3df5',me:1}],bots:botsFor('$game',{})$more})")
             until("$game to draw", 60) { isTrue("$('#game3')?.run&&$('#game3').$game&&(FLAT3.includes('$game')||$('#game3').gl.info.render.calls>2)") }
             log("$game draws: " + js("JSON.stringify($('#game3').gl?.info.render||0)")); Thread.sleep(2000); shot("20-$game${more.filter(Char::isLetter)}")
+            if (game == "fly") { // a real finger, not a call from the test: the taps once went to the page behind the game
+                val m = ctx.resources.displayMetrics
+                ins.uiAutomation.executeShellCommand("input tap ${m.widthPixels / 2} ${m.heightPixels / 2}").close()
+                until("the tap to start the flight", 20) { isTrue("$('#game3').fly.go") }
+            }
             js("$('#game3').close()"); Thread.sleep(1000); log("$game closed")
         }
     }

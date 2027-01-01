@@ -280,6 +280,7 @@ class ChatTest {
         until("everyone to get it") { "hi all" in a.said() && "hi all" in c.said() }
         until("delivered to all") { b.status(x) == Msg.DELIVERED }
         assertEquals(b.engine.pub, c.read { it.msg(x)!!.sender })
+        assertEquals(b.engine.pub, c.events.first { it.optString("t") == "msg" && it.getJSONObject("msg").optString("id") == x }.getJSONObject("msg").getString("by"))
         // what is shown while the app is open goes to the group, not to the private chat with the one who said it
         assertEquals(g, c.events.first { it.optString("t") == "msg" && it.getJSONObject("msg").optString("id") == x }.getString("chat"))
         assertFalse(c.ask("c" to "group_remove", "chat" to g, "pub" to b.engine.pub).getBoolean("ok"))
@@ -347,6 +348,35 @@ class ChatTest {
         assertNull(b.read { it.msg(id) })
     }
 
+    @Test fun weeklyScoresAndInvitations() {
+        val (a, b) = friends("Win", "Lose", 47470)
+        fun Person.week() = ok("c" to "scores").getJSONArray("list").let { l -> (0 until l.length()).map { l.getJSONObject(it) } }.associate { (it.getString("g") + if (it.optBoolean("me")) " me" else " friend") to it.getInt("n") }
+        a.ok("c" to "score", "g" to "tower", "top" to 12)
+        until("the friend to hear it") { b.week()["tower friend"] == 12 }
+        assertFalse(b.messages(a.space).any { it.kind == "note" }) // they have not played yet, so nobody was beaten
+        assertEquals(0, b.ok("c" to "score", "g" to "tower", "top" to 9).getJSONArray("beat").length())
+        until("the friend's nine") { a.week()["tower friend"] == 9 }
+        a.ok("c" to "score", "g" to "tower", "top" to 15)
+        until("fifteen") { b.week()["tower friend"] == 15 }
+        assertEquals(a.space, b.ok("c" to "score", "g" to "tower", "top" to 20).getJSONArray("beat").getString(0))
+        until("the chat to say who was beaten") { a.messages(b.space).any { it.kind == "note" && it.text.endsWith("beat your score in Sky Tower: 20 to 15") } }
+        a.ok("c" to "score", "g" to "tower", "top" to 3) // a worse round changes nothing
+        assertEquals(15, a.week()["tower me"])
+        repeat(2) { a.ok("c" to "score", "g" to "ludo", "win" to true) }
+        until("two wins") { b.week()["ludo friend"] == 2 }
+        a.ok("c" to "score", "g" to "nonsense", "top" to 5)
+        assertEquals(setOf("tower me", "ludo me", "tower friend"), a.week().keys)
+        a.read { it.set("score:tower:me", "1 99") } // an old week is forgotten
+        assertNull(a.week()["tower me"])
+
+        val id = java.util.UUID.randomUUID().toString()
+        a.ok("c" to "send", "chat" to a.chat(b.space), "id" to id, "text" to "Let's play Ludo!", "play" to obj("id" to "room12345678", "g" to "ludo"))
+        until("the invitation") { b.events.any { it.optString("t") == "msg" && it.getJSONObject("msg").optJSONObject("play")?.optString("g") == "ludo" } }
+        val bad = a.say(b.space, "plain")
+        until("the next message") { b.read { it.msg(bad) } != null }
+        assertNull(b.read { it.get("play:$bad") })
+    }
+
     @Test fun buzzAiStoriesWithMusicAndWidgets() {
         val (a, b) = friends("Aya", "Basem", 47430)
         val turns = { t: String -> org.json.JSONArray().put(obj("who" to "me", "text" to t)) }
@@ -394,6 +424,25 @@ class ChatTest {
         assertNull(Songs.app("other", "x"))
         a.ok("c" to "story_add", "text" to "a piece", "song" to piece, "title" to "Tamly Maak")
         until("the story with a piece of a song") { (0 until b.stories().length()).any { b.stories().getJSONObject(it).str("song") == piece } }
+        val cover = "https://is1-ssl.mzstatic.com/image/thumb/Music69/v4/31/dj.jpg/100x100bb.jpg"
+        a.ok("c" to "story_add", "text" to "my part", "song" to piece, "art" to cover, "part" to org.json.JSONArray(listOf(9, 15)), "pin" to org.json.JSONArray(listOf(0.5, 0.3, 1.5)))
+        a.ok("c" to "story_add", "text" to "odd part", "song" to piece, "art" to "https://evil.example/a.jpg", "part" to org.json.JSONArray(listOf(9, 400)), "pin" to org.json.JSONArray(listOf(7, 0.3, 1)))
+        fun Person.named(t: String) = (0 until stories().length()).map { stories().getJSONObject(it) }.firstOrNull { it.optString("text") == t }
+        until("the two stories") { b.named("my part") != null && b.named("odd part") != null }
+        b.named("my part")!!.let { assertEquals(listOf(cover, "[9,15]", "[0.5,0.3,1.5]"), listOf(it.str("art"), it.getJSONArray("part").toString(), it.getJSONArray("pin").toString())) }
+        b.named("odd part")!!.let { assertTrue(!it.has("art") && !it.has("part") && !it.has("pin")) }
+
+        // what Spotify and Anghami write on a song's own page, and finding the same song among others
+        val page = Songs.read("<meta property=\"og:title\" content=\"Nour El Ain &amp; More\"/><meta property=\"og:description\" content=\"Amr Diab \u00b7 song \u00b7 1996\"/><script>{\"duration\":\"PT3M9S\"}</script>")!!
+        assertEquals(listOf("Nour El Ain & More", "Amr Diab", 189), listOf(page.name, page.by, page.secs))
+        assertNull(Songs.read("<title>nothing</title>"))
+        fun hit(name: String, by: String, secs: Int) = obj("trackName" to name, "artistName" to by, "trackTimeMillis" to secs * 1000, "previewUrl" to piece)
+        fun same(vararg l: org.json.JSONObject) = Songs.same(Songs.Song("Nour El Ain", "Amr Diab", 189, null), obj("results" to org.json.JSONArray(l.toList())))?.getString("trackName")
+        assertEquals("Nour El Ain (Live)", same(hit("Other", "Amr Diab", 100), hit("Nour El Ain (Live)", "Amr Diab", 300)))
+        assertEquals("نور العين", same(hit("نور العين", "Amr Diab", 190))) // other letters, but the same singer and length
+        assertNull(same(hit("Other", "Amr Diab", 100), hit("Nour El Ain", "Somebody", 90)))
+        assertEquals("https://play.anghami.com/song/55", Songs.clean("anghami://song/55"))
+        assertTrue(Songs.link("hear this https://open.anghami.com/abc123") && !Songs.link("https://evil.example/open.spotify.com/track/1"))
 
         // the home screen: what I sent and its state; a locked chat hides its words
         a.say(b.space, "secret plan")

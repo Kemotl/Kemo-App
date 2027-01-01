@@ -86,15 +86,18 @@ class CallService : Service() {
             if (has(android.Manifest.permission.RECORD_AUDIO)) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             if (intent.getBooleanExtra("video", false) && has(android.Manifest.permission.CAMERA)) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         }
+        if (Build.VERSION.SDK_INT >= 29 && intent.getBooleanExtra("screen", false)) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         ServiceCompat.startForeground(this, Notifier.ONGOING, App.of(this).alerts.ongoing(chat, intent.getStringExtra("name") ?: ""), type)
+        if (intent.getBooleanExtra("screen", false)) { onScreen?.invoke(); onScreen = null }
         return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        fun start(c: Context, chat: String, name: String, video: Boolean) =
-            ContextCompat.startForegroundService(c, Intent(c, CallService::class.java).putExtra("chat", chat).putExtra("name", name).putExtra("video", video))
+        var onScreen: (() -> Unit)? = null // Android gives the screen only after this service says it is shown
+        fun start(c: Context, chat: String, name: String, video: Boolean, screen: Boolean = false) =
+            ContextCompat.startForegroundService(c, Intent(c, CallService::class.java).putExtra("chat", chat).putExtra("name", name).putExtra("video", video).putExtra("screen", screen))
         fun stop(c: Context) { c.stopService(Intent(c, CallService::class.java)) }
     }
 }

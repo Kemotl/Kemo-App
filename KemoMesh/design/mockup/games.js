@@ -14,7 +14,7 @@ const gameList=chatOptions;chatOptions=(s,c)=>{gameList(s,c);const x=s.querySele
 
 /* ---- the hidden arcade: tap the "Me" title five times, solve the puzzle once. Everything here works with no internet ---- */
 const ARCADE=[['race','Turbo Road'],['rpg','Deep Dungeon'],['jet','Buzz Jet'],['run','Desert Run']];
-const best=k=>+kept('hi:'+k,0),saveBest=(k,n)=>{if(n>best(k))keep('hi:'+k,n)};
+const best=k=>+kept('hi:'+k,0),saveBest=(k,n)=>{if(n>best(k))keep('hi:'+k,n);weekly(k,n)};
 const meTitle=$('#me h1')||$('#me header b');let taps=0,tapAt=0;
 meTitle?.addEventListener('click',()=>{taps=Date.now()-tapAt<700?taps+1:1;tapAt=Date.now();if(taps<5)return;taps=0;kept('arcade',0)?arcadeSheet():puzzleSheet()});
 /* nothing in the settings gives the games away: only the taps on the title open them */

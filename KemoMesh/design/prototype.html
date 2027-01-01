@@ -263,7 +263,7 @@ html.native .msgs .bub{touch-action:pan-y}
 .halo i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:var(--pop)}
 .comp.rec .halo{opacity:.62}
 #att{position:absolute;left:0;bottom:0;width:0;height:0;z-index:6}
-#att .goo2{position:absolute;left:-30px;top:-190px;width:390px;height:210px;filter:url(#goo);pointer-events:none}
+#att .goo2{position:absolute;left:-30px;top:-270px;width:390px;height:290px;filter:url(#goo);pointer-events:none}
 #att .goo2 i,#att button{position:absolute;width:66px;height:66px;border-radius:50%}
 #att .goo2 i{background:linear-gradient(170deg,var(--a),var(--a2))}
 #att button{color:var(--on-a);display:grid;place-items:center;align-content:center;gap:1px;font-size:12px;font-weight:700}
@@ -823,6 +823,21 @@ html.lg #app .big.a{background:var(--lq),linear-gradient(160deg,color-mix(in srg
 /* ---- who wrote, in a group ---- */
 .bub.ofgroup{margin-inline-start:42px;max-width:calc(79% - 20px)}.bub .from{position:absolute;left:-43px;top:0;width:36px;height:36px;padding:0;border-radius:50%}.bub .from::after{content:'';position:absolute;inset:-5px}.bub .from .av{width:36px;height:36px;font-size:15px}
 .bub .fname{position:absolute;left:-42px;top:-30px;padding:4px 11px;border-radius:99px;background:var(--pop);color:var(--on-pop);font-size:13px;font-weight:700;white-space:nowrap;z-index:3;pointer-events:none}
+/* ---- playing together ---- */
+.joinb{display:flex;gap:8px;align-items:center;justify-content:center;width:100%;min-height:44px;margin:9px 0 3px;padding:0 16px;border-radius:14px;background:var(--pop);color:var(--on-pop);font-weight:700}.joinb svg{width:20px;height:20px}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;max-height:56vh;overflow:auto}.pgrid button{min-height:92px;border-radius:20px;background-size:cover;background-position:center;color:#fff;display:grid;align-content:end;justify-items:start;padding:10px 12px;text-align:start;text-shadow:0 1px 6px #000;box-shadow:inset 0 -46px 34px -14px rgba(0,0,0,.6)}.pgrid small{font-size:12px;opacity:.9}
+#lobby .top h1{flex:1}:is(#lobby,#game3) [data-mic][aria-pressed=true]{background:#c9f73a;color:#15102c}
+.wkb{width:100%;border-radius:22px;margin-bottom:12px}.wkp{overflow-x:auto}.found .rk{width:22px;text-align:center;flex:none}.found.mine{background:color-mix(in srgb,var(--pop) 22%,transparent)}
+#game3 .wk{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;font-size:13.5px}#game3 .wk small{width:100%;opacity:.75;font-size:12.5px}#game3 .wk .me{color:#c9f73a}
+/* ---- showing the screen ---- */
+.castb{position:absolute;z-index:5;right:14px;top:calc(var(--ti,28px) + 70px);width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(20,14,44,.5);border:1px solid rgba(255,255,255,.28)}.castb[aria-pressed=true]{background:#fff;color:#15102c}
+#call:not([data-st=on]) .castb,#call.bare .castb,#gc.ring .castb,#gc.min .castb{display:none}
+.castbar{position:absolute;z-index:40;left:50%;translate:-50% 0;top:calc(var(--ti,28px) + 6px);display:flex;gap:9px;align-items:center;padding:5px 6px 5px 14px;border-radius:99px;background:#f0294d;color:#fff;font-size:14px;white-space:nowrap}.castbar svg{width:19px;height:19px}.castbar button{min-height:36px;padding:0 16px;border-radius:99px;background:#fff;color:#a3112f;font-weight:700}
+#call.castin #their,#gc .p.scrn video{object-fit:contain!important;background:#000}
+/* the friend's picture or screen is what matters: their round photo makes room for it */
+#call[data-st=on]:has(#vt:not([hidden]):not(.small)) .chd{translate:0 -6px}#call[data-st=on]:has(#vt:not([hidden])) .chd .av{display:none!important}
+#call.castin .chd{display:none}
+.wkb{padding-inline:18px}
 
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
@@ -1356,7 +1371,7 @@ function bubble(m){if(m.k==='note'){const n=mk('div','note');n.textContent=m.txt
  const d=mk('div','bub glass'+(m.me?' me':'')+(m.k==='photo'?' photo':''));d.dataset.id=m.id;d.tabIndex=0;d.setAttribute('aria-haspopup','menu');
  const who=whoTag(m),q=m.q?`<span class="q"><b>${esc(m.q.who)}</b> ${esc(m.q.txt)}</span>`:'',meta=`<span class="meta">${m.k==='voice'?mmss(m.dur)+', ':''}${esc(m.t)} ${ticks(m)}</span>`,sent=(m.p==null||m.p>=1)&&!m.gone;
  if(m.k==='sticker'){d.className='bub stickerb'+(m.me?' me':'');d.innerHTML=who+(m.url?`<img class="stk" src="${m.url}" alt="Sticker">`:stickerArt(m.txt))+(m.snd||STK[m.txt]?.[6]?`<span class="spk">${ic('spk')}</span>`:'')+meta;d.addEventListener('click',e=>{if(!sup&&!rx&&!e.target.closest('.re'))playSticker(d,m)})}
- if(m.k==='text')d.innerHTML=who+q+`<span dir="auto">${esc(m.txt)}</span>`+meta;
+ if(m.k==='text')d.innerHTML=who+q+`<span dir="auto">${esc(m.txt)}</span>`+(m.play&&!m.me?`<button class="joinb">${ic('pad')}Join the game</button>`:'')+meta;
  if(m.k==='photo'){d.innerHTML=(m.url?(m.vid?`<video class="pic" src="${m.url}" muted playsinline controls></video>`:`<img class="pic" src="${m.url}" alt="${esc(m.name||'Photo')}">`):NATIVE?m.poster?`<img class="pic vidp" src="${m.poster}" alt="${m.vid?'Video':'Photo'}"><span class="playv">${ic(m.vid?'play':'image')}</span>`:`<div class="pic wait">${ic(m.vid?'video':'image')}</div>`:`<svg class="pic" viewBox="0 0 320 205" preserveAspectRatio="xMidYMid slice">${scene()}</svg>`)+`<div class="cap"><span>${who}<span class="sm pz">${sent?'Full quality, '+size(m.size):xfer(m)}</span></span>${meta.replace('class="meta"','class="meta" style="float:none;margin:0"')}</div>`+(sent||m.gone?'':`<div class="bar" style="margin:3px 8px 5px"><i style="width:${m.p*100}%"></i></div>`)}
  if(m.k==='file')d.innerHTML=who+`<div class="fl"><span class="rb" style="background:color-mix(in srgb,currentColor 15%,transparent)">${ic('file')}</span><div style="min-width:168px;flex:1"><b>${esc(m.name)}</b><div class="sm pz">${sent?size(m.size):NATIVE?xfer(m):size(m.size*m.p)+' of '+size(m.size)}</div>${sent?'':`<div class="bar"><i style="width:${m.p*100}%"></i></div>`}</div></div>`+meta;
  if(m.k==='voice'){d.style.width='79%';d.innerHTML=who+`<div class="vo"><button class="play" aria-label="Play voice message">${ic('play')}</button><span class="wave">${m.lv.map((v,i)=>`<i style="height:${Math.round(12+v*86)}%;--n:${i}"></i>`).join('')}</span><button class="spd" aria-label="Playback speed">1x</button></div>`+meta;voice(d,m)}
@@ -1403,16 +1418,16 @@ micB.addEventListener('click',e=>{if(rec.opening)return;if(rec.fresh){rec.fresh=
 $('#rec .ic').onclick=()=>recStop(false);
 
 /* ---------------- attach and send files ---------------- */
-const ATT=[['image','Photos'],['camera','Camera'],['file','File'],['near','Nearby']],spots=[[0,-88],[78,-104],[156,-104],[234,-88]];
-$('#att').innerHTML='<div class="goo2">'+'<i></i>'.repeat(5)+'</div>'+ATT.map(a=>`<button>${ic(a[0])}${a[1]}</button>`).join('');
+const ATT=[['image','Photos'],['camera','Camera'],['file','File'],['near','Nearby'],['pad','Play']],spots=[[0,-88],[78,-104],[156,-104],[234,-88],[117,-184]];
+$('#att').innerHTML='<div class="goo2">'+'<i></i>'.repeat(6)+'</div>'+ATT.map(a=>`<button>${ic(a[0])}${a[1]}</button>`).join('');
 function attach(on){const a=$('#att');if(on===!a.hidden)return;const b=$('#attb'),o=at(b),c=at(comp),x0=o.cx-c.x-33,y0=-o.h/2-5-33,bl=[...a.querySelectorAll('.goo2 i')],bt=[...a.querySelectorAll('button')];b.setAttribute('aria-expanded',on);
  b.firstChild.style.transition=L().amp?'rotate .5s var(--spring)':'none';b.firstChild.style.rotate=on?'135deg':'0deg';
- if(on){a.hidden=false;const place=(e,x,y,ox,oy)=>{e.style.left=x+ox+'px';e.style.top=y+oy+'px'};bl.forEach((e,i)=>{const s=spots[i]||[0,0];place(e,x0+s[0],y0+s[1],30,190)});bl[4].style.scale=0;bt.forEach((e,i)=>place(e,x0+spots[i][0],y0+spots[i][1],0,0));an(bl[4],[{scale:0},{scale:.9,offset:.3},{scale:0}],{duration:620,easing:'ease-out'});
+ if(on){a.hidden=false;const place=(e,x,y,ox,oy)=>{e.style.left=x+ox+'px';e.style.top=y+oy+'px'};bl.forEach((e,i)=>{const s=spots[i]||[0,0];place(e,x0+s[0],y0+s[1],30,270)});bl[5].style.scale=0;bt.forEach((e,i)=>place(e,x0+spots[i][0],y0+spots[i][1],0,0));an(bl[5],[{scale:0},{scale:.9,offset:.3},{scale:0}],{duration:620,easing:'ease-out'});
   spots.forEach((s,i)=>{const k=[{translate:`${-s[0]}px ${-s[1]}px`,scale:.3},{translate:'0 0',scale:1}],q={duration:760,delay:i*55,fill:'backwards'};an(bl[i],k,q);an(bt[i],k.map((z,j)=>({...z,opacity:j})),q)})}
  else Promise.all(spots.map((s,i)=>{const k=[{translate:'0 0',scale:1},{translate:`${-s[0]}px ${-s[1]}px`,scale:.2}],q={duration:230,delay:(3-i)*25,easing:'ease-in',fill:'both'};const f=e=>an(e,k,q);return Promise.all([f(bl[i]),f(bt[i])])})).then(()=>{a.hidden=true;a.querySelectorAll('*').forEach(e=>e.getAnimations().forEach(z=>z.cancel()))})}
 $('#attb').onclick=()=>attach($('#att').hidden);
 let forNear=false;const pick=(sel,near)=>{forNear=!!near;const f=$(sel);f.value='';f.click()};
-[...$('#att').querySelectorAll('button')].forEach((b,i)=>b.onclick=()=>{pop(b,6);attach(false);if(i===3)return go('nearby');pick(['#fp','#fc','#ff'][i])});$('#camb').onclick=()=>pick('#fc');
+[...$('#att').querySelectorAll('button')].forEach((b,i)=>b.onclick=()=>{pop(b,6);attach(false);if(i===3)return go('nearby');if(i===4)return;pick(['#fp','#fc','#ff'][i])});$('#camb').onclick=()=>pick('#fc');
 $$('.hid').forEach(f=>f.onchange=()=>{const l=[...f.files];if(!l.length)return;if(forNear)return sendNear(l);picked=l.map(x=>({f:x,url:/^(image|video)\//.test(x.type)?URL.createObjectURL(x):null,vid:x.type.startsWith('video/')}));tray();micIcon();$$('#tray .th').forEach((e,i)=>an(e,[{translate:'0 -190px',rotate:(i%2?26:-22)+'deg',opacity:0},{opacity:1,offset:.3},{translate:'0 0',rotate:'0deg',opacity:1}],{duration:820,delay:i*80,fill:'backwards'}))});
 function tray(){const t=$('#tray');t.hidden=!picked.length&&!quote;if(t.hidden)return;t.innerHTML=(picked.length?`<span class="stack">${picked.slice(0,3).map(p=>p.url&&!p.vid?`<img class="th" src="${p.url}" alt="">`:`<span class="th">${ic(p.vid?'video':'file')}</span>`).join('')}</span><span class="m" style="flex:1;min-width:0"><b class="ell" style="display:block">${esc(picked.length===1?picked[0].f.name:plural(picked.length,'item'))}</b><span class="sm mut">Original quality, ${size(picked.reduce((a,p)=>a+p.f.size,0))}</span></span>`:`<span class="m" style="flex:1;min-width:0;border-left:3px solid var(--pop);padding-left:10px"><b>${esc(quote.who)}</b><div class="sm mut ell">${esc(quote.txt)}</div></span>`)+`<button class="ic" aria-label="Remove">${ic('x')}</button>`;t.querySelector('.ic').onclick=()=>{picked=[];quote=null;an(t,[{scale:1,opacity:1},{scale:.7,opacity:0}],{duration:180,easing:'ease-in'}).then(tray);micIcon()};an(t,[{translate:'0 40px',scale:.85,opacity:0},{translate:'0 0',scale:1,opacity:1}],{duration:560})}
 async function sendFiles(){if(NATIVE&&!CH[openId].guide)return sendPicked();const i=openId,l=picked,from=at($('#tray'));picked=[];tray();micIcon();for(const p of l){const m=M(p.url?'photo':'file',{me:1,name:p.f.name,size:p.f.size,url:p.url,vid:p.vid,p:.001,st:0});add(i,m,from);progress(i,m).then(()=>post(i,m,p.f));await wait(160)}const t=inp.value.trim();if(t){await wait(200);send()}}

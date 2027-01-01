@@ -39,7 +39,7 @@ html.native .msgs .bub{touch-action:pan-y}
 .halo i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:var(--pop)}
 .comp.rec .halo{opacity:.62}
 #att{position:absolute;left:0;bottom:0;width:0;height:0;z-index:6}
-#att .goo2{position:absolute;left:-30px;top:-190px;width:390px;height:210px;filter:url(#goo);pointer-events:none}
+#att .goo2{position:absolute;left:-30px;top:-270px;width:390px;height:290px;filter:url(#goo);pointer-events:none}
 #att .goo2 i,#att button{position:absolute;width:66px;height:66px;border-radius:50%}
 #att .goo2 i{background:linear-gradient(170deg,var(--a),var(--a2))}
 #att button{color:var(--on-a);display:grid;place-items:center;align-content:center;gap:1px;font-size:12px;font-weight:700}
@@ -599,3 +599,18 @@ html.lg #app .big.a{background:var(--lq),linear-gradient(160deg,color-mix(in srg
 /* ---- who wrote, in a group ---- */
 .bub.ofgroup{margin-inline-start:42px;max-width:calc(79% - 20px)}.bub .from{position:absolute;left:-43px;top:0;width:36px;height:36px;padding:0;border-radius:50%}.bub .from::after{content:'';position:absolute;inset:-5px}.bub .from .av{width:36px;height:36px;font-size:15px}
 .bub .fname{position:absolute;left:-42px;top:-30px;padding:4px 11px;border-radius:99px;background:var(--pop);color:var(--on-pop);font-size:13px;font-weight:700;white-space:nowrap;z-index:3;pointer-events:none}
+/* ---- playing together ---- */
+.joinb{display:flex;gap:8px;align-items:center;justify-content:center;width:100%;min-height:44px;margin:9px 0 3px;padding:0 16px;border-radius:14px;background:var(--pop);color:var(--on-pop);font-weight:700}.joinb svg{width:20px;height:20px}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;max-height:56vh;overflow:auto}.pgrid button{min-height:92px;border-radius:20px;background-size:cover;background-position:center;color:#fff;display:grid;align-content:end;justify-items:start;padding:10px 12px;text-align:start;text-shadow:0 1px 6px #000;box-shadow:inset 0 -46px 34px -14px rgba(0,0,0,.6)}.pgrid small{font-size:12px;opacity:.9}
+#lobby .top h1{flex:1}:is(#lobby,#game3) [data-mic][aria-pressed=true]{background:#c9f73a;color:#15102c}
+.wkb{width:100%;border-radius:22px;margin-bottom:12px}.wkp{overflow-x:auto}.found .rk{width:22px;text-align:center;flex:none}.found.mine{background:color-mix(in srgb,var(--pop) 22%,transparent)}
+#game3 .wk{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;font-size:13.5px}#game3 .wk small{width:100%;opacity:.75;font-size:12.5px}#game3 .wk .me{color:#c9f73a}
+/* ---- showing the screen ---- */
+.castb{position:absolute;z-index:5;right:14px;top:calc(var(--ti,28px) + 70px);width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(20,14,44,.5);border:1px solid rgba(255,255,255,.28)}.castb[aria-pressed=true]{background:#fff;color:#15102c}
+#call:not([data-st=on]) .castb,#call.bare .castb,#gc.ring .castb,#gc.min .castb{display:none}
+.castbar{position:absolute;z-index:40;left:50%;translate:-50% 0;top:calc(var(--ti,28px) + 6px);display:flex;gap:9px;align-items:center;padding:5px 6px 5px 14px;border-radius:99px;background:#f0294d;color:#fff;font-size:14px;white-space:nowrap}.castbar svg{width:19px;height:19px}.castbar button{min-height:36px;padding:0 16px;border-radius:99px;background:#fff;color:#a3112f;font-weight:700}
+#call.castin #their,#gc .p.scrn video{object-fit:contain!important;background:#000}
+/* the friend's picture or screen is what matters: their round photo makes room for it */
+#call[data-st=on]:has(#vt:not([hidden]):not(.small)) .chd{translate:0 -6px}#call[data-st=on]:has(#vt:not([hidden])) .chd .av{display:none!important}
+#call.castin .chd{display:none}
+.wkb{padding-inline:18px}
