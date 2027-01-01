@@ -513,13 +513,13 @@ html:not([data-motion=low]) .stage[class*=look-],html:not([data-motion=low]) #st
 #lobby .tg{color:#fff}
 #game3{position:absolute;inset:0;z-index:38;background:#0b0820;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
 #game3 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#game3.tanks{background:#3c5220}#game3.hockey{background:#02060f}
+#game3.g-tanks{background:#3c5220}#game3.g-hockey{background:#02060f}
 #game3 .g3top{position:absolute;left:12px;right:12px;top:calc(var(--ti,28px) + 6px);display:flex;gap:8px;align-items:center;pointer-events:none;z-index:4}#game3 .g3top .rbc{pointer-events:auto}
 #game3 .g3s{margin-inline-start:auto;padding:8px 14px;border-radius:99px;background:rgba(0,0,0,.5);font-variant-numeric:tabular-nums;white-space:pre;font-size:15px;max-width:68%;overflow:hidden;text-overflow:ellipsis}
-#game3 .hud{position:absolute;inset:0;pointer-events:none}#game3.hockey .hud{display:none}
+#game3 .hud{position:absolute;inset:0;pointer-events:none}#game3.g-hockey .hud{display:none}
 #game3 .hud>*{position:absolute}
 #game3 .move{left:0;top:22%;bottom:0;width:46%;pointer-events:auto;touch-action:none}#game3 .look{right:0;top:0;bottom:0;width:54%;pointer-events:auto;touch-action:none}
-#game3.tanks .move{top:0;width:100%}
+#game3.g-tanks .move{top:0;width:100%}
 .stk{position:absolute;width:118px;height:118px;margin:-59px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);pointer-events:none}.stk i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(255,255,255,.6)}
 #game3 .hud button{pointer-events:auto;touch-action:none;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(255,255,255,.17);border:2px solid rgba(255,255,255,.38)}#game3 .hud button:active{background:rgba(255,255,255,.42)}
 #game3 .fire{right:26px;bottom:calc(76px + var(--nb,0px));width:88px;height:88px;background:rgba(255,60,100,.42)!important}#game3 .fire svg{width:38px;height:38px}
@@ -566,14 +566,14 @@ html.lg #app .big.a{background:var(--lq),linear-gradient(160deg,color-mix(in srg
 /* ---- the other live games ---- */
 #game3 canvas.mini{inset:auto;left:14px;top:calc(var(--ti,28px) + 62px);width:96px;height:96px;border-radius:18px;background:rgba(8,5,24,.45);padding:5px;touch-action:auto}
 #game3 .hint3{left:20px;right:20px;bottom:calc(64px + var(--nb,0px));text-align:center;font-size:18px;font-weight:700;text-shadow:0 1px 8px #000}
-#game3.maze .life{left:50%;translate:-50% 0;bottom:calc(18px + var(--nb,0px))}#game3 .spell b,#game3 .use b{position:absolute;right:-3px;top:-5px;min-width:22px;height:22px;border-radius:99px;background:#fff;color:#15102c;font-size:13px;display:grid;place-items:center}#game3 .spell svg{rotate:none!important}
-#game3.snakes .move{top:0;width:100%}#game3 .board3{left:14px;top:calc(var(--ti,28px) + 62px);display:grid;gap:2px;font-size:12.5px;padding:8px 12px;border-radius:16px;background:rgba(8,5,24,.45)}#game3 .board3 .me{color:#c9f73a;font-weight:800}#game3 .board3 b{margin-inline-start:6px;font-variant-numeric:tabular-nums}
+#game3.g-maze .life{left:50%;translate:-50% 0;bottom:calc(18px + var(--nb,0px))}#game3 .spell b,#game3 .use b{position:absolute;right:-3px;top:-5px;min-width:22px;height:22px;border-radius:99px;background:#fff;color:#15102c;font-size:13px;display:grid;place-items:center}#game3 .spell svg{rotate:none!important}
+#game3.g-snakes .move{top:0;width:100%}#game3 .board3{left:14px;top:calc(var(--ti,28px) + 62px);display:grid;gap:2px;font-size:12.5px;padding:8px 12px;border-radius:16px;background:rgba(8,5,24,.45)}#game3 .board3 .me{color:#c9f73a;font-weight:800}#game3 .board3 b{margin-inline-start:6px;font-variant-numeric:tabular-nums}
 #game3 .steer{bottom:calc(24px + var(--nb,0px));width:92px;height:92px;border-radius:28px;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.34);pointer-events:auto;touch-action:none}#game3 .steer.l{left:22px}#game3 .steer.r{left:128px}#game3 .steer:active{background:rgba(255,255,255,.4)}#game3 .steer::before{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;border:solid #fff;border-width:5px 0 0 5px;border-radius:5px;translate:-32% -50%;rotate:-45deg}#game3 .steer.r::before{translate:-68% -50%;rotate:135deg}
 #game3 .drift{right:128px;bottom:calc(30px + var(--nb,0px));width:82px;height:82px;font-size:14px;font-weight:800}#game3 .use.empty{opacity:.35}
 #game3 .place{right:20px;top:calc(var(--ti,28px) + 62px);font-size:52px;font-weight:800;line-height:1;font-style:italic;text-shadow:0 3px 0 rgba(0,0,0,.5),0 0 22px #ffb52e}#game3 .place small{font-size:22px;font-style:normal}
 #game3 .dots3{left:0;right:0;top:calc(var(--ti,28px) + 64px);display:flex;justify-content:center;gap:22px}#game3 .dots3 div{display:flex;align-items:center;gap:5px;padding:7px 11px;border-radius:99px;background:rgba(8,5,24,.5);font-size:13px;font-weight:700}#game3 .dots3 span{max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#game3 .dots3 i{width:11px;height:11px;border-radius:50%;border:2px solid rgba(255,255,255,.6)}#game3 .dots3 i.g{background:#4dff88;border-color:#4dff88}#game3 .dots3 i.x{background:#ff4d5e;border-color:#ff4d5e}
-#game3.ludo{background:linear-gradient(#241a52,#0e0a26)}
-@media(orientation:landscape){#game3 canvas.mini,#game3 .board3{top:64px;left:20px}#game3 .drift{right:150px;bottom:26px}#game3 .place{top:62px;right:24px}#game3 .dots3{top:12px}#game3.kart .use{bottom:26px}}
+#game3.g-ludo{background:linear-gradient(#241a52,#0e0a26)}
+@media(orientation:landscape){#game3 canvas.mini,#game3 .board3{top:64px;left:20px}#game3 .drift{right:150px;bottom:26px}#game3 .place{top:62px;right:24px}#game3 .dots3{top:12px}#game3.g-kart .use{bottom:26px}}
 /* ---- picking a song ---- */
 .apps2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.songs{height:min(38vh,320px);overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;margin-top:8px}.songs>p{display:block;margin:0;padding:6px 4px}.srow+.srow{margin-top:4px}
 .srow{display:flex;align-items:center;gap:6px;min-width:0}.pick2{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px;border-radius:14px;text-align:start;color:inherit}.pick2:active{background:rgba(255,255,255,.14)}.pick2 .m{display:grid;min-width:0;flex:1}
@@ -581,3 +581,6 @@ html.lg #app .big.a{background:var(--lq),linear-gradient(160deg,color-mix(in srg
 .hear{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;flex:none;color:inherit;background:rgba(255,255,255,.14)}.hear.on{background:var(--a);color:#fff}
 .more2{margin-top:10px}.more2 summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}.more2[open]{display:grid;gap:8px}.more2 .big{margin-top:8px}
 #story .song.full{top:calc(var(--ti,20px) + 98px);background:#fff;color:#15102c;min-height:44px;font-weight:700}
+
+/* ---- between two rounds, and while a game is being built ---- */
+#game3 .g3load{position:absolute;inset:0;z-index:3;display:grid;place-items:center;font-size:22px;font-weight:700;background:rgba(8,5,24,.55);pointer-events:none}

@@ -16,12 +16,15 @@ function paper(T,kind,a,b,c,rnd=Math.random){const S=256,cv=document.createEleme
  if(kind==='grass'){for(let i=0;i<4200;i++){const X=rnd()*S,Y=rnd()*S;x.strokeStyle=rnd()<.5?b:c;x.globalAlpha=.5;x.beginPath();x.moveTo(X,Y);x.lineTo(X+(rnd()-.5)*4,Y-3-rnd()*6);x.stroke()}x.globalAlpha=1;stain(6,.1)}
  const t=new T.CanvasTexture(cv);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;return t}
 
-function kit3({d,cv},o={}){const T=THREE,gfx=document.documentElement.dataset.gfx,low=gfx==='low',high=gfx==='high',R=new T.WebGLRenderer({canvas:cv,antialias:!low,powerPreference:'high-performance'});d.gl=R;let q={low:.8,mid:1.3,high:2}[gfx]??1.300;
+/* the graphics chip is asked for once and kept from one round to the next: building it again is what made "Play again" hang on a phone */
+let gl3=null;
+function gl3New(cv,low,gfx){const R=new THREE.WebGLRenderer({canvas:cv,antialias:!low,powerPreference:'high-performance'}),g={cv,R,gfx,old:[],lost:null,sweep(){for(const f of g.old.splice(0))f()},free(){if(gl3!==g)return;gl3=null;g.sweep();R.dispose();R.forceContextLoss()}};cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(gl3===g){gl3=null;g.lost?.()}});return gl3=g}
+function kit3({d,cv},o={}){const T=THREE,gfx=document.documentElement.dataset.gfx,low=gfx==='low',high=gfx==='high',mine=gl3?.cv===cv?gl3:gl3New(cv,low,gfx),R=mine.R;d.gl=R;let q={low:.8,mid:1.3,high:2}[gfx]??1.300;
  R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=o.light??1.100;const shadows=high&&o.shadows!==false;R.shadowMap.enabled=shadows;
  const sc=new T.Scene(),cam=new T.PerspectiveCamera(o.fov??60,1,o.near??.05,o.far??220);sc.add(cam);const sized=[];
  const size=()=>{const w=d.clientWidth,h=d.clientHeight;R.setPixelRatio(Math.min(q,devicePixelRatio||1));R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();sized.forEach(f=>f(w,h))};addEventListener('resize',size);
  let dome=null;/* the sky is a painting, and metal reflects a tiny copy of it */
- function sky(draw,fog,near,far){const s=document.createElement('canvas');s.width=low?1024:2048;s.height=s.width/2;const x=s.getContext('2d',CPU2D);x.scale(s.width/1024,s.width/1024);draw(x);const t=new T.CanvasTexture(s);t.colorSpace=T.SRGBColorSpace;const m=new T.Mesh(new T.SphereGeometry((o.far??220)*.85,32,20),new T.MeshBasicMaterial({map:t,side:T.BackSide,fog:false,toneMapped:false}));sc.add(m);dome=m;if(fog){sc.fog=new T.Fog(fog,near,far);sc.background=new T.Color(fog)}
+ function sky(draw,fog,near,far){const s=document.createElement('canvas');s.width=high?2048:1024;s.height=s.width/2;const x=s.getContext('2d',CPU2D);x.scale(s.width/1024,s.width/1024);draw(x);const t=new T.CanvasTexture(s);t.colorSpace=T.SRGBColorSpace;const m=new T.Mesh(new T.SphereGeometry((o.far??220)*.85,32,20),new T.MeshBasicMaterial({map:t,side:T.BackSide,fog:false,toneMapped:false}));sc.add(m);dome=m;if(fog){sc.fog=new T.Fog(fog,near,far);sc.background=new T.Color(fog)}
   if(!low){t.mapping=T.EquirectangularReflectionMapping;const p=new T.PMREMGenerator(R);sc.environment=p.fromEquirectangular(t).texture;t.mapping=T.UVMapping;sc.environmentIntensity=o.env??.55;p.dispose()}return m}
  function lights(up,down,n,sunC,sunN,x,y,z,span=26){sc.add(new T.HemisphereLight(up,down,n));const s=new T.DirectionalLight(sunC,sunN);s.position.set(x,y,z);sc.add(s,s.target);if(shadows){s.castShadow=true;s.shadow.mapSize.set(1024,1024);const c=s.shadow.camera;c.left=c.bottom=-span;c.right=c.top=span;c.far=90;s.shadow.bias=-.0008;s.shadow.normalBias=.04}return s}
  const mat=(c,m={})=>low?new T.MeshLambertMaterial({color:c??'#fff',vertexColors:c==null,map:m.map||null,emissive:m.glow||'#000',transparent:!!m.clear,opacity:m.clear||1}):new T.MeshStandardMaterial({color:c??'#fff',vertexColors:c==null,map:m.map||null,metalness:m.metal??.1,roughness:m.rough??.65,emissive:m.glow||'#000',transparent:!!m.clear,opacity:m.clear||1});
@@ -44,13 +47,16 @@ function kit3({d,cv},o={}){const T=THREE,gfx=document.documentElement.dataset.gf
  function boom(x,y,z,s=1,c='#ffb545'){puff(x,y,z,'#fff2c9',{size:s*2.500,grow:5*s,life:.16});puff(x,y,z,c,{size:s*1.600,grow:7*s,life:.4});for(let i=0;i<(low?3:8);i++)puff(x+(Math.random()-.5)*s,y+Math.random()*s*.6,z+(Math.random()-.5)*s,i%2?'#ff6a2a':'#2b2633',{size:s*.9,grow:2.600*s,life:.5+Math.random()*.7,light:i%2===1,a:.7,vx:(Math.random()-.5)*3,vy:1.500+Math.random()*2,vz:(Math.random()-.5)*3});sparks(x,y,z,34*s,'#ffd27a',7*s)}
  const tags=[];function tag(text,c='#fff',s=1){const k=document.createElement('canvas');k.width=256;k.height=64;const x=k.getContext('2d',CPU2D);x.font='800 34px Cairo,sans-serif';x.textAlign='center';x.lineWidth=7;x.strokeStyle='rgba(0,0,0,.75)';x.strokeText(text,128,42,240);x.fillStyle=c;x.fillText(text,128,42,240);const e=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(k),toneMapped:false,transparent:true}));e.scale.set(1.700*s,.43*s,1);tags.push(e);return e}
  const shadeG=new T.CircleGeometry(.5,20),shadeM=new T.MeshBasicMaterial({map:puffTex,color:'#000',transparent:true,opacity:.6,depthWrite:false}),blob=s=>{const e=new T.Mesh(shadeG,shadeM);e.rotation.x=-Math.PI/2;e.position.y=.025;e.scale.setScalar(s*1.500);return e};
- let slow=0,frames=0;const at=new T.Vector3();const K={T,R,sc,cam,low,high,shadows,mat,G,model,boxes,sky,lights,halo,puff,sparks,boom,tag,blob,sized,paper:(...a)=>paper(T,...a),size,
+ let slow=0,frames=0,drawn=0;const at=new T.Vector3();const K={T,R,sc,cam,low,high,shadows,mat,G,model,boxes,sky,lights,halo,puff,sparks,boom,tag,blob,sized,paper:(...a)=>paper(T,...a),size,
   /* moves smoke and sparks, draws, and softens the picture when this phone cannot keep up */
   draw(dt){for(const e of pool)if(e.visible){e.life-=dt;if(e.life<=0){e.visible=false;continue}e.scale.addScalar(e.grow*dt);e.position.addScaledVector(e.v,dt);e.material.opacity=e.a*Math.min(1,e.life/e.max*1.500)}
    for(let i=0;i<NP;i++)if(pl[i]>0){pl[i]-=dt;pv[i*3+1]-=(o.fall??12)*dt;for(let k=0;k<3;k++)pp[i*3+k]+=pv[i*3+k]*dt;if(pp[i*3+1]<.03&&pp[i*3+1]>-2&&o.floor!==false){pp[i*3+1]=.03;pv[i*3+1]*=-.35}if(pl[i]<=0)pp[i*3+1]=-999}pg.attributes.position.needsUpdate=true;
    for(const e of tags)e.material.opacity=clamp((e.getWorldPosition(at).distanceTo(cam.position)-4)/2.500,0,1); // a name right in front of the eyes hides the game
-   frames++;if(dt>.03)slow++;if(frames>80){if(slow>36&&q>.55){q*=.82;size()}frames=slow=0}if(dome)dome.position.copy(cam.position);R.render(sc,cam)},
-  stop(){removeEventListener('resize',size);sc.traverse(e=>{e.geometry?.dispose();for(const m of[].concat(e.material||[])){m.map?.dispose();m.dispose()}});sc.environment?.dispose();R.dispose();R.forceContextLoss()}};size();return K}
+   frames++;if(dt>.03)slow++;if(frames>80){if(slow>36&&q>.55){q*=.82;size()}frames=slow=0}if(dome)dome.position.copy(cam.position);R.render(sc,cam);if(mine.old.length&&++drawn>2)mine.sweep()},
+  /* takes a thing out of the scene and gives its memory back */
+  drop(g){sc.remove(g);g.traverse(e=>{e.geometry?.dispose();for(const m of[].concat(e.material||[]))m.dispose()})},
+  /* the old scene is cleared after the next one is on the screen, so the finished paints are used again */
+  stop(){removeEventListener('resize',size);mine.old.push(()=>{sc.traverse(e=>{e.geometry?.dispose();for(const m of[].concat(e.material||[])){m.map?.dispose();m.dispose()}});sc.environment?.dispose()})}};size();return K}
 
 /* ---- ready-made skies ---- */
 const SKIES={
