@@ -218,6 +218,7 @@ export class Hub extends DurableObject {
     this.sql.exec('DELETE FROM ai_use WHERE day < ?', Math.floor(now / DAY) - 1);
     let soon = null;
     try { soon = await this.storage.work(); } catch (e) { console.error('storage work failed', e.stack); } // the other chores must go on
+    this.warnAdmin();
     await this.ctx.storage.setAlarm(Date.now() + Math.min(waiting ? LOGIN_WINDOW : DAY / 4, soon ?? Infinity));
   }
 
@@ -463,6 +464,7 @@ export class Hub extends DurableObject {
       this.say(ws, writeFrame(MESSAGE, { from: r.sender, id: r.id, at: r.at }, r.payload));
     }
     for (const n of this.all('SELECT seq, text, at FROM news WHERE at > ? ORDER BY seq DESC LIMIT 3', Date.now() - KEEP_MESSAGES).reverse()) this.say(ws, { t: 'news', ...n });
+    if (admin && this.one('SELECT username FROM accounts WHERE id = ?', id).username === admin) this.warnAdmin();
   }
 
   // ---------- admin ----------
@@ -507,6 +509,17 @@ export class Hub extends DurableObject {
       if (soon) await this.ctx.storage.setAlarm(Date.now() + soon);
     }
     this.say(ws, { t: 'admin_storage', ...st.view() });
+    this.warnAdmin();
+  }
+
+  /** Tells the admin once about each place that is nearly full. Someone who is away hears it at the next connection. */
+  warnAdmin() {
+    const boss = admin && this.one('SELECT id FROM accounts WHERE username = ?', admin);
+    if (!boss || !this.isOn(boss.id)) return;
+    for (const w of this.storage.untold()) {
+      this.tell(boss.id, { t: 'admin_warning', ...w });
+      this.storage.told(w.layer);
+    }
   }
 
   adminNews(ws, s, m) {
@@ -615,6 +628,7 @@ export class Hub extends DurableObject {
     });
     this.say(ws, { t: 'backup_saved', size });
     await this.storage.tidy(); // an older copy in another layer goes now
+    this.warnAdmin();
   }
 
   async restore(ws, s) {

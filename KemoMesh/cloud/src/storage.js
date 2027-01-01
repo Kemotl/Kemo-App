@@ -12,7 +12,8 @@ const HOUR = 3600_000;
 const PART = 240 * 1024; // the phones put the parts together again, whatever their size
 const BATCH = 8; // moves at a time: each needs a few requests, and the free plan allows 50 in one go
 const LAST_MOVES = 30;
-const START = { auto: true, share: 80, days: 7, limits: {}, off: [] };
+const CALM = 3; // a warning ends only this many points below its line, so it does not come and go
+const START = { auto: true, share: 80, days: 7, stop: 90, limits: {}, off: [] };
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS stored (
@@ -89,6 +90,10 @@ export class Storage {
   kept(k) { const r = this.one('SELECT v FROM storage_rules WHERE k = ?', k); return r ? JSON.parse(r.v) : null; }
   usable(l) { return !!l?.ready && !this.rules.off.includes(l.id); }
   limit(l) { return this.rules.limits[l.id] ?? l.size; }
+  percent(l) { return this.used(l.id) / this.limit(l) * 100; }
+  /** The last place that works, whatever its number. After it there is nowhere to go, so it is not filled to the brim. */
+  isLast(l) { return !this.layers.some((x) => x.id > l.id && this.usable(x)); }
+  hasRoom(l, size) { return this.used(l.id) + size <= this.limit(l) && !(this.isLast(l) && this.percent(l) >= this.rules.stop); }
   used(id) { return this.one('SELECT COALESCE(SUM(size), 0) AS n FROM stored WHERE layer = ?', id).n; }
 
   // ---------- called inside the caller's transaction ----------
@@ -181,7 +186,7 @@ export class Storage {
   async moveAll(accounts, from, to) {
     let n = 0, error = null;
     for (const { account, size } of accounts) {
-      if (this.used(to) + size > this.limit(this.layer(to))) { error = 'full'; break; }
+      if (!this.hasRoom(this.layer(to), size)) { error = 'full'; break; }
       try { if (await this.move(account, to)) n++; }
       catch (e) {
         if (!(e instanceof Away)) throw e;
@@ -238,12 +243,32 @@ export class Storage {
     } finally { this.working = false; }
   }
 
+  // ---------- warnings ----------
+  /** The places that are nearly full and cannot empty themselves: the last one, and each one stuck behind it. */
+  warnings() {
+    const was = this.kept('warned') ?? {}, now = {};
+    for (const l of this.layers.filter((x) => this.usable(x)).reverse()) {
+      const next = this.layers.find((x) => x.id > l.id && this.usable(x));
+      const line = this.rules.stop - (was[l.id] ? CALM : 0);
+      if (this.percent(l) >= line && (!next || now[next.id] || !this.rules.auto)) now[l.id] = was[l.id] ?? { told: false };
+    }
+    if (JSON.stringify(now) !== JSON.stringify(was)) this.keep('warned', now);
+    return now;
+  }
+
+  /** Warnings the admin has not been sent yet. */
+  untold() {
+    return Object.entries(this.warnings()).filter(([, w]) => !w.told).map(([id]) => { const l = this.layer(Number(id)); return { layer: l.id, name: l.name, percent: Math.round(this.percent(l)) }; });
+  }
+
+  told(id) { this.keep('warned', { ...this.kept('warned'), [id]: { told: true } }); }
+
   // ---------- for the admin ----------
   view() {
     const { off, limits, ...rules } = this.rules;
     return {
       layers: this.layers.map((l) => ({ id: l.id, name: l.name, ready: l.ready, on: !off.includes(l.id), limit: this.limit(l), used: this.used(l.id), count: this.one('SELECT COUNT(*) AS n FROM stored WHERE layer = ?', l.id).n })),
-      rules, job: this.kept('job'),
+      rules, job: this.kept('job'), warnings: Object.keys(this.warnings()).map(Number),
       moves: this.all('SELECT at, source, target, n, error FROM storage_moves ORDER BY seq DESC LIMIT 10'),
       leftovers: this.one('SELECT COUNT(*) AS n FROM leftovers').n,
     };
@@ -257,13 +282,13 @@ export class Storage {
   /** Returns false when a value makes no sense, and then changes nothing. */
   setRules(r) {
     const whole = (n, a, b) => Number.isInteger(n) && n >= a && n <= b;
-    if (!r || typeof r.auto !== 'boolean' || !whole(r.share, 10, 95) || !whole(r.days, 1, 365) || typeof (r.limits ?? {}) !== 'object') return false;
+    if (!r || typeof r.auto !== 'boolean' || !whole(r.share, 10, 95) || !whole(r.days, 1, 365) || !whole(r.stop ?? this.rules.stop, 50, 99) || typeof (r.limits ?? {}) !== 'object') return false;
     const limits = { ...this.rules.limits };
     for (const [id, n] of Object.entries(r.limits ?? {})) {
       if (!this.layer(Number(id)) || !whole(n, MB, 1e13)) return false;
       limits[id] = n;
     }
-    this.keep('rules', { ...this.rules, auto: r.auto, share: r.share, days: r.days, limits });
+    this.keep('rules', { ...this.rules, auto: r.auto, share: r.share, days: r.days, stop: r.stop ?? this.rules.stop, limits });
     this.sql.exec("DELETE FROM storage_rules WHERE k = 'wait'");
     return true;
   }

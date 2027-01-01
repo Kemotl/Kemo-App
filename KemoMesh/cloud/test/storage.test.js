@@ -204,3 +204,66 @@ test('only the admin can see or change any of it, and without keys nothing moves
   for (const o of [{ do: 'move', from: 1, to: 1 }, { do: 'move', from: 7, to: 2 }, { do: 'zap' }, { do: 'list', layer: 'x' }]) assert.equal((await admin(w.boss, o)).code, 'bad_request', JSON.stringify(o));
   assert.equal(w.b2.calls, 0);
 });
+
+test('the last place stops at 90 %, the admin is told once, and the places before it go on', async (t) => {
+  const w = await world(t);
+  const rules = (o = {}) => admin(w.boss, { do: 'rules', rules: { auto: true, share: 50, days: 7, stop: 90, limits: { 1: 2 * MB, 2: MB }, ...o } });
+  const people = [];
+  const add = async (n) => { const p = await new Phone(w.server).register(n); await save(p, crypto.randomBytes(480_000)); people.push(p); };
+  for (const n of ['l_one', 'l_two', 'l_three']) await add(n);
+  let v = await rules(); // 1.44 MB is over half of 2 MB: one moves
+  assert.deepEqual([layer(v, 2).count, v.warnings], [1, []]);
+  await add('l_four');
+  v = await rules(); // the next one takes Backblaze from 46 % to 92 %
+  assert.deepEqual([layer(v, 1).count, layer(v, 2).count, v.warnings], [2, 2, [2]]);
+  const told = await w.boss.next('admin_warning');
+  assert.deepEqual([told.layer, told.name, told.percent], [2, 'Backblaze', 92]);
+
+  await add('l_five');
+  v = await rules(); // nothing goes in any more, and nothing is lost
+  assert.deepEqual([layer(v, 1).count, layer(v, 2).count, v.warnings, v.moves[0].error], [3, 2, [2], 'full']);
+  assert.ok(await w.boss.nothing('admin_warning'), 'told only once');
+  await add('l_six'); // now Cloudflare fills behind it: 1.92 of 2 MB
+  v = await rules();
+  assert.deepEqual(v.warnings, [1, 2]);
+  assert.equal((await w.boss.next('admin_warning')).layer, 1);
+  for (const p of people) assert.equal((await load(p)).length, 480_000);
+
+  v = await rules({ limits: { 1: 20 * MB, 2: 20 * MB } }); // room again: the warnings go, and a later crossing warns again
+  assert.deepEqual(v.warnings, []);
+  v = await rules({ limits: { 1: 20 * MB, 2: MB } });
+  assert.deepEqual(v.warnings, [2]);
+  assert.equal((await w.boss.next('admin_warning')).layer, 2);
+  for (const stop of [0, 100, 'x']) assert.equal((await rules({ stop })).code, 'bad_request');
+});
+
+test('an admin who was away hears the warning at the next connection', async (t) => {
+  const w = await world(t);
+  const a = await new Phone(w.server).register('filler');
+  await admin(w.boss, { do: 'rules', rules: { auto: false, share: 80, days: 7, stop: 90, limits: { 1: MB } } });
+  await w.boss.close();
+  await save(a, crypto.randomBytes(1_000_000));
+  const boss = new Phone(w.server, w.boss.key);
+  await boss.login();
+  assert.equal((await boss.next('admin_warning')).layer, 1);
+  await boss.close();
+  const later = new Phone(w.server, w.boss.key);
+  await later.login();
+  assert.ok(await later.nothing('admin_warning'));
+  assert.ok(await a.nothing('admin_warning', 10), 'nobody else hears it');
+});
+
+test('an unfinished new backup never touches the old one, wherever that is', async (t) => {
+  const w = await world(t);
+  const a = await new Phone(w.server).register('half');
+  const old = crypto.randomBytes(500_000);
+  await save(a, old);
+  await admin(w.boss, { do: 'move', from: 1, to: 2 });
+  a.frame(3, { i: 0, n: 3 }, crypto.randomBytes(200_000));
+  a.frame(3, { i: 1, n: 3 }, crypto.randomBytes(200_000));
+  assert.ok(await a.nothing('backup_saved'));
+  await a.close();
+  const again = new Phone(w.server, a.key);
+  await again.login();
+  assert.deepEqual(await load(again), old);
+});

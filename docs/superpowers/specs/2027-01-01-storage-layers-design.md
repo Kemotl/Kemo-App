@@ -1,6 +1,6 @@
 # Storage layers: backups move from Cloudflare to Backblaze to Google Drive
 
-Status: Kemo agreed to the layers, the two triggers and the admin settings. The admin screen still needs a picture and Kemo's yes before it is built.
+Status: Kemo agreed to the layers, the two triggers and the admin settings, and likes the admin pictures. Steps 2 and 3 are built and tested on the computer. Waiting for Kemo: the Backblaze account, and a clear yes before the live server changes.
 
 ## Why
 The server keeps everything in one SQLite Durable Object. The free plan gives 5 GB per account, and Cloudflare's own page says both 1 GB and 10 GB for one object, so plan for 1 GB. Encrypted backups (up to about 10 MB each) take the most room. This does not raise the daily request and write limits.
@@ -11,6 +11,9 @@ The server keeps everything in one SQLite Durable Object. The free plan gives 5 
 - The admin can manage what each layer holds.
 - **Never two copies.** Each account has one current backup, in exactly one layer. No dated or repeated copies.
 - People notice nothing: a backup opens the same wherever it is.
+- **No card, on any platform, ever.** If Backblaze or any other service asks for one, stop and choose another free service.
+- When the last layer that works reaches 90 %, whatever its number, the admin gets a notification by itself. Nothing more moves into it until there is room or a new layer. Moves between the layers before it go on.
+- On the screen the bar has its own line under the text, full width: name on one side, numbers on the other.
 
 ## Rules
 - Only finished backups move. Waiting messages, accounts, keys and profile photos stay in layer 1. Large media is never on the server.
@@ -55,6 +58,8 @@ A new Gmail for Buzz, a Backblaze B2 account with a private bucket and a key lim
 - Older app versions keep working.
 
 ## Built so far (not deployed)
+- The warning: once for each crossing (it ends only 3 points below the line, so it does not come and go), also on the storage screen, and for each layer stuck behind a full one. An admin who is away hears it at the next connection. The 90 % can be changed from 50 to 99. These details are Claude's choice.
+- With moving switched off, a layer that fills up warns too.
 - Steps 2 and 3: `cloud/src/storage.js`, `cloud/test/storage.test.js`, `design/mockup/layers.js`, `check_admin.py`. Tested against a stand-in for Backblaze, never yet against the real one.
 - A week counts from the later of "last changed" and "last moved", so a backup spends a week in each layer and one that was brought back does not leave again at once.
 - Every move uses a new random name instead of always the same one: overwriting would mix two copies while one is being read. There is still only one copy.

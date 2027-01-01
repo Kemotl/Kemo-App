@@ -34,6 +34,8 @@ class Engine(
         fun clear(chat: String)
         fun request(name: String)
         fun news(text: String)
+        /** For the admin: a place for backups is nearly full. */
+        fun storage(text: String)
         fun ring(c: Contact, video: Boolean, visible: Boolean)
         fun stopRinging()
         /** Something a home screen widget shows has changed. */
@@ -647,6 +649,12 @@ class Engine(
             }
             "check", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready", "code_sent", "google_set", "admin_list", "admin_done", "admin_storage", "admin_backups" -> reply(t, m)
             "news" -> news(m)
+            "admin_warning" -> if (db.get("admin") == "1") {
+                val place = m.getString("name").take(40)
+                val text = "$place is ${m.getInt("percent")}% full. " + if (m.getInt("layer") == 1) "Soon new backups will not fit. The ones already saved are safe." else "No more backups move there until there is room. Nothing was lost."
+                tell("t" to "admin_warning", "text" to text)
+                alerts?.storage(text)
+            }
             "my_profile" -> {
                 val u = m.getJSONObject("user")
                 newPhoto?.let { b -> u.str("photo")?.takeIf { PHOTO_ID.matches(it) }?.let { files.of("p_$it").writeBytes(b) } }

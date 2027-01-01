@@ -117,6 +117,9 @@ class Notifier(private val ctx: Context, private val sounds: Sounds) : Engine.Al
     override fun news(text: String) =
         show("news", REQUEST, base(REQUESTS).setContentTitle("Buzz").setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(null)).setAutoCancel(true).build())
 
+    override fun storage(text: String) =
+        show("storage", REQUEST, base(REQUESTS).setContentTitle("Buzz storage is nearly full").setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(null)).setAutoCancel(true).build())
+
     override fun missed(c: Contact, video: Boolean) = show("missed" + c.id, MISSED, base(MESSAGES + sounds.note).setContentTitle("Missed ${if (video) "video" else "voice"} call").setContentText(c.name)
         .setLargeIcon(face(c)).setCategory(NotificationCompat.CATEGORY_MISSED_CALL).setContentIntent(open(c.id)).setAutoCancel(true).build())
 
