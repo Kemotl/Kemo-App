@@ -710,7 +710,7 @@ html:not([data-motion=low]) .stage[class*=look-],html:not([data-motion=low]) #st
 #sed textarea.over{margin-top:56vh}#sed textarea::placeholder{color:rgba(255,255,255,.75)}
 #sed .top{position:absolute;left:14px;right:14px;top:calc(var(--ti,28px) + 8px);display:flex;gap:8px;align-items:center}#sed .top .rbc:first-child{margin-inline-end:auto}
 #sed .rbc{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.5);color:#fff}
-#sed .chipm{display:flex;gap:6px;align-items:center;max-width:32vw;padding:8px 12px;border-radius:99px;background:rgba(0,0,0,.5);font-size:13px;font-weight:600}#sed .chipm[hidden]{display:none}#sed .chipm svg{width:16px;height:16px;flex:none}
+#sed .chipm{display:flex;align-items:center;max-width:40vw;border-radius:99px;background:rgba(0,0,0,.5);font-size:13px;font-weight:600;overflow:hidden}#sed .chipm button{display:flex;gap:6px;align-items:center;min-height:48px;padding:0 4px 0 12px;color:#fff;min-width:0}#sed .chipm [data-k=nomus]{padding:0 14px 0 8px;flex:none}#sed .chipm[hidden]{display:none}#sed .chipm svg{width:16px;height:16px;flex:none}
 #sed .bot{position:absolute;left:14px;right:14px;bottom:calc(16px + var(--nb,0px));display:grid;gap:10px}
 #sed .chips button{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);background-color:rgba(0,0,0,.55);border-color:rgba(255,255,255,.35)}#sed .chips [aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px #fff}
 #sed .chips [data-f][aria-pressed=true]{background:#fff;color:#15102c;text-shadow:none}
@@ -808,6 +808,19 @@ html.lg #app .big.a{background:var(--lq),linear-gradient(160deg,color-mix(in srg
 
 /* ---- between two rounds, and while a game is being built ---- */
 #game3 .g3load{position:absolute;inset:0;z-index:3;display:grid;place-items:center;font-size:22px;font-weight:700;background:rgba(8,5,24,.55);pointer-events:none}
+#sed .chipc{justify-self:start;display:flex;gap:7px;align-items:center;min-height:40px;padding:0 14px;border-radius:99px;background:rgba(0,0,0,.5);color:#fff;font-weight:600;font-size:13px;border:1.5px solid transparent}#sed .chipc[hidden]{display:none}#sed .chipc[aria-pressed=true]{border-color:#fff}#sed .chipc svg{width:17px;height:17px}
+/* ---- a song's cover on a story ---- */
+.cov{position:absolute;z-index:2;width:calc(190px*var(--k,1));translate:-50% -50%;border-radius:calc(20px*var(--k,1));padding:calc(9px*var(--k,1));background:rgba(12,8,34,.72);color:#fff;font-size:calc(14px*var(--k,1));touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 12px 34px rgba(0,0,0,.35)}
+#app .cov img{position:static;display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:calc(13px*var(--k,1))}
+.cov>span{display:grid;min-width:0;padding:.5em .2em .1em;line-height:1.35}.cov>span>span{font-size:.86em;opacity:.8}
+#story .cov{pointer-events:none}.stage:has(.cov) textarea:not(.over),#story:has(.cov)>p{margin-top:30vh}
+/* ---- which seconds of a song play ---- */
+.part{position:relative;height:56px;margin:18px 0 10px;border-radius:16px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.22) 0 3px,transparent 3px 9px) center/100% 46% no-repeat,rgba(255,255,255,.1)}
+.part .win{position:absolute;top:0;bottom:0;border-radius:16px;border:2.5px solid var(--pop);background:rgba(255,255,255,.12);overflow:hidden;box-sizing:border-box}.part .win i{display:block;height:100%;width:0;background:color-mix(in srgb,var(--pop) 34%,transparent)}
+.part input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:grab}.part:focus-within{outline:2.5px solid var(--fg);outline-offset:3px}
+/* ---- who wrote, in a group ---- */
+.bub.ofgroup{margin-inline-start:42px;max-width:calc(79% - 20px)}.bub .from{position:absolute;left:-43px;top:0;width:36px;height:36px;padding:0;border-radius:50%}.bub .from::after{content:'';position:absolute;inset:-5px}.bub .from .av{width:36px;height:36px;font-size:15px}
+.bub .fname{position:absolute;left:-42px;top:-30px;padding:4px 11px;border-radius:99px;background:var(--pop);color:var(--on-pop);font-size:13px;font-weight:700;white-space:nowrap;z-index:3;pointer-events:none}
 
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
@@ -1339,13 +1352,18 @@ const xfer=m=>{if(m.gone)return'Not saved on this phone';const n=Math.floor((m.p
 function bubble(m){if(m.k==='note'){const n=mk('div','note');n.textContent=m.txt;n.dataset.id=m.id;return n}
  if(m.k==='call'){const n=mk('button','note calln'+(m.call.missed?' miss':''),ic(m.call.video?'video':'phone')+`<span>${esc(callText(m))}</span><span class="mut">${esc(m.t)}</span>`);n.dataset.id=m.id;n.onclick=()=>startCall(CH[openId],m.call.video,$('#ch-av'));return n}
  const d=mk('div','bub glass'+(m.me?' me':'')+(m.k==='photo'?' photo':''));d.dataset.id=m.id;d.tabIndex=0;d.setAttribute('aria-haspopup','menu');
- const who=m.who&&!m.me?`<span class="who" style="color:var(--pop3)">${esc(m.who)}</span>`:'',q=m.q?`<span class="q"><b>${esc(m.q.who)}</b> ${esc(m.q.txt)}</span>`:'',meta=`<span class="meta">${m.k==='voice'?mmss(m.dur)+', ':''}${esc(m.t)} ${ticks(m)}</span>`,sent=(m.p==null||m.p>=1)&&!m.gone;
+ const who=whoTag(m),q=m.q?`<span class="q"><b>${esc(m.q.who)}</b> ${esc(m.q.txt)}</span>`:'',meta=`<span class="meta">${m.k==='voice'?mmss(m.dur)+', ':''}${esc(m.t)} ${ticks(m)}</span>`,sent=(m.p==null||m.p>=1)&&!m.gone;
  if(m.k==='sticker'){d.className='bub stickerb'+(m.me?' me':'');d.innerHTML=who+(m.url?`<img class="stk" src="${m.url}" alt="Sticker">`:stickerArt(m.txt))+(m.snd||STK[m.txt]?.[6]?`<span class="spk">${ic('spk')}</span>`:'')+meta;d.addEventListener('click',e=>{if(!sup&&!rx&&!e.target.closest('.re'))playSticker(d,m)})}
  if(m.k==='text')d.innerHTML=who+q+`<span dir="auto">${esc(m.txt)}</span>`+meta;
- if(m.k==='photo'){d.innerHTML=(m.url?(m.vid?`<video class="pic" src="${m.url}" muted playsinline controls></video>`:`<img class="pic" src="${m.url}" alt="${esc(m.name||'Photo')}">`):NATIVE?m.poster?`<img class="pic vidp" src="${m.poster}" alt="${m.vid?'Video':'Photo'}"><span class="playv">${ic(m.vid?'play':'image')}</span>`:`<div class="pic wait">${ic(m.vid?'video':'image')}</div>`:`<svg class="pic" viewBox="0 0 320 205" preserveAspectRatio="xMidYMid slice">${scene()}</svg>`)+`<div class="cap"><span>${m.who&&!m.me?`<b class="sm">${esc(m.who)}</b><br>`:''}<span class="sm pz">${sent?'Full quality, '+size(m.size):xfer(m)}</span></span>${meta.replace('class="meta"','class="meta" style="float:none;margin:0"')}</div>`+(sent||m.gone?'':`<div class="bar" style="margin:3px 8px 5px"><i style="width:${m.p*100}%"></i></div>`)}
+ if(m.k==='photo'){d.innerHTML=(m.url?(m.vid?`<video class="pic" src="${m.url}" muted playsinline controls></video>`:`<img class="pic" src="${m.url}" alt="${esc(m.name||'Photo')}">`):NATIVE?m.poster?`<img class="pic vidp" src="${m.poster}" alt="${m.vid?'Video':'Photo'}"><span class="playv">${ic(m.vid?'play':'image')}</span>`:`<div class="pic wait">${ic(m.vid?'video':'image')}</div>`:`<svg class="pic" viewBox="0 0 320 205" preserveAspectRatio="xMidYMid slice">${scene()}</svg>`)+`<div class="cap"><span>${who}<span class="sm pz">${sent?'Full quality, '+size(m.size):xfer(m)}</span></span>${meta.replace('class="meta"','class="meta" style="float:none;margin:0"')}</div>`+(sent||m.gone?'':`<div class="bar" style="margin:3px 8px 5px"><i style="width:${m.p*100}%"></i></div>`)}
  if(m.k==='file')d.innerHTML=who+`<div class="fl"><span class="rb" style="background:color-mix(in srgb,currentColor 15%,transparent)">${ic('file')}</span><div style="min-width:168px;flex:1"><b>${esc(m.name)}</b><div class="sm pz">${sent?size(m.size):NATIVE?xfer(m):size(m.size*m.p)+' of '+size(m.size)}</div>${sent?'':`<div class="bar"><i style="width:${m.p*100}%"></i></div>`}</div></div>`+meta;
  if(m.k==='voice'){d.style.width='79%';d.innerHTML=who+`<div class="vo"><button class="play" aria-label="Play voice message">${ic('play')}</button><span class="wave">${m.lv.map((v,i)=>`<i style="height:${Math.round(12+v*86)}%;--n:${i}"></i>`).join('')}</span><button class="spd" aria-label="Playback speed">1x</button></div>`+meta;voice(d,m)}
- if(m.r){d.classList.add('has');d.append(chip(m))}return d}
+ if(m.r){d.classList.add('has');d.append(chip(m))}return withFace(d,m)}
+/* in a group the picture says who wrote, once for a run of messages; a tap on it shows the name */
+const memberOf=(c,by)=>c?.members?.find(x=>x.pub===by);
+const whoTag=m=>m.who&&!m.me&&!memberOf(CH[openId],m.by)?`<span class="who" style="color:var(--pop3)">${esc(m.who)}</span>`:'';
+function withFace(d,m){const c=CH[openId],x=!m.me&&memberOf(c,m.by);if(!x)return d;d.classList.add('ofgroup');const l=c.msgs,i=l.indexOf(m),p=l[(i<0?l.length:i)-1];if(p&&p.by===m.by&&!p.me&&p.k!=='note')return d;
+ const b=mk('button','from',avatar(x));b.dataset.by=m.by;b.setAttribute('aria-label','Written by '+m.who);b.onclick=e=>{e.stopPropagation();d.querySelector('.fname')?.remove();const n=mk('span','fname');n.textContent=m.who;d.append(n);an(n,[{scale:.6,opacity:0,transformOrigin:'0 100%'},{scale:1,opacity:1,transformOrigin:'0 100%'}],{duration:260});setTimeout(()=>n.remove(),2600)};d.append(b);return d}
 const chip=m=>{const r=mk('button','re');r.textContent=m.r+(m.rn>1?' '+m.rn:'');r.setAttribute('aria-label','Reaction '+m.r);return r};
 const nodeOf=i=>msgs.querySelector(`[data-id="${i}"]`);
 function voice(d,m){if(NATIVE&&m.url)return playVoice(d,m);const p=d.querySelector('.play'),w=d.querySelector('.wave'),s=d.querySelector('.spd');let k=0,rate=1,t=0;const stop=()=>{clearTimeout(t);t=0;w.classList.remove('playing');p.innerHTML=ic('play');p.setAttribute('aria-label','Play voice message')},run=()=>{[...w.children].forEach((b,i)=>b.classList.toggle('p',i<=k));if(++k>w.children.length||!d.isConnected){k=0;return stop()}t=setTimeout(run,m.dur*1000/w.children.length/rate)};p.onclick=e=>{e.stopPropagation();if(t)return stop();w.classList.add('playing');p.innerHTML=ic('pause');p.setAttribute('aria-label','Pause');run()};s.onclick=e=>{e.stopPropagation();rate=rate===1?1.5:rate===1.5?2:1;s.textContent=rate+'x';an(s,[{scale:.7},{scale:1}],{duration:380})}}

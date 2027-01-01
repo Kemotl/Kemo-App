@@ -383,7 +383,7 @@ class MainActivity : ComponentActivity() {
                 val t = (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.take(1000).orEmpty()
                 answer(obj("ok" to true, "text" to t.takeIf { Songs.link(it) }))
             }
-            "song_find" -> work.execute { answer(try { Songs.find(m.getString("text")) } catch (x: java.io.IOException) { obj("ok" to false, "error" to "offline") }) }
+            "song_find" -> work.execute { answer(try { Songs.find(m.getString("text"), country()) } catch (x: java.io.IOException) { obj("ok" to false, "error" to "offline") }) }
             "google_open" -> {
                 val state = Crypto.hex(Box.random(16)) // only the answer to this very request is accepted
                 getSharedPreferences("google", Context.MODE_PRIVATE).edit().putString("state", state).putLong("at", System.currentTimeMillis()).apply()
@@ -604,7 +604,10 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             val files = if (i.action == Intent.ACTION_SEND) listOfNotNull(i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)) else i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
             i.action = Intent.ACTION_MAIN // once is enough
-            if (files.isEmpty()) goto = obj("t" to "shared", "text" to (i.getStringExtra(Intent.EXTRA_TEXT) ?: return).take(4000))
+            // music apps send styled text, sometimes together with a picture of the cover: a song link always comes first
+            val clip = i.clipData?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).text } }.orEmpty()
+            val text = (listOfNotNull(i.getCharSequenceExtra(Intent.EXTRA_TEXT)) + clip).map { it.toString() }.let { l -> l.firstOrNull { Songs.link(it) } ?: l.firstOrNull() }.orEmpty().take(4000)
+            if (files.isEmpty() || Songs.link(text)) goto = obj("t" to "shared", "text" to text.ifBlank { return })
             else return receive(files.take(20))
         } else if (i.getStringExtra("tab") != null) goto = obj("t" to "tab", "tab" to i.getStringExtra("tab"))
         else goto = obj("t" to "goto", "chat" to (i.getStringExtra("chat") ?: return), "accept" to i.getBooleanExtra("accept", false))
@@ -645,7 +648,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val HOST = "appassets.androidplatform.net"
-        val SONG_HOSTS = listOf("spotify.com", "spotifycdn.com", "scdn.co", "audio-ssl.itunes.apple.com", "mzstatic.com")
+        val SONG_HOSTS = listOf("spotify.com", "spotifycdn.com", "scdn.co", "audio-ssl.itunes.apple.com", "mzstatic.com", "artwork.anghcdn.co")
         var unlocked = false // kept while the app's process lives, so turning the phone does not ask again
         var leftAt = 0L
         var drawnAgainAt = 0L // when the page was last rebuilt after Android stopped it

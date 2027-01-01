@@ -10,7 +10,7 @@ function setInsets(t,b){document.documentElement.style.setProperty('--ti',t+'px'
 /* made once: building these for every message is what made a weak phone wait at the start */
 const dayName=new Intl.DateTimeFormat('en-US',{weekday:'short'}),dayDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric'});let today='';setInterval(()=>today='',30000);
 const when=at=>{const d=new Date(at),n=Date.now();today||=new Date().toDateString();return d.toDateString()===today?`${d.getHours()%12||12}:${String(d.getMinutes()).padStart(2,'0')}`:n-d<6*864e5?dayName.format(d):dayDate.format(d)};
-function msgOf(m){const o={id:m.id,who:m.who,k:m.k,me:m.me?1:0,at:m.at,t:(m.ed?'edited, ':'')+when(m.at),st:Math.max(0,m.st),bad:m.st<0,r:m.r,rn:m.r?1:0,q:m.q};if(m.k==='text'||m.k==='note')o.txt=m.text;else if(m.k==='call')o.call=JSON.parse(m.text);else if(m.k==='sticker'){o.txt=m.text;if(!m.text){o.url=`/media/${m.id}?type=image/webp`;o.snd=m.name==='sound';o.sndUrl=`/media/${m.id}?thumb=1&type=audio/webm`}}else{const done=m.got>=m.size;Object.assign(o,{name:m.name,size:m.size,dur:m.dur,lv:m.lv,vid:/^video\//.test(m.mime),p:done||m.me&&!m.here?null:m.got/m.size,gone:m.me&&!m.here,poster:m.thumb?`/media/${m.id}?thumb=1&type=image/jpeg`:null});const u=`/media/${m.id}?type=${encodeURIComponent(m.mime.split(';')[0])}`;if(m.k==='voice'||m.k==='photo')o.url=done||m.me&&m.here?u:m.thumb?`/media/${m.id}?thumb=1&type=image/jpeg`:null;if(o.vid)o.full=done||m.me&&m.here?u:null,o.url=null}/* a video that is still arriving has nothing to play yet */return o}
+function msgOf(m){const o={id:m.id,who:m.who,by:m.by,k:m.k,me:m.me?1:0,at:m.at,t:(m.ed?'edited, ':'')+when(m.at),st:Math.max(0,m.st),bad:m.st<0,r:m.r,rn:m.r?1:0,q:m.q};if(m.k==='text'||m.k==='note')o.txt=m.text;else if(m.k==='call')o.call=JSON.parse(m.text);else if(m.k==='sticker'){o.txt=m.text;if(!m.text){o.url=`/media/${m.id}?type=image/webp`;o.snd=m.name==='sound';o.sndUrl=`/media/${m.id}?thumb=1&type=audio/webm`}}else{const done=m.got>=m.size;Object.assign(o,{name:m.name,size:m.size,dur:m.dur,lv:m.lv,vid:/^video\//.test(m.mime),p:done||m.me&&!m.here?null:m.got/m.size,gone:m.me&&!m.here,poster:m.thumb?`/media/${m.id}?thumb=1&type=image/jpeg`:null});const u=`/media/${m.id}?type=${encodeURIComponent(m.mime.split(';')[0])}`;if(m.k==='voice'||m.k==='photo')o.url=done||m.me&&m.here?u:m.thumb?`/media/${m.id}?thumb=1&type=image/jpeg`:null;if(o.vid)o.full=done||m.me&&m.here?u:null,o.url=null}/* a video that is still arriving has nothing to play yet */return o}
 /* pinned chats and wallpapers belong to this phone */
 const kept=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const WALLS=[['Theme',''],['Night','linear-gradient(160deg,#0b0818,#1c1446)'],['Violet','linear-gradient(160deg,#5b3df5,#8d76ff 60%,#3a2a9c)'],['Ocean','linear-gradient(170deg,#03263d,#0d7c8c)'],['Sunset','linear-gradient(170deg,#3b1650,#c2456b 60%,#f0a35e)'],['Forest','linear-gradient(170deg,#0b2618,#2f6b45)'],['Rose','linear-gradient(170deg,#6b2148,#d77a9c)'],['Black','#000']];
@@ -39,7 +39,7 @@ const EV={
  restore_progress(e){const b=$('#rp');if(b)b.style.width=e.p+'%'},
  signed_in(){location.reload()},
  hangup(){$('#call .ctl .end').click()},
- group(e){const c=e.contact,had=!!CH[c.id];putContact(c);renderChats();if(openId===c.id&&here==='chat'){$('#ch-name').textContent=CH[c.id].name;$('#ch-av').innerHTML=face(CH[c.id]);sub();composer()}if(!had&&!c.admin)toast(`You were added to ${c.name}`)},
+ group(e){const c=e.contact,had=!!CH[c.id];putContact(c);renderChats();if(openId===c.id&&here==='chat'){$('#ch-name').textContent=CH[c.id].name;$('#ch-av').innerHTML=face(CH[c.id]);sub();composer();msgs.querySelectorAll('.from').forEach(b=>{const x=memberOf(c,b.dataset.by);if(x)b.innerHTML=avatar(x)})}if(!had&&!c.admin)toast(`You were added to ${c.name}`)},
  friend(e){const c=e.contact;putContact(c);delete sent[low(c.user)];const k=inbox.findIndex(r=>low(r.user)===low(c.user));if(k>=0)inbox.splice(k,1);renderChats();renderDevs();if(e.new)toast(`You and ${c.name} are friends`)},
  unfriend(e){delete CH[e.chat];if(openId===e.chat&&here==='chat')go('chats');renderChats();renderDevs()},
  request(e){if(!inbox.some(r=>r.pub===e.user.pub))inbox.push(e.user);renderChats();if(!e.quiet)toast(`${e.user.name} wants to be friends`)},
@@ -47,7 +47,7 @@ const EV={
  picked(e){if(wantFace){const f=wantFace;wantFace=null;return f(e.list[0])}if(nearSend)return sendNearPicked(e.list);picked=e.list.map(p=>({f:p,token:p.token,url:null,vid:/^video\//.test(p.mime)}));tray();micIcon();$$('#tray .th').forEach((x,i)=>an(x,[{translate:'0 -190px',rotate:(i%2?26:-22)+'deg',opacity:0},{opacity:1,offset:.3},{translate:'0 0',rotate:'0deg',opacity:1}],{duration:820,delay:i*80,fill:'backwards'}))},
  signal(e){rtc.signal(e.chat,e.s)},
  update_progress(e){const b=$('#ub');if(b)b.style.width=e.p+'%'},
- async intent(){const r=await nat({c:'intent'});if(r.go)EV.goto(r.go)},
+ async intent(){const r=await nat({c:'intent'});if(r.go)fromEngine(r.go)},
  goto(e){if(e.accept)rtc.auto=e.chat;if(CH[e.chat]&&!call.c){$('#tour').hidden||endTour();openChat(e.chat)}},
  account_gone(){toast('Your online account no longer exists. Hotspot chat still works.')}
 };
@@ -373,12 +373,12 @@ function gameView(t){if(t[0]==='R'){const mine=t[1],their=t[2],both=mine!=='-'&&
  return{name:four?'Four in a row':'XO',line,can:turn&&!w,cls:four?'c4':'',cells:[...b].map((v,n)=>({v:four||v==='-'?'':v,i:four?n%7:n,piece:four&&v!=='-'?v:'',win:!!w?.includes(n),label:`${four?'Column '+(n%7+1):'Square '+(n+1)} ${v==='-'?'empty':v}`})),extra:''}}
 const plainBubble=bubble;
 bubble=m=>{if(m.k!=='once'&&m.k!=='game')return plainBubble(m);
- const d=mk('div','bub glass'+(m.me?' me':''));d.dataset.id=m.id;d.tabIndex=0;const meta=`<span class="meta">${esc(m.t)} ${ticks(m)}</span>`,who=m.who&&!m.me?`<span class="who" style="color:var(--pop3)">${esc(m.who)}</span>`:'';
+ const d=mk('div','bub glass'+(m.me?' me':''));d.dataset.id=m.id;d.tabIndex=0;const meta=`<span class="meta">${esc(m.t)} ${ticks(m)}</span>`,who=whoTag(m);
  if(m.k==='once'){const label=m.me?'View once photo':m.once==='seen'?'Opened':'Tap to see once';d.innerHTML=who+`<button class="oncebtn">${ic(m.once==='seen'?'ok':'image')}<span>${label}</span></button>`+meta;d.querySelector('button').onclick=()=>{if(!m.me&&m.once!=='seen'&&!sup&&!rx)openOnce(m)}}
  else{const g=gameView(m.txt);
   d.innerHTML=`<b>${g.name}</b><div class="sm">${g.line}</div><div class="xo ${g.cls}">${g.cells.map(c=>`<button data-x="${c.i}" class="${c.piece?'p'+c.piece:''}${c.win?' win':''}${c.on?' on':''}" aria-label="${c.label}">${c.v}</button>`).join('')}</div>`+g.extra+meta;
   d.querySelector('.xo').onclick=async e=>{const c=e.target.closest('[data-x]');if(!c||sup||rx||!g.can)return;const r=await nat({c:'game_move',id:m.id,i:+c.dataset.x});if(!r.ok)toast(why(r.error))}}
- if(m.r){d.classList.add('has');d.append(chip(m))}return d};
+ if(m.r){d.classList.add('has');d.append(chip(m))}return withFace(d,m)};
 const extraMenu=menuFor;
 menuFor=m=>{extraMenu(m);if(m.k==='once'||m.k==='game'){AC[1].style.display='none';$('#rx-fw').hidden=true}};
 function openOnce(m){nat({c:'secure',on:true});const d=mk('div','',`<img src="${m.url}" alt="View once photo" draggable="false"><div class="head"><b>Seen once, then gone</b><button class="ic" aria-label="Close">${ic('x')}</button></div>`);d.id='once';$('#app').append(d);d.querySelector('button').onclick=closeOnce;d.dataset.id=m.id}
@@ -506,15 +506,15 @@ paintStories=()=>{const g=storyGroups(),mine=g.get('me'),me=avatar({...ME,on:fal
   others.map(([k,l])=>`<button data-s="${esc(k)}"><span class="r${fresh(l)?'':' seen'}"><span class="av" style="--c:${esc(CH[k].color)}">${face(CH[k])}</span></span><span class="ell">${esc(CH[k].name)}</span></button>`).join('');
  renderChats();if(here==='chat'&&CH[openId])$('#ch-av').className='av'+ringFor(CH[openId])};
 strip.onclick=e=>{if(e.target.closest('[data-add-story]'))return storySheet();const b=e.target.closest('[data-s]');if(b)openStories(b.dataset.s)};
-viewStory=(l,k)=>{clearTimeout(storyT);$('#story')?.remove();const s=l[k];if(!s)return closeStory();
+viewStory=(l,k)=>{clearTimeout(storyT);$('#story')?.remove();const s=l[k];if(!s)return closeStory();const lasts=s.snd||s.song?(s.part?.[1]||15)*1000:6000;
  const left=Math.max(1,Math.ceil((s.at+864e5-Date.now())/36e5)),likes=s.likes||[];
  const d=mk('div','',(s.img?`<img src="/media/${s.id}?type=image/jpeg" alt="Story">`:`<p dir="auto">${esc(s.text)}</p>`)+
   `<div class="time">${l.map((x,i)=>`<span><i style="width:${i<k?100:0}%"></i></span>`).join('')}</div><div class="head"><b>${s.me?'Your story':esc(s.name||'')} <span class="sm">${esc(when(s.at))}, ${left}h left</span></b>${s.me?'<button class="pill q" data-del>Delete</button>':''}<button class="ic" data-x aria-label="Close">${ic('x')}</button></div>`+
   (s.me?`<div class="foot mine">${likes.length?`\u2764\uFE0F ${likes.length}: ${esc(likes.join(', '))}`:'No likes yet'}</div>`
    :`<div class="foot"><div class="quick">${['\u2764\uFE0F','\u{1F602}','\u{1F62E}','\u{1F622}','\u{1F525}','\u{1F44F}'].map(e=>`<button data-e="${e}">${e}</button>`).join('')}</div><form><input maxlength="500" dir="auto" placeholder="Reply..." aria-label="Reply to this story" enterkeyhint="send"><button type="button" data-like aria-label="Like" aria-pressed="${!!s.liked}">${s.liked?'\u2764\uFE0F':'\u2661'}</button><button type="submit" aria-label="Send">${ic('send')}</button></form></div>`));
  d.id='story';if(!s.img)d.style.background=s.bg||STORY_COLORS[0];$('#app').append(d);
- const run=d.querySelectorAll('.time i')[k].animate([{width:'0'},{width:'100%'}],{duration:s.snd||s.song?15000:6000,fill:'forwards'}); /* music needs longer than a look */
- let t0=Date.now(),rest=s.snd||s.song?15000:6000,held=0,typing=false;const next=()=>viewStory(l,k+1);storyT=setTimeout(next,rest);
+ const run=d.querySelectorAll('.time i')[k].animate([{width:'0'},{width:'100%'}],{duration:lasts,fill:'forwards'}); /* music needs longer than a look */
+ let t0=Date.now(),rest=lasts,held=0,typing=false;const next=()=>viewStory(l,k+1);storyT=setTimeout(next,rest);
  const pause=()=>{if(run.playState!=='running')return;run.pause();clearTimeout(storyT);rest-=Date.now()-t0},go=()=>{if(typing||run.playState!=='paused'||!d.isConnected)return;run.play();t0=Date.now();clearTimeout(storyT);storyT=setTimeout(next,Math.max(300,rest))};
  const reply=t=>{const m=M('text',{me:1,txt:t,st:0,q:{who:'Story',txt:(s.text||'Photo').slice(0,80)}});add(s.chat,m);post(s.chat,m);toast(`Sent to ${s.name}`)};
  d.onpointerdown=e=>{if(e.target.closest('button,input,.foot'))return;held=Date.now();pause()};d.onpointercancel=go;

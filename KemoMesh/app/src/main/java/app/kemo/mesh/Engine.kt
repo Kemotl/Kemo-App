@@ -287,7 +287,7 @@ class Engine(
             "stories" -> ok("list" to stories())
             "story_add" -> {
                 fun part(k: String) = m.str(k)?.let { Base64.decode(it, Base64.DEFAULT) } ?: Packet.NONE
-                if (addStory(part("img"), m.optString("text"), m.optString("color"), part("snd"), m.optString("song"), m.optString("title"), m.optString("bg"))) ok() else no("That story is empty or too large")
+                if (addStory(part("img"), m.optString("text"), m.optString("color"), part("snd"), m.optString("song"), m.optString("title"), m.optString("bg"), songLook(m))) ok() else no("That story is empty or too large")
             }
             "story_seen" -> { story(m.getString("id"))?.let { db.set("story:${m.getString("id")}", it.put("seen", true).toString()) }; ok() }
             "story_like" -> { likeStory(m.getString("id"), m.getBoolean("on")); ok() }
@@ -652,6 +652,7 @@ class Engine(
                     val n = c.copy(user = u.getString("username"), name = u.getString("name"), color = Lan.color(u.getString("color")), photo = u.str("photo")?.takeIf { PHOTO_ID.matches(it) })
                     db.save(n)
                     tell("t" to "contact", "contact" to contact(n, false))
+                    if (n.photo != c.photo) db.groups().filter { it.has(n.pub) }.forEach { show(it) }
                 }
             }
             "backup_saved" -> { backedUp = System.currentTimeMillis(); saving?.let { saving = null; it(true) } }
@@ -701,7 +702,8 @@ class Engine(
         db.groups().forEach { befriendMembers(it); askHistory(it) }
         // An invitation is lost if it reached an old version or arrived before the friendship did, so admins send it again.
         if (!groupsSent) { groupsSent = true; db.groups().filter { pub in it.admins }.forEach { push(it) } }
-        db.contacts().filter { it.friend && (it.uid == null || it.photo == null) }.sortedBy { it.uid != null }.take(20).forEachIndexed { i, c -> loop.later(2000L + i * 700) { cloud.command(obj("t" to "find", "username" to c.user)) } }
+        val faceless = db.contacts().filter { it.friend && (it.uid == null || it.photo == null) }.sortedBy { it.uid != null }.map { it.user } + db.groups().flatMap { it.members }.filter { it.pub != pub && faceOf(it.pub) == null }.map { it.user }
+        faceless.distinct().take(40).forEachIndexed { i, user -> loop.later(2000L + i * 700) { cloud.command(obj("t" to "find", "username" to user)) } }
     }
 
     private fun isFriend(p: String) = db.byPub(p)?.friend == true
@@ -714,10 +716,14 @@ class Engine(
 
     /** A photo is public. It is only taken when the account found has this friend's own key. */
     private fun foundPhoto(u: JSONObject) {
-        val c = db.byPub(u.getString("pub"))?.takeIf { it.friend } ?: return
-        val id = u.str("photo")?.takeIf { PHOTO_ID.matches(it) && it != c.photo } ?: return
-        c.copy(photo = id).let { db.save(it); tell("t" to "contact", "contact" to contact(it, false)) }
+        val p = u.getString("pub")
+        val id = u.str("photo")?.takeIf { PHOTO_ID.matches(it) && it != faceOf(p) } ?: return
+        val c = db.byPub(p)
+        if (c != null) c.copy(photo = id).let { db.save(it); if (it.friend) tell("t" to "contact", "contact" to contact(it, false)) }
+        else if (inMyGroups(p)) db.set("face:$p", id) else return
+        db.groups().filter { it.has(p) }.forEach { show(it) }
     }
+    private fun faceOf(p: String) = db.byPub(p)?.photo ?: db.get("face:$p")
 
     private fun friend(u: JSONObject, isNew: Boolean) {
         val uid = u.getString("id")
@@ -969,7 +975,7 @@ class Engine(
 
     private fun groupJson(g: Group, msgs: Boolean) = obj("id" to g.id, "name" to g.name, "color" to g.color, "group" to g.members.size, "admin" to (pub in g.admins), "desc" to g.desc, "only" to g.only, "photo" to groupPhoto(g), "on" to false,
         "muted" to (db.get("mute:${g.id}") != null), "locked" to (db.get("lock:${g.id}") != null), "ttl" to ttlOf(g.id), "unread" to db.unread(g.id).count { it.kind != "note" },
-        "members" to JSONArray(g.members.map { obj("pub" to it.pub, "name" to (db.byPub(it.pub)?.name ?: it.name), "user" to it.user, "color" to it.color, "admin" to (it.pub in g.admins), "me" to (it.pub == pub)) }),
+        "members" to JSONArray(g.members.map { obj("pub" to it.pub, "name" to (db.byPub(it.pub)?.name ?: it.name), "user" to it.user, "color" to it.color, "photo" to (if (it.pub == pub) me?.photo else faceOf(it.pub)), "admin" to (it.pub in g.admins), "me" to (it.pub == pub)) }),
         "msgs" to if (msgs) JSONArray(db.messages(g.id).map { message(it) }) else null)
 
     /** The picture travels inside the group, and is kept where profile photos are. */
@@ -1087,12 +1093,12 @@ class Engine(
         val s = JSONObject(v)
         val c = s.optString("from").takeIf { it.isNotEmpty() }?.let { db.byPub(it) }
         obj("id" to id, "chat" to c?.id, "me" to s.optString("from").isEmpty(), "name" to c?.name, "color" to c?.color, "photo" to c?.photo,
-            "at" to s.getLong("at"), "text" to s.optString("text"), "bg" to s.optString("color"), "look" to s.str("bg"), "song" to s.str("song"), "title" to s.str("title"), "snd" to files.thumb(id).exists(), "img" to files.of(id).exists(), "seen" to s.optBoolean("seen"), "liked" to s.optBoolean("liked"),
+            "at" to s.getLong("at"), "text" to s.optString("text"), "bg" to s.optString("color"), "look" to s.str("bg"), "song" to s.str("song"), "title" to s.str("title"), "art" to s.str("art"), "part" to s.optJSONArray("part"), "pin" to s.optJSONArray("pin"), "snd" to files.thumb(id).exists(), "img" to files.of(id).exists(), "seen" to s.optBoolean("seen"), "liked" to s.optBoolean("liked"),
             "likes" to s.optJSONObject("likes")?.let { l -> JSONArray(l.keys().asSequence().map { nameOf(it) ?: "A friend" }.toList()) })
     }.sortedBy { it.getLong("at") })
 
     /** [snd] is a short sound of the owner's own; [song] is a link to a song, which plays from its own service. */
-    private fun addStory(jpg: ByteArray, text: String, color: String, snd: ByteArray, song: String, title: String, bg: String): Boolean {
+    private fun addStory(jpg: ByteArray, text: String, color: String, snd: ByteArray, song: String, title: String, bg: String, look2: Array<Pair<String, Any?>> = emptyArray()): Boolean {
         val words = text.trim().take(300)
         if (jpg.isEmpty() && words.isEmpty() || jpg.size > STORY || snd.size > STORY || jpg.size + snd.size > INLINE + 40_000) return false
         val id = UUID.randomUUID().toString()
@@ -1101,10 +1107,17 @@ class Engine(
         if (snd.isNotEmpty()) files.thumb(id).writeBytes(snd)
         val link = song.takeIf { SONG.matches(it) }
         val look = bg.takeIf { LOOK.matches(it) }
-        db.set("story:$id", obj("from" to "", "at" to at, "text" to words, "color" to Lan.color(color), "song" to link, "title" to title.take(80), "bg" to look).toString())
-        toFriends(id, Packet(obj("t" to "story", "id" to id, "at" to at, "text" to words, "color" to Lan.color(color), "song" to link, "title" to title.take(80), "bg" to look, "snd" to snd.size.takeIf { it > 0 }), jpg + snd))
+        db.set("story:$id", obj("from" to "", "at" to at, "text" to words, "color" to Lan.color(color), "song" to link, "title" to title.take(80), "bg" to look, *look2).toString())
+        toFriends(id, Packet(obj("t" to "story", "id" to id, "at" to at, "text" to words, "color" to Lan.color(color), "song" to link, "title" to title.take(80), "bg" to look, "snd" to snd.size.takeIf { it > 0 }, *look2), jpg + snd))
         tell("t" to "stories", "list" to stories())
         return true
+    }
+
+    /** How a song shows on a story: its cover, where the cover sits and how large, and which seconds play. Anything odd is dropped. */
+    private fun songLook(j: JSONObject): Array<Pair<String, Any?>> {
+        val part = j.optJSONArray("part")?.takeIf { it.length() == 2 && it.optInt(0, -1) in 0..29 && it.optInt(1) in setOf(15, 30) }
+        val pin = j.optJSONArray("pin")?.takeIf { it.length() == 3 && it.optDouble(0) in 0.0..1.0 && it.optDouble(1) in 0.0..1.0 && it.optDouble(2) in 0.4..2.5 }
+        return arrayOf("art" to j.str("art")?.takeIf { Songs.isArt(it) }, "part" to part, "pin" to pin)
     }
 
     /** Stories are for friends. People known only from a shared group do not get them. */
@@ -1287,7 +1300,7 @@ class Engine(
                 if (jpg.isNotEmpty()) files.of(id).writeBytes(jpg)
                 if (n > 0) files.thumb(id).writeBytes(p.blob.copyOfRange(jpg.size, p.blob.size))
                 db.set("story:$id", obj("from" to c.pub, "at" to minOf(time, System.currentTimeMillis()), "text" to j.optString("text").take(300), "color" to Lan.color(j.optString("color")),
-                    "song" to j.optString("song").takeIf { SONG.matches(it) }, "title" to j.optString("title").take(80), "bg" to j.optString("bg").takeIf { LOOK.matches(it) }).toString())
+                    "song" to j.optString("song").takeIf { SONG.matches(it) }, "title" to j.optString("title").take(80), "bg" to j.optString("bg").takeIf { LOOK.matches(it) }, *songLook(j)).toString())
                 tell("t" to "stories", "list" to stories())
             }
             "slike" -> if (validId(id)) {
@@ -1492,7 +1505,7 @@ class Engine(
         "safety" to Crypto.safetyNumber(key.pub, Base64.decode(c.pub, Base64.NO_WRAP)), "msgs" to if (msgs) JSONArray(db.messages(c.id).map { message(it) }) else null)
 
     private fun message(m: Msg) = obj("id" to m.id, "me" to m.mine, "k" to m.kind, "text" to m.text, "name" to m.name, "size" to m.size, "mime" to m.mime, "got" to m.got, "dur" to m.dur,
-        "once" to db.get("once:${m.id}"), "lv" to m.levels?.let { JSONArray(it) }, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at, "ed" to m.edited, "who" to m.sender?.let { nameOf(it) }, "st" to m.status, "r" to m.reaction, "thumb" to files.thumb(m.id).exists(), "here" to (m.kind != "photo" && m.kind != "file" && m.kind != "voice" || files.of(m.id).exists()))
+        "once" to db.get("once:${m.id}"), "lv" to m.levels?.let { JSONArray(it) }, "q" to m.quote?.let { JSONObject(it) }, "at" to m.at, "ed" to m.edited, "who" to m.sender?.let { nameOf(it) }, "by" to m.sender, "st" to m.status, "r" to m.reaction, "thumb" to files.thumb(m.id).exists(), "here" to (m.kind != "photo" && m.kind != "file" && m.kind != "voice" || files.of(m.id).exists()))
 
     companion object {
         const val INLINE = 180 * 1024
