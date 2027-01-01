@@ -131,6 +131,15 @@ class ScreenTest {
         js("go('style')"); shot("09-style")
         js("useTheme('Zellige')"); js("go('nearby')"); shot("10-nearby")
         js("useTheme('Silk')"); js("go('me')"); shot("11-me")
+        js("go('ai')"); js("aiAsk('draw the sea')")
+        until("the picture from Buzz AI") { isTrue("$('#ai-log .made img')?.naturalWidth>0") }
+        js("aiAsk('hello')"); until("the answer") { isTrue("$('#ai-log').textContent.includes('You said hello')") }; shot("11-ai")
+        js("storyEditor({text:'Friday at the sea'})"); shot("11-story"); js("$('#sed').close()")
+        js("go('games')"); shot("11-games")
+        js("startGame('strike',{level:'easy',seed:5,players:[{n:'Kemo',c:'#5b3df5',me:1}],bots:3})")
+        until("the 3D game to draw", 40) { isTrue("$('#game3').strike.R.info.render.calls>20") }; Thread.sleep(1500); shot("11-strike")
+        js("$('#game3').close()"); Thread.sleep(1500)
+        js("setDock({shape:'notch',mark:'solid'})"); js("go('chats')"); shot("11-menu"); js("setDock(DOCK_START)")
 
         val sounds = App.of(ctx).sounds
         js("nat({c:'sounds',ring:'ring_oud',note:'note_pop'})")

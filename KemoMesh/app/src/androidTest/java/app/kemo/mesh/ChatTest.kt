@@ -347,6 +347,51 @@ class ChatTest {
         assertNull(b.read { it.msg(id) })
     }
 
+    @Test fun buzzAiStoriesWithMusicAndWidgets() {
+        val (a, b) = friends("Aya", "Basem", 47430)
+        val turns = { t: String -> org.json.JSONArray().put(obj("who" to "me", "text" to t)) }
+        val said = a.ok("c" to "ai", "id" to "q1", "turns" to turns("hello"), "mode" to "chat")
+        assertEquals("**You said** hello", said.getString("text"))
+        val art = a.ok("c" to "ai", "id" to "q2", "turns" to turns("draw a cat"), "mode" to "chat")
+        assertEquals("ai_q2", art.getString("image"))
+        assertEquals(11, art.getJSONObject("left").getInt("images"))
+        val file = a.ok("c" to "ai_use", "id" to "ai_q2")
+        a.ok("c" to "media", "chat" to a.chat(b.space), "id" to "art1", "token" to file.getString("token"))
+        until("the picture at the friend") { b.read { it.msg("art1") }?.complete == true }
+        assertFalse(a.ask("c" to "ai_use", "id" to "../secrets").getBoolean("ok"))
+        a.ok("c" to "ai_log", "log" to turns("kept"))
+        assertEquals("kept", a.ok("c" to "ai_log").getJSONArray("log").getJSONObject(0).getString("text"))
+
+        fun Person.stories() = ok("c" to "stories").getJSONArray("list")
+        val sound = android.util.Base64.encodeToString(ByteArray(90_000) { 7 }, android.util.Base64.NO_WRAP)
+        a.ok("c" to "story_add", "text" to "at the sea", "bg" to "ocean", "snd" to sound, "title" to "My voice")
+        until("the story with its sound") { b.stories().length() == 1 }
+        val s = b.stories().getJSONObject(0)
+        assertEquals(listOf("at the sea", "ocean", "My voice", true, false), listOf(s.getString("text"), s.getString("look"), s.getString("title"), s.getBoolean("snd"), s.getBoolean("img")))
+        assertEquals(90_000L, b.engine.files.thumb(s.getString("id")).length())
+        a.ok("c" to "story_add", "text" to "listen", "song" to "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", "title" to "A song")
+        a.ok("c" to "story_add", "text" to "bad link", "song" to "https://evil.example/track/1")
+        until("the other stories") { b.stories().length() == 3 }
+        val songs = (0..2).map { b.stories().getJSONObject(it) }.associate { it.getString("text") to it.str("song") }
+        assertEquals("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", songs["listen"])
+        assertNull(songs["bad link"])
+
+        assertEquals("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", Songs.clean("https://open.spotify.com/intl-ar/track/4uLU6hMCjMI75M1A2tKUQC?si=abc"))
+        assertEquals("https://play.anghami.com/song/1234", Songs.clean("https://play.anghami.com/song/1234?refer=x"))
+        assertNull(Songs.clean("https://open.spotify.com/playlist/4uLU6hMCjMI75M1A2tKUQC"))
+
+        // the home screen: what I sent and its state; a locked chat hides its words
+        a.say(b.space, "secret plan")
+        until("it to arrive") { "secret plan" in b.texts(a.space) }
+        val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val shown = a.engine.loop.ask { a.engine.glance() }.get()
+        assertEquals("secret plan", shown.getJSONArray("sent").getJSONObject(0).getString("sent"))
+        assertEquals(1, b.engine.loop.ask { b.engine.glance() }.get().getJSONArray("chats").length())
+        for (kind in listOf("chats", "sent", "friends", "ai")) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { Widgets.view(ctx, kind, shown).apply(ctx, android.widget.FrameLayout(ctx)) }
+        a.read { it.set("lock:${a.chat(b.space)}", "1") }
+        assertFalse(a.engine.loop.ask { a.engine.glance() }.get().toString().contains("secret plan"))
+    }
+
     @Test fun peopleWithoutAccountsNeedNoRequest() {
         fun local(name: String, port: Int, other: Int) = Person("${name}_$tag", port, listOf(other), "ws://127.0.0.1:9/ws").also { people += it; it.ok("c" to "local", "name" to name, "color" to "#0f7f8c") }
         val a = local("loa", 47420, 47421)

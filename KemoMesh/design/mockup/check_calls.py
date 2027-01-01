@@ -76,7 +76,7 @@ async def main():
         bytes_in = "async()=>{let n=0;(await rtc.pc.getStats()).forEach(s=>{if(s.type==='inbound-rtp'&&s.kind==='audio')n=s.bytesReceived});return n}"
 
         await a.evaluate("startCall(CH.ben,true)"); await asyncio.sleep(1.2); await a.screenshot(path=str(shots / "calling.png"))
-        await c.wait_for_function("$('#call').dataset.st==='ringing'")
+        await c.wait_for_function("call.c&&here==='call'&&$('#call').dataset.st==='ringing'")
         check("video call rings on the other phone", True); await c.screenshot(path=str(shots / "ringing.png"))
         await c.evaluate("$('#acc').click()")
         for p in (a, c): await p.wait_for_function("$('#call').dataset.st==='on'&&call.t0", timeout=20000)
@@ -94,19 +94,19 @@ async def main():
         await c.wait_for_function("here!=='call'"); await a.wait_for_function("here!=='call'")
         check("hanging up ends both and frees the camera", await a.evaluate("!rtc.st&&!rtc.pc") and await c.evaluate("!rtc.st&&!rtc.pc"))
 
-        await asyncio.sleep(1); await c.evaluate("startCall(CH.ann,false)"); await a.wait_for_function("$('#call').dataset.st==='ringing'"); await a.evaluate("$('#acc').click()")
+        await asyncio.sleep(1); await c.evaluate("startCall(CH.ann,false)"); await a.wait_for_function("call.c&&here==='call'&&$('#call').dataset.st==='ringing'"); await a.evaluate("$('#acc').click()")
         for p in (a, c): await p.wait_for_function("call.t0", timeout=20000)
         check("voice call connects the other way", await a.evaluate("$('#vt').hidden"))
         await c.evaluate("$('#call [data-c=vid]').click()"); check("video can be turned on during a voice call", await a.evaluate(moving))
         await a.evaluate("$('#call .ctl .end').click()"); await c.wait_for_function("here!=='call'")
 
-        await asyncio.sleep(1); await a.evaluate("startCall(CH.ben,false)"); await c.wait_for_function("$('#call').dataset.st==='ringing'"); await c.evaluate("$('#dec').click()")
+        await asyncio.sleep(1); await a.evaluate("startCall(CH.ben,false)"); await c.wait_for_function("call.c&&here==='call'&&$('#call').dataset.st==='ringing'"); await c.evaluate("$('#dec').click()")
         await a.wait_for_function("here!=='call'"); check("declining ends the caller's side", await a.evaluate("!call.c"))
-        await asyncio.sleep(1); await a.evaluate("startCall(CH.ben,false)"); await c.wait_for_function("$('#call').dataset.st==='ringing'"); await a.evaluate("$('#call .ctl .end').click()")
+        await asyncio.sleep(1); await a.evaluate("startCall(CH.ben,false)"); await c.wait_for_function("call.c&&here==='call'&&$('#call').dataset.st==='ringing'"); await a.evaluate("$('#call .ctl .end').click()")
         await c.wait_for_function("here!=='call'"); check("cancelling stops the ringing", await c.evaluate("!call.c"))
         # two phones on different networks: neither can reach the other's address
         for p in (a, c): await p.evaluate("""()=>{const plain=rtc.send;rtc.send=function(chat,s){if(s.k==='ice')return;if(s.sdp)s={...s,sdp:s.sdp.split('\\r\\n').filter(l=>!l.startsWith('a=candidate')).join('\\r\\n')};plain.call(this,chat,s)}}""")
-        await asyncio.sleep(1); await a.evaluate("startCall(CH.ben,true)"); await c.wait_for_function("$('#call').dataset.st==='ringing'"); await c.evaluate("$('#acc').click()")
+        await asyncio.sleep(1); await a.evaluate("startCall(CH.ben,true)"); await c.wait_for_function("call.c&&here==='call'&&$('#call').dataset.st==='ringing'"); await c.evaluate("$('#acc').click()")
         for p in (a, c): await p.wait_for_function("call.t0", timeout=20000)
         w = await asyncio.gather(a.evaluate(moving), c.evaluate(moving)); check("call works between networks that cannot reach each other", all(w), w)
         await asyncio.sleep(3.5); x = await a.evaluate(bytes_in); check("sound arrives through the server", x > 0, (x, tunnels["ann"].moved, tunnels["ben"].moved))

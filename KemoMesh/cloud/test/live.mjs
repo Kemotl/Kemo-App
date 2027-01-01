@@ -62,6 +62,28 @@ try {
   const { user } = await b.next('profile');
   assert.equal((await fetch(process.argv[2].replace('wss:', 'https:').replace(/\/ws$/, '/photo/') + user.photo)).status, 200);
   step('profile photos work');
+  // Buzz AI with the real models. Answers differ each time, so only what must always hold is checked.
+  const ask = async (text, more = {}) => {
+    const id = crypto.randomUUID();
+    a.frame(5, { id }, Buffer.from(JSON.stringify({ turns: [{ who: 'me', text }], ...more })));
+    const m = await a.next('ai', (x) => x.id === id, 60000);
+    assert.equal(m.error, undefined, m.error);
+    return { ...JSON.parse(m.payload.subarray(0, m.words)), image: m.payload.subarray(m.words) };
+  };
+  const arabic = await ask('عايز فكرة خروجة حلوة وببلاش');
+  assert.match(arabic.text, /[\u0600-\u06ff]/);
+  console.log('   ', arabic.text.slice(0, 220));
+  const franco = await ask('ezayak ya 3am, 2oly nokta 2osayara');
+  console.log('   ', franco.text.slice(0, 220));
+  assert.doesNotMatch(franco.text, /[\u0600-\u06ff]/, 'Franco must be answered in Franco');
+  const art = await ask('ارسملي قطة لابسة نضارة شمس');
+  assert.deepEqual([...art.image.subarray(0, 2)], [0xff, 0xd8]);
+  const seen = await ask('what animal is in this picture? one word', { image: art.image.length < 180000 ? art.image.toString('base64') : undefined });
+  console.log('   ', art.image.length, 'byte picture,', seen.text.slice(0, 80));
+  const facts = await ask('who is Mohamed Salah?', { mode: 'web' });
+  assert.ok(facts.sources.length > 0);
+  console.log('   ', facts.text.slice(0, 200), facts.sources.map((x) => x.url).join(' '));
+  step('Buzz AI talks, draws and searches');
   for (let i = 0; i < 100; i++) { a.relay(b.me.id, 'c' + i, Buffer.alloc(1200)); await new Promise((r) => setTimeout(r, 20)); }
   for (let i = 0; i < 100; i++) await b.next('relay');
   step('two seconds of a relayed call passed at full speed');

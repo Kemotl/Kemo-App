@@ -730,7 +730,7 @@ class Engine(
 
     private fun befriend(id: String?, p: String, uid: String?, user: String, name: String, color: String, isNew: Boolean, photo: String? = null) {
         val before = id?.let { db.contact(it) }
-        val viaGroup = before?.friend != true && inMyGroups(p) && db.requests().none { it.pub == p }
+        val viaGroup = before?.friend != true && inMyGroups(p) && db.requests().none { it.pub == p && !it.incoming } // a request made by the group itself is accepted silently
         if (viaGroup) db.set("via:$p", "1")
         val c = Contact(id ?: Crypto.idOf(Base64.decode(p, Base64.NO_WRAP)), p, uid ?: before?.uid, user, name, Lan.color(color), true, photo ?: before?.photo)
         db.save(c)

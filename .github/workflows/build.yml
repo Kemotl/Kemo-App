@@ -58,7 +58,8 @@ jobs:
         working-directory: KemoMesh/cloud
         run: |
           npm ci
-          nohup npx wrangler dev --local --ip 0.0.0.0 --port 8787 --show-interactive-dev-session=false > "$RUNNER_TEMP/server.log" 2>&1 &
+          nohup node test/fake-ai.mjs 8790 > /dev/null 2>&1 &
+          nohup npx wrangler dev --local --var AI_TEST_URL:http://127.0.0.1:8790 --ip 0.0.0.0 --port 8787 --show-interactive-dev-session=false > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 60); do curl -sf http://127.0.0.1:8787/ && break; sleep 1; done
       - name: Let the virtual phone use hardware speed
         run: |
