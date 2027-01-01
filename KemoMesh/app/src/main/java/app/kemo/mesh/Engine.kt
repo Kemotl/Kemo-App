@@ -1155,12 +1155,12 @@ class Engine(
         val now = if (win) had + 1 else n
         if (game !in GAMES || now !in 1..TOP_SCORE || now <= had) return obj("ok" to true, "best" to had)
         db.set("score:$game:me", "${week()} $now")
-        toFriends(UUID.randomUUID().toString(), Packet(obj("t" to "score", "g" to game, "n" to now, "w" to week())))
+        toFriends(UUID.randomUUID().toString(), Packet(obj("t" to "score", "game" to game, /* "g" would mean a group */ "n" to now, "w" to week())))
         return obj("ok" to true, "best" to now, "beat" to JSONArray(friendsList().filter { best(game, it.pub) in maxOf(1, had) until now }.map { it.name }))
     }
 
     private fun scoreFrom(c: Contact, j: JSONObject) {
-        val game = j.optString("g")
+        val game = j.optString("game")
         val n = j.optInt("n")
         val before = best(game, c.pub)
         if (game !in GAMES || n !in (before + 1)..TOP_SCORE || j.optLong("w") != week() || db.get("via:${c.pub}") != null) return
