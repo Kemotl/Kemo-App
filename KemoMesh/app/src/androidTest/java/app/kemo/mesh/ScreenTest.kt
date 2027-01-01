@@ -33,6 +33,9 @@ class ScreenTest {
     private fun isTrue(s: String) = js("(()=>{try{return !!($s)}catch(e){return false}})()") == "true"
     private fun shell(c: String) = ins.uiAutomation.executeShellCommand(c).use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
 
+    /** The virtual phone's own home screen sometimes hangs, and its warning then lies over the app and takes every key. Stopping it takes the warning away. */
+    private fun calmPhone() { shell("am force-stop com.google.android.apps.nexuslauncher"); Thread.sleep(500) }
+
     private fun shot(name: String) {
         Thread.sleep(700)
         val b = ins.uiAutomation.takeScreenshot() ?: return
@@ -53,6 +56,7 @@ class ScreenTest {
     @Test fun wholeApp() {
         for (p in listOf("POST_NOTIFICATIONS", "RECORD_AUDIO", "CAMERA")) shell("pm grant ${ctx.packageName} android.permission.$p")
         val n = (100_000..999_999).random()
+        calmPhone()
         open()
         until("the sign-in screen", 40) { isTrue("document.documentElement.classList.contains('native')&&here==='sign'") }
         js("set({motion:'low',move:false});document.documentElement.dataset.gfx='low'") // the virtual phone draws without a graphics chip
@@ -120,8 +124,7 @@ class ScreenTest {
         ui { activity.player!!.seekTo(6500) }
         until("the video to play after a jump", 30) { ui { (activity.player?.currentPosition ?: 0) > 7000 } }
         shot("08-video")
-        // the virtual phone's home screen may show its own warning on top, and that takes the first Back
-        until("the video to close") { if (ui { activity.player != null }) { shell("input keyevent KEYCODE_BACK"); Thread.sleep(2000) }; ui { activity.player == null } }
+        until("the video to close") { if (ui { activity.player != null }) { calmPhone(); shell("input keyevent KEYCODE_BACK"); Thread.sleep(2000) }; ui { activity.player == null } }
         js("$('#stkb').click()"); shot("08-stickers"); js("$('[data-stk=habibi]').click()")
         until("my sticker to arrive") { friend.messages("Kemo_$n").any { it.kind == "sticker" && it.text == "habibi" } }
 
