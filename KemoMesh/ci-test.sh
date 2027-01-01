@@ -5,7 +5,13 @@ adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb logcat -c
 # the virtual phone's own home screen sometimes hangs, and its warning would cover the app
 adb shell settings put global hide_error_dialogs 1
+# the log and the pictures are saved while the tests run, so they are there even when the virtual phone itself stops
+mkdir -p shots
+adb logcat -s buzz:V buzz-screen:V AndroidRuntime:E TestRunner:V chromium:I DEBUG:V lmkd:I lowmemorykiller:V > device.log &
+log=$!
+(while sleep 15; do timeout 12 adb pull /sdcard/Android/data/app.kemo.mesh/files/shots/. shots > /dev/null 2>&1; done) &
+pics=$!
 timeout 900 adb shell am instrument -w -r app.kemo.mesh.test/androidx.test.runner.AndroidJUnitRunner | tee test.log
-adb logcat -d -s buzz:V buzz-screen:V AndroidRuntime:E TestRunner:V > device.log
-mkdir -p shots && adb pull /sdcard/Android/data/app.kemo.mesh/files/shots/. shots || true
+kill $log $pics
+timeout 60 adb pull /sdcard/Android/data/app.kemo.mesh/files/shots/. shots || true
 grep -E "^OK \(" test.log

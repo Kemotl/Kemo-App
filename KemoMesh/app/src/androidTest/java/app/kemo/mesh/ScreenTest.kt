@@ -140,6 +140,7 @@ class ScreenTest {
         until("the 3D game to draw", 40) { isTrue("$('#game3').strike.R.info.render.calls>20") }; Thread.sleep(1500); shot("11-strike")
         js("$('#game3').close()"); Thread.sleep(1500)
         for (game in listOf("kart", "fly", "maze", "penalty", "tower", "tanks", "hockey", "snakes", "ludo", "slash")) {
+            android.util.Log.i("buzz-screen", "starting $game, memory in use: ${Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 20} MB")
             js("startGame('$game',{...picked3('$game'),level:'easy',seed:5,players:[{n:'Kemo',c:'#5b3df5',me:1}],bots:botsFor('$game',{})})")
             until("$game to draw", 40) { isTrue("$('#game3')?.run&&$('#game3').$game&&(FLAT3.includes('$game')||$('#game3').gl.info.render.calls>5)") }; Thread.sleep(1200); shot("11-$game")
             js("$('#game3').close()"); Thread.sleep(700)
