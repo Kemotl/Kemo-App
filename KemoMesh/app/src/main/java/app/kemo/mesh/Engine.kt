@@ -141,12 +141,17 @@ class Engine(
                 val what = m.getString("do")
                 val admin = db.get("admin") == "1"
                 if (what == "am") return@post ok("yes" to admin)
-                if (!admin || what !in setOf("list", "news", "move")) return@post no("not_admin")
-                server(obj("t" to "admin_$what", "text" to m.str("text"), "lost" to m.str("lost"), "fresh" to m.str("fresh")), if (what == "list") "admin_list" else "admin_done", answer)
+                if (!admin || what !in setOf("list", "news", "move", "storage")) return@post no("not_admin")
+                if (what == "storage") {
+                    val q = obj("t" to "admin_storage", "do" to m.getString("what"))
+                    for (k in listOf("from", "to", "layer", "on", "after", "username", "rules")) if (m.has(k)) q.put(k, m.get(k))
+                    return@post server(q, if (m.getString("what") == "list") "admin_backups" else "admin_storage", 90_000, answer) // a round of moving takes a while
+                }
+                server(obj("t" to "admin_$what", "text" to m.str("text"), "lost" to m.str("lost"), "fresh" to m.str("fresh")), if (what == "list") "admin_list" else "admin_done", answer = answer)
             }
             "boot" -> { shownPresence.clear(); ok("me" to me?.let { person(it) }, "restoring" to restoring, "replaced" to (db.get("replaced") != null), "email" to db.get("email"), "cloud" to online, "hasOnline" to (db.get("online") == "1"), "local" to (db.get("local") == "1"), "google" to (db.get("google") == "1"), "contacts" to JSONArray(db.contacts().filter { it.friend }.map { contact(it, true) } + db.groups().map { groupJson(it, true) }),
                 "requests" to JSONArray(db.requests().filter { it.incoming }.map { request(it) }), "sent" to JSONArray(db.requests().filter { !it.incoming }.map { it.user }), "peers" to peersJson(), "calls" to JSONArray(db.get("calls") ?: "[]")) }
-            "check" -> if (startCloud()) server(obj("t" to "check", "username" to m.getString("username")), "check", answer) else no("connecting")
+            "check" -> if (startCloud()) server(obj("t" to "check", "username" to m.getString("username")), "check", answer = answer) else no("connecting")
             "signup" -> signup(m, answer)
             // no account and no internet: a name on this phone, for chatting with people nearby
             "local" -> {
@@ -170,7 +175,7 @@ class Engine(
                     become(priv, m.getString("email").trim().lowercase())
                 }
             }
-            "mail_code" -> if (!startCloud()) no("connecting") else server(obj("t" to "mail_code", "email" to m.getString("email")), "code_sent", answer)
+            "mail_code" -> if (!startCloud()) no("connecting") else server(obj("t" to "mail_code", "email" to m.getString("email")), "code_sent", answer = answer)
             "google_in" -> google(m.getString("token"), answer)
             "server" -> ok("mail" to cloud.mail, "google" to cloud.google, "linked" to (db.get("google") == "1"))
             "ai" -> ask(m, answer)
@@ -226,7 +231,7 @@ class Engine(
             }
             "leave" -> { ok(); leave() } // from the "used on another phone" screen
             "use_here" -> { db.set("replaced", null); ok(); restart() }
-            "set_profile" -> { server(obj("t" to "set_profile", "name" to m.getString("name"), "color" to m.getString("color")), "my_profile", answer) }
+            "set_profile" -> { server(obj("t" to "set_profile", "name" to m.getString("name"), "color" to m.getString("color")), "my_profile", answer = answer) }
             "set_photo" -> {
                 val own = m.str("token")?.let { picked.remove(it) ?: return@post no("bad_photo") }
                 if (own == null) setPhoto(Base64.decode(m.getString("data"), Base64.DEFAULT), answer)
@@ -252,7 +257,7 @@ class Engine(
                 if (chat != null) tunnels.remove(chat)?.close() else { tunnels.values.forEach { it.close() }; tunnels.clear() }
                 ok()
             }
-            "find" -> { finding = m.getString("username"); server(obj("t" to "find", "username" to m.getString("username")), "found", answer) }
+            "find" -> { finding = m.getString("username"); server(obj("t" to "find", "username" to m.getString("username")), "found", answer = answer) }
             "request" -> askFriend(m, answer)
             "accept" -> accept(m.getString("pub"), answer)
             "decline" -> {
@@ -597,12 +602,12 @@ class Engine(
     }
 
     // ---------- server ----------
-    private fun server(m: JSONObject, expect: String, answer: (JSONObject) -> Unit) {
+    private fun server(m: JSONObject, expect: String, patience: Long = 8000, answer: (JSONObject) -> Unit) {
         if (!cloud.proven) return answer(obj("ok" to false, "error" to "offline"))
         val done = { r: JSONObject -> replies.remove(expect); answer(r) }
         replies[expect] = done
         cloud.command(m)
-        loop.later(8000) { if (replies[expect] === done) done(obj("ok" to false, "error" to "offline")) }
+        loop.later(patience) { if (replies[expect] === done) done(obj("ok" to false, "error" to "offline")) }
     }
 
     override fun cloudState(online: Boolean) {
@@ -640,7 +645,7 @@ class Engine(
                 m.optJSONObject("user")?.let { foundPhoto(it); link(it) }
                 if (m.optString("username").equals(finding, ignoreCase = true)) reply(t, m)
             }
-            "check", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready", "code_sent", "google_set", "admin_list", "admin_done" -> reply(t, m)
+            "check", "requested", "deleted", "vault", "login_set", "handoff", "handoff_ready", "code_sent", "google_set", "admin_list", "admin_done", "admin_storage", "admin_backups" -> reply(t, m)
             "news" -> news(m)
             "my_profile" -> {
                 val u = m.getJSONObject("user")

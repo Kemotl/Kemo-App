@@ -71,7 +71,7 @@ export class Storage {
     this.ctx = ctx;
     this.sql = ctx.storage.sql;
     this.layers = [
-      { id: 1, name: 'Cloudflare', size: 1024 * MB, ready: true },
+      { id: 1, name: 'Cloudflare', size: 1000 * 1e6, ready: true },
       { id: 2, name: 'Backblaze', size: 10_000 * 1e6, ...backblaze(env) },
       { id: 3, name: 'Google Drive', size: 15_000 * 1e6, ready: false },
     ];
