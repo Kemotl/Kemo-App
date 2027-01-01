@@ -674,8 +674,10 @@ html.native #ai{padding-bottom:calc(var(--dh,68px) + 22px + var(--nb))}
 .thinking i{display:inline-block;width:8px;height:8px;border-radius:50%;margin:4px 3px;background:var(--pop);animation:think 1.1s ease-in-out infinite}.thinking i:nth-child(2){animation-delay:.15s}.thinking i:nth-child(3){animation-delay:.3s}
 @keyframes think{40%{translate:0 -7px;opacity:.5}}
 .thinking p{display:inline;margin-inline-start:8px;color:var(--mute)}
-.thinking .paint{display:block;width:min(260px,64vw);aspect-ratio:1;border-radius:15px;margin-bottom:8px;background:conic-gradient(from 0deg,var(--a),var(--a2),var(--pop),var(--a));animation:swirl 2.4s linear infinite;opacity:.75}
-@keyframes swirl{to{filter:hue-rotate(360deg)}}
+.thinking .paint{display:block;position:relative;overflow:hidden;width:min(260px,64vw);aspect-ratio:1;border-radius:15px;margin-bottom:8px}.thinking .paint::before{content:'';position:absolute;inset:-25%;border-radius:50%;background:conic-gradient(from 0deg,var(--a),var(--a2),var(--pop),var(--a));will-change:transform}
+/* turning a finished picture costs a phone almost nothing; recolouring it for every frame, as before, was heavy */
+html:not([data-motion=low]) .thinking .paint::before{animation:swirl 2.6s linear infinite}
+@keyframes swirl{to{transform:rotate(360deg)}}
 #ai .hello{margin:auto 0;display:grid;gap:9px;text-align:center;justify-items:center}
 #ai .hello .orb{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;color:var(--on-a);background:radial-gradient(circle at 32% 26%,#fff8,transparent 42%),linear-gradient(160deg,var(--a),var(--a2))}#ai .hello .orb svg{width:38px;height:38px}
 #ai .hello>button{width:100%;min-height:50px;border-radius:18px;padding:8px 16px;text-align:start;font-weight:600;font-family:var(--font),Cairo,sans-serif}

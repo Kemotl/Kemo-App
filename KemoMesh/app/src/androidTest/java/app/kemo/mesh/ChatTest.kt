@@ -290,10 +290,14 @@ class ChatTest {
         a.post("anyone there")
         until("the group and its messages to come back") { c.group() != null && "hi all" in c.said() }
 
+        // each loss starts only when everything about the last one has arrived
+        fun settled() = until("everyone's old messages") { listOf(a, b).all { x -> c.read { it.get("ghist:$g:${x.engine.pub}") } == "1" } }
+        settled()
         // the same when a member who is not an admin speaks first: that member passes the question to the admin
         c.read { it.dropGroup(g) }
         b.post("where did you go")
         until("the group to come back through a member") { c.group() != null && "where did you go" in c.said() }
+        settled()
         c.read { it.dropGroup(g) } // and the same member can be asked a second time
         b.post("lost again?")
         until("the group to come back again") { c.group() != null && "lost again?" in c.said() }
