@@ -633,6 +633,13 @@ test('when email is set up, a new email must be proven with its code, and old ac
 
     p.send({ t: 'set_login', email, auth: auth('b'), vault }); // only a new password
     await p.next('login_set');
+
+    const d = new Phone(own); // logging in on another device needs the password and then the code
+    await d.login();
+    d.send({ t: 'login', email, auth: auth('b') });
+    assert.equal((await d.next('error')).code, 'code_needed');
+    d.send({ t: 'login', email, auth: auth('b'), code: codeFor(email) });
+    assert.equal((await d.next('vault')).vault, vault);
     const other = mail();
     p.send({ t: 'set_login', email: other, auth: auth('b'), vault });
     assert.equal((await p.next('error')).code, 'code_needed');
@@ -657,3 +664,26 @@ test('without email set up, nobody is asked for a code', async () => {
   assert.deepEqual(await p.next('code_sent'), { t: 'code_sent', needed: false });
 });
 
+
+test('a phone and a PC share one account, and each gets every message', async () => {
+  const own = await startServer({ vars: vars() });
+  try {
+  const make = (p) => new Phone(own).register(name(p), { kind: 'email', email: mail(), auth: auth('a'), vault });
+  const a = await make('dual'), b = await make('peer');
+  await befriend(a, b);
+  const pc = new Phone(own, a.key);
+  await pc.login(undefined, { pc: true });
+  assert.equal(await a.nothing('replaced'), true);
+  b.ws.send(frame(1, { to: a.welcome.me.id, id: 'one' }, Buffer.from('hi')));
+  assert.equal((await a.next('msg')).id, 'one');
+  assert.equal((await pc.next('msg')).id, 'one');
+  a.send({ t: 'ack', from: b.welcome.me.id, ids: ['one'] });
+  await b.next('delivered');
+  pc.ws.close();
+  const pc2 = new Phone(own, a.key);
+  await pc2.login(undefined, { pc: true });
+  assert.equal((await pc2.next('msg')).id, 'one'); // still waiting for the PC
+  pc2.ws.send(frame(1, { to: a.welcome.me.id, id: 'mine' }, Buffer.from('from pc')));
+  assert.equal((await a.next('msg')).id, 'mine');
+  } finally { await own.stop(); }
+});

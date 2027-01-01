@@ -84,6 +84,8 @@ CREATE TABLE IF NOT EXISTS news (seq INTEGER PRIMARY KEY AUTOINCREMENT, text TEX
 CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, account TEXT NOT NULL UNIQUE REFERENCES accounts(id), jpg BLOB NOT NULL) STRICT;
 `;
 
+const PHONE = 1, PC = 2;
+const slot = (id, pc) => (pc ? id + '#pc' : id);
 const normal = (u) => (typeof u === 'string' ? u.trim().toLowerCase().replace(/\s+/g, '_') : '');
 const validUsername = (u) => /^[a-z0-9_.]{3,20}$/.test(u);
 const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
@@ -131,12 +133,15 @@ export class Hub extends DurableObject {
     const have = new Set(this.all('PRAGMA table_info(accounts)').map((c) => c.name));
     if (!have.has('shown')) this.sql.exec('ALTER TABLE accounts ADD COLUMN shown TEXT'); // the username as typed, with capitals
     if (!have.has('photo')) this.sql.exec('ALTER TABLE accounts ADD COLUMN photo TEXT');
-    this.online = new Map(); // account id -> socket
+    if (!have.has('pc')) this.sql.exec('ALTER TABLE accounts ADD COLUMN pc INTEGER'); // when a PC last signed in
+    if (!this.all('PRAGMA table_info(mailbox)').some((c) => c.name === 'need')) this.sql.exec('ALTER TABLE mailbox ADD COLUMN need INTEGER NOT NULL DEFAULT 1'); // devices still to get it
+    this.online = new Map(); // account id (the phone) or id#pc (the PC) -> socket
     this.budget = new WeakMap(); // socket -> { left, at }
     this.busy = new WeakSet(); // sockets in the middle of signing in
     const newest = new Map();
     for (const ws of ctx.getWebSockets()) { // the object may have slept while phones stayed connected
-      const { id, since = 0 } = ws.deserializeAttachment() ?? {};
+      const { id: account, pc, since = 0 } = ws.deserializeAttachment() ?? {};
+      const id = account && slot(account, pc);
       // A socket that was replaced or is closing must not take the place of the live one.
       if (!id || ws.readyState !== WebSocket.OPEN || since < newest.get(id)) continue;
       newest.set(id, since);
@@ -188,10 +193,10 @@ export class Hub extends DurableObject {
   webSocketError(ws) { this.left(ws); }
 
   left(ws) {
-    const { id } = ws.deserializeAttachment() ?? {};
-    if (!id || this.online.get(id) !== ws) return;
-    this.online.delete(id);
-    this.tellFriends(id, { t: 'presence', id, on: false });
+    const { id, pc } = ws.deserializeAttachment() ?? {};
+    if (!id || this.online.get(slot(id, pc)) !== ws) return;
+    this.online.delete(slot(id, pc));
+    if (!this.isOn(id)) this.tellFriends(id, { t: 'presence', id, on: false });
   }
 
   async alarm() {
@@ -224,7 +229,9 @@ export class Hub extends DurableObject {
   say(ws, o) {
     if (ws?.readyState === WebSocket.OPEN) ws.send(typeof o === 'object' && !(o instanceof Uint8Array) ? JSON.stringify(o) : o);
   }
-  tell(id, o) { this.say(this.online.get(id), o); }
+  socketsOf(id) { return [this.online.get(id), this.online.get(slot(id, true))].filter(Boolean); }
+  isOn(id) { return this.socketsOf(id).length > 0; }
+  tell(id, o) { for (const ws of this.socketsOf(id)) this.say(ws, o); }
   tellFriends(id, o) { for (const { friend } of this.all('SELECT friend FROM friends WHERE owner = ?', id)) this.tell(friend, o); }
 
   // ---------- commands ----------
@@ -253,7 +260,7 @@ export class Hub extends DurableObject {
       this.say(ws, { t: 'error', code: 'bad_auth' });
       return ws.close(1008, 'bad_auth');
     }
-    const next = { at: s.at, ip: s.ip, pub: m.pub };
+    const next = { at: s.at, ip: s.ip, pub: m.pub, ...(m.pc === true && { pc: true }) };
     ws.serializeAttachment(next);
     const a = this.one('SELECT id FROM accounts WHERE pub = ?', m.pub);
     if (a) this.welcome(ws, next, a.id);
@@ -287,9 +294,14 @@ export class Hub extends DurableObject {
     const email = normalEmail(m.email);
     if (!validEmail(email)) throw new Refused('bad_email');
     if (!mailReady(this.env)) return this.say(ws, { t: 'code_sent', needed: false });
-    const pub = s.pub ?? this.one('SELECT pub FROM accounts WHERE id = ?', s.id).pub;
     const owner = this.one('SELECT account FROM logins WHERE email = ?', email);
     if (owner && owner.account !== s.id) throw new Refused('email_taken');
+    await this.emailCode(s, email);
+    this.say(ws, { t: 'code_sent', needed: true });
+  }
+
+  async emailCode(s, email) {
+    const pub = s.pub ?? this.one('SELECT pub FROM accounts WHERE id = ?', s.id).pub;
     const since = Date.now() - HOUR;
     for (const who of ['m:' + email, 'n:' + s.ip]) if (this.one('SELECT COUNT(*) AS n FROM tries WHERE who = ? AND at > ?', who, since).n >= CODES_PER_HOUR * (who[0] === 'n' ? 4 : 1)) throw new Refused('too_many_codes');
     this.sql.exec('INSERT INTO tries (who, at) VALUES (?, ?), (?, ?)', 'm:' + email, Date.now(), 'n:' + s.ip, Date.now());
@@ -299,7 +311,6 @@ export class Hub extends DurableObject {
       console.error('could not send the code', e.message);
       throw new Refused('mail_failed');
     }
-    this.say(ws, { t: 'code_sent', needed: true });
   }
 
   async checkCode(email, pub, code) {
@@ -333,6 +344,14 @@ export class Hub extends DurableObject {
     if (!row) {
       this.sql.exec('INSERT INTO tries (who, at) VALUES (?, ?), (?, ?)', 'e:' + email, Date.now(), 'i:' + s.ip, Date.now());
       throw new Refused('bad_login'); // the same answer whether the email or the password is wrong
+    }
+    if (mailReady(this.env)) { // the password alone is not enough: the mailbox must be theirs too
+      if (!m.code) {
+        await this.emailCode(s, email);
+        throw new Refused('code_needed');
+      }
+      await this.checkCode(email, s.pub, m.code);
+      this.sql.exec('DELETE FROM codes WHERE email = ? AND pub = ?', email, s.pub);
     }
     this.say(ws, { t: 'vault', vault: row.vault });
   }
@@ -410,28 +429,33 @@ export class Hub extends DurableObject {
       this.sql.exec('UPDATE accounts SET pub = ? WHERE id = ?', s.pub, a.id);
       this.sql.exec('DELETE FROM mailbox WHERE receiver = ?', a.id);
     });
+    this.online.get(slot(a.id, true))?.close(1000, 'moved');
+    this.online.delete(slot(a.id, true));
     this.tellFriends(a.id, { t: 'key_changed', id: a.id, pub: s.pub });
     this.welcome(ws, s, a.id);
   }
 
   welcome(ws, s, id) {
-    const old = this.online.get(id);
-    this.online.set(id, ws);
+    const key = slot(id, s.pc);
+    const old = this.online.get(key);
+    const wasOn = this.isOn(id);
+    this.online.set(key, ws);
+    if (s.pc) this.sql.exec('UPDATE accounts SET pc = ? WHERE id = ?', Date.now(), id);
     ws.serializeAttachment({ ...s, id, since: Date.now() });
     if (old) {
       this.say(old, { t: 'replaced' });
       old.close(1000, 'replaced');
-    } else this.tellFriends(id, { t: 'presence', id, on: true });
+    } else if (!wasOn) this.tellFriends(id, { t: 'presence', id, on: true });
     const friends = this.all('SELECT a.* FROM friends f JOIN accounts a ON a.id = f.friend WHERE f.owner = ? ORDER BY f.since', id);
     this.say(ws, {
       t: 'welcome',
       me: person(this.one('SELECT * FROM accounts WHERE id = ?', id)),
       login: this.one('SELECT email FROM logins WHERE account = ?', id)?.email ?? null,
       google: !!this.one('SELECT google FROM accounts WHERE id = ?', id).google,
-      friends: friends.map((f) => ({ ...person(f), on: this.online.has(f.id) })),
+      friends: friends.map((f) => ({ ...person(f), on: this.isOn(f.id) })),
       requests: this.all('SELECT a.* FROM requests r JOIN accounts a ON a.id = r.sender WHERE r.receiver = ? ORDER BY r.at', id).map(person),
     });
-    for (const r of this.sql.exec('SELECT sender, id, at, payload FROM mailbox WHERE receiver = ? ORDER BY seq', id)) {
+    for (const r of this.sql.exec('SELECT sender, id, at, payload FROM mailbox WHERE receiver = ? AND need & ? ORDER BY seq', id, s.pc ? PC : PHONE)) {
       this.say(ws, writeFrame(MESSAGE, { from: r.sender, id: r.id, at: r.at }, r.payload));
     }
     for (const n of this.all('SELECT seq, text, at FROM news WHERE at > ? ORDER BY seq DESC LIMIT 3', Date.now() - KEEP_MESSAGES).reverse()) this.say(ws, { t: 'news', ...n });
@@ -446,7 +470,7 @@ export class Hub extends DurableObject {
     this.mustBeAdmin(s.id);
     const { n } = this.one('SELECT COUNT(*) AS n FROM accounts');
     const users = this.all('SELECT id, username, shown, name, created FROM accounts ORDER BY created DESC LIMIT 500')
-      .map((a) => ({ username: a.shown ?? a.username, name: a.name, created: a.created, on: this.online.has(a.id) }));
+      .map((a) => ({ username: a.shown ?? a.username, name: a.name, created: a.created, on: this.isOn(a.id) }));
     this.say(ws, { t: 'admin_list', count: n, users });
   }
 
@@ -456,7 +480,7 @@ export class Hub extends DurableObject {
     if (!text || text.length > 500) throw new Refused('bad_request');
     const at = Date.now();
     const { seq } = this.one('INSERT INTO news (text, at) VALUES (?, ?) RETURNING seq', text, at);
-    for (const id of this.online.keys()) this.tell(id, { t: 'news', seq, text, at });
+    for (const to of this.online.values()) this.say(to, { t: 'news', seq, text, at });
     this.say(ws, { t: 'admin_done' });
   }
 
@@ -470,7 +494,7 @@ export class Hub extends DurableObject {
     const fresh = this.byName(m.fresh);
     if (!lost || !fresh) throw new Refused('not_found');
     if (lost.id === fresh.id || lost.id === s.id || fresh.id === s.id) throw new Refused('bad_request');
-    const phones = [lost.id, fresh.id].map((id) => this.online.get(id));
+    const open = [lost.id, fresh.id].flatMap((id) => this.socketsOf(id));
     this.tellFriends(fresh.id, { t: 'removed', id: fresh.id });
     this.ctx.storage.transactionSync(() => {
       this.sql.exec('DELETE FROM friends WHERE owner = ? OR friend = ?', fresh.id, fresh.id);
@@ -484,9 +508,8 @@ export class Hub extends DurableObject {
       this.sql.exec('DELETE FROM accounts WHERE id = ?', fresh.id);
       this.sql.exec('UPDATE accounts SET pub = ?, google = NULL WHERE id = ?', fresh.pub, lost.id);
     });
-    this.online.delete(fresh.id);
-    this.online.delete(lost.id);
-    for (const phone of phones) phone?.close(1000, 'moved'); // the new phone signs in again, as the old account
+    for (const id of [lost.id, fresh.id]) for (const pc of [false, true]) this.online.delete(slot(id, pc));
+    for (const device of open) device.close(1000, 'moved'); // the new phone signs in again, as the old account
     this.tellFriends(lost.id, { t: 'key_changed', id: lost.id, pub: fresh.pub });
     this.say(ws, { t: 'admin_done' });
   }
@@ -503,7 +526,8 @@ export class Hub extends DurableObject {
       for (const t of ['logins', 'backups', 'photos', 'ai_use']) this.sql.exec(`DELETE FROM ${t} WHERE account = ?`, s.id);
       this.sql.exec('DELETE FROM accounts WHERE id = ?', s.id);
     });
-    this.online.delete(s.id);
+    for (const other of this.socketsOf(s.id)) if (other !== ws) other.close(1000, 'deleted');
+    for (const pc of [false, true]) this.online.delete(slot(s.id, pc));
     this.say(ws, { t: 'deleted' });
     ws.close(1000, 'deleted');
   }
@@ -637,7 +661,7 @@ export class Hub extends DurableObject {
       this.sql.exec('DELETE FROM requests WHERE (sender = ? AND receiver = ?) OR (sender = ? AND receiver = ?)', a, b, b, a);
       this.sql.exec('INSERT OR IGNORE INTO friends (owner, friend, since) VALUES (?, ?, ?), (?, ?, ?)', a, b, now, b, a, now);
     });
-    for (const [x, y] of [[a, b], [b, a]]) this.tell(x, { t: 'friend', user: { ...person(this.one('SELECT * FROM accounts WHERE id = ?', y)), on: this.online.has(y) } });
+    for (const [x, y] of [[a, b], [b, a]]) this.tell(x, { t: 'friend', user: { ...person(this.one('SELECT * FROM accounts WHERE id = ?', y)), on: this.isOn(y) } });
   }
 
   decline(ws, s, m) {
@@ -688,27 +712,42 @@ export class Hub extends DurableObject {
     if (!f || (f.type !== MESSAGE && f.type !== LIVE)) throw new Refused('bad_request');
     const refuse = (code) => this.say(ws, { t: f.type === MESSAGE ? 'send_error' : 'relay_error', to: String(f.to).slice(0, 64), id: String(f.id).slice(0, 64), code });
     if (!validId(f.id)) return refuse('bad_id');
-    if (!this.areFriends(me, f.to)) return refuse('not_friends');
+    const self = f.to === me; // what one of your devices sends reaches the other
+    const mine = ws.deserializeAttachment().pc ? PC : PHONE;
+    if (!self && !this.areFriends(me, f.to)) return refuse('not_friends');
+    const targets = self ? [this.online.get(slot(me, mine === PHONE))].filter(Boolean) : this.socketsOf(f.to);
     if (f.payload.byteLength > MAX_PAYLOAD) return refuse('too_big');
     if (f.type === LIVE) {
-      if (!this.online.has(f.to)) return refuse('offline');
-      return this.tell(f.to, writeFrame(LIVE, { from: me, id: f.id }, f.payload));
+      if (!targets.length) return refuse('offline');
+      const out = writeFrame(LIVE, { from: me, id: f.id }, f.payload);
+      for (const to of targets) this.say(to, out);
+      return;
     }
     if (!this.one('SELECT 1 FROM mailbox WHERE receiver = ? AND sender = ? AND id = ?', f.to, me, f.id)) {
       const { used } = this.one('SELECT COALESCE(SUM(size), 0) AS used FROM mailbox WHERE receiver = ?', f.to);
       if (used + f.payload.byteLength > MAILBOX_BYTES) return refuse('mailbox_full');
       const at = Date.now();
-      this.sql.exec('INSERT INTO mailbox (receiver, sender, id, payload, size, at) VALUES (?, ?, ?, ?, ?, ?)', f.to, me, f.id, f.payload.buffer, f.payload.byteLength, at);
-      this.tell(f.to, writeFrame(MESSAGE, { from: me, id: f.id, at }, f.payload));
+      this.sql.exec('INSERT INTO mailbox (receiver, sender, id, payload, size, at, need) VALUES (?, ?, ?, ?, ?, ?, ?)', f.to, me, f.id, f.payload.buffer, f.payload.byteLength, at, self ? PHONE + PC - mine : this.needs(f.to, at));
+      const out = writeFrame(MESSAGE, { from: me, id: f.id, at }, f.payload);
+      for (const to of targets) this.say(to, out);
     }
     this.say(ws, { t: 'stored', to: f.to, id: f.id });
+  }
+
+  /** A PC gets a copy only if it was used lately, so phone-only accounts keep nothing extra. */
+  needs(id, now) {
+    const { pc } = this.one('SELECT pc FROM accounts WHERE id = ?', id);
+    return PHONE + (pc > now - KEEP_MESSAGES || this.online.has(slot(id, true)) ? PC : 0);
   }
 
   ack(ws, s, m) {
     if (typeof m.from !== 'string' || !Array.isArray(m.ids) || !m.ids.length || m.ids.length > MAX_ACKS || !m.ids.every(validId)) throw new Refused('bad_request');
     for (const id of m.ids) {
-      const gone = this.sql.exec('DELETE FROM mailbox WHERE receiver = ? AND sender = ? AND id = ?', s.id, m.from, id);
-      if (gone.rowsWritten > 0) this.tell(m.from, { t: 'delivered', to: s.id, id });
+      const got = this.sql.exec('UPDATE mailbox SET need = need & ~? WHERE receiver = ? AND sender = ? AND id = ?', s.pc ? PC : PHONE, s.id, m.from, id);
+      if (got.rowsWritten > 0) {
+        this.sql.exec('DELETE FROM mailbox WHERE receiver = ? AND sender = ? AND id = ? AND need = 0', s.id, m.from, id);
+        if (m.from !== s.id) this.tell(m.from, { t: 'delivered', to: s.id, id });
+      }
     }
   }
 }
