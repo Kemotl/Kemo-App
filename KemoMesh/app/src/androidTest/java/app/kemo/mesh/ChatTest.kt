@@ -271,7 +271,7 @@ class ChatTest {
         // they only share a group: no private chat appears, and their stories stay with their own friends
         fun Person.viaGroup(who: Person) = read { it.get("via:${who.engine.pub}") } != null
         assertTrue(b.viaGroup(c) && c.viaGroup(b) && !b.viaGroup(a) && !a.viaGroup(b))
-        assertTrue(b.read { it.messages(b.chat(c.space)) }.isEmpty())
+        assertTrue(b.messages(c.space).isEmpty())
         b.ok("c" to "story_add", "text" to "for friends", "color" to "#5b3df5")
         until("the story at the friend") { a.ok("c" to "stories").getJSONArray("list").length() == 1 }
         assertEquals(0, c.ok("c" to "stories").getJSONArray("list").length())
@@ -388,7 +388,8 @@ class ChatTest {
         assertEquals("secret plan", shown.getJSONArray("sent").getJSONObject(0).getString("sent"))
         assertEquals(1, b.engine.loop.ask { b.engine.glance() }.get().getJSONArray("chats").length())
         for (kind in listOf("chats", "sent", "friends", "ai")) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { Widgets.view(ctx, kind, shown).apply(ctx, android.widget.FrameLayout(ctx)) }
-        a.read { it.set("lock:${a.chat(b.space)}", "1") }
+        val locked = a.chat(b.space)
+        a.read { it.set("lock:$locked", "1") }
         assertFalse(a.engine.loop.ask { a.engine.glance() }.get().toString().contains("secret plan"))
     }
 

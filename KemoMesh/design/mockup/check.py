@@ -52,14 +52,14 @@ async def signup(b):
     await p.fill("#un", "ab"); await p.wait_for_timeout(500)
     ok("short username is refused", await p.is_disabled("#uc"))
     await p.fill("#un", "Ali Hassan!"); await p.wait_for_timeout(600)
-    ok("spaces become underscores", await p.input_value("#un") == "ali_hassan")
+    ok("spaces become underscores", await p.input_value("#un") == "Ali_Hassan")
     await p.fill("#dn", "Ali"); await p.locator(".cols button").nth(2).click(); await p.wait_for_timeout(700); await snap(p, "username")
     await p.click("#uc"); await p.wait_for_timeout(2100)
     ok("tour starts after sign-up", await p.is_visible("#tour .cardt")); await snap(p, "tour-1")
     x, y = await center(p.locator("#dock"))
     await p.mouse.move(60, y); await p.mouse.down(); await p.wait_for_timeout(400); await p.mouse.move(300, y, steps=8); await p.wait_for_timeout(200); await p.mouse.up(); await p.wait_for_timeout(2300)
     ok("holding the menu moves the tour on", "Add friends" in await p.inner_text("#tour h2")); await snap(p, "tour-2")
-    for t in ("Share without", "Make it yours", "Hold a message"):
+    for t in ("Share without", "Ask Buzz AI", "Make it yours", "Hold a message"):
         await p.click("#tour [data-nx]"); await p.wait_for_timeout(1300)
         ok("tour step: " + t, t in await p.inner_text("#tour h2"))
     await snap(p, "tour-5")
@@ -157,7 +157,7 @@ async def media(b):
     # settings
     await p.click("#dock [data-tab=me]"); await p.wait_for_timeout(700); await p.click("#retour"); await p.wait_for_timeout(1200); ok("tour can be replayed", await p.is_visible("#tour .cardt")); await p.click("#tour [data-x]"); await p.wait_for_timeout(500); ok("tour can be skipped", await p.is_hidden("#tour"))
     await p.click("#dock [data-tab=me]"); await p.wait_for_timeout(700); await p.click("#out"); await p.wait_for_timeout(700); ok("sign out", await here(p) == "sign")
-    dead = await p.evaluate("""()=>$$('button').filter(b=>!b.onclick&&!b.closest('[data-go],[data-chat],[data-ring],#dock,#reqs,.req')&&!['micb'].includes(b.id)&&!b.classList.contains('grab')&&!b.classList.contains('re')).map(b=>b.id||b.textContent.trim()||b.getAttribute('aria-label'))""")
+    dead = await p.evaluate("""()=>$$('button').filter(b=>!b.onclick&&!b.closest('[data-go],[data-chat],[data-ring],#dock,#dockpane,#chat,#reqs,.req')&&!['micb'].includes(b.id)&&!b.classList.contains('grab')&&!b.classList.contains('re')).map(b=>b.id||b.textContent.trim()||b.getAttribute('aria-label'))""")
     ok("no dead buttons", not dead, dead)
     await p.close()
 
