@@ -763,6 +763,14 @@ html:not([data-motion=low]) .stage[class*=look-],html:not([data-motion=low]) #st
 html.lg[data-gfx=mid]:not(.lgown) .scr *{backdrop-filter:none!important}
 /* style previews are drawn when they come into view */
 #ths button{content-visibility:auto;contain-intrinsic-size:auto 92px}
+/* without blur, words need more colour behind them to stay readable on busy wallpapers.
+   The #app in front is needed: the liquid glass rule above names #modal inside :is(), which makes the whole rule as strong as an id. */
+html.lg:is([data-gfx=mid],[data-gfx=low]):not(.lgown) #app .glass:not(.bub,.rb){background:var(--lq),rgba(var(--tint),max(.66,var(--lga,0)))}
+html.lg:is([data-gfx=mid],[data-gfx=low]):not(.lgown) #app .sheet.glass{background:var(--lq),rgba(var(--tint),.94)}
+html.lg #app .bub:not(.me,.stickerb,.typing){background:var(--lq),rgba(var(--tint),max(.62,var(--lga,0)))}
+html.lg #app .bub.me:not(.stickerb){background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 86%,transparent),color-mix(in srgb,var(--a2) 90%,transparent))}
+html.lg #app .big.a{background:var(--lq),linear-gradient(160deg,color-mix(in srgb,var(--a) 40%,var(--a2)),var(--a2))}
+.sheet .tabs button{padding-left:5px;padding-right:5px;font-size:13px}
 
 @media(prefers-reduced-motion:reduce){.sw::after,.dock,button{transition:none}}
 </style>
