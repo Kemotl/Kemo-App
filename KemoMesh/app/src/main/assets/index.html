@@ -447,7 +447,7 @@ html[data-gfx=mid]{--blur:12px}
 html[data-gfx=low]{--sbf:none;--sbg:linear-gradient(150deg,rgba(var(--edge),.13),rgba(var(--edge),.03)),rgba(var(--tint),.86);--ssh:inset 0 1px 0 rgba(var(--edge),.3)}
 html[data-gfx=low] .glass,html[data-gfx=low] #call .ctl button{backdrop-filter:none!important}
 html[data-gfx=low] .halo,html[data-gfx=low] #att .goo2,html[data-gfx=low] #rx .cap{filter:none}
-html[data-gfx=low] .bar i{animation:none!important}
+html[data-gfx=low] .badge,html[data-gfx=low] .bar i{animation:none!important}
 html[data-gfx=low] .msgs.focus>*:not(.lift){filter:none}
 html[data-gfx=low] #cback{filter:none;opacity:.35}
 .vp span[hidden]{display:none}
@@ -1870,13 +1870,14 @@ async function startApp(){document.documentElement.classList.add('native');
 /* ---- the look that this phone can draw smoothly ----
    1. When the app opens, the phone's memory, processor and age pick a level.
    2. While you use it, slow frames are measured, and the level goes down if they keep coming.
-   A level only changes how things are painted: glass, blur, sharpness. The movements are the same on every phone, and only the person can turn them down. */
+   A level only changes how things are painted: glass, blur, sharpness. The movements of buttons, screens and the menu are the same on every phone, and only the person can turn them down.
+   The drifting wallpaper is the exception: it makes the phone draw the whole screen all the time, which stopped a weak one for seconds. */
 const GFX=['low','mid','high'];let slow=0,learned=+(localStorage.getItem('gfxmax2')??2);window.level=1;
-const setGfx=n=>{document.documentElement.dataset.gfx=GFX[n];if(S.auto){S.motion='normal';S.move=true;render()}};
+const setGfx=n=>{document.documentElement.dataset.gfx=GFX[n];if(S.auto){S.motion='normal';S.move=n>1;render()}};
 async function tune(){const p=await nat({c:'specs'});window.specs=p;let n=p.low||p.ram<3300||p.cores<=4||(p.ghz&&p.ghz<1900)?0:p.perf>=31||(p.ram>=7000&&p.cores>=8&&(!p.ghz||p.ghz>=2500))?2:1;if(p.saver)n=0;window.level=Math.min(n,learned);if(matchMedia('(prefers-reduced-motion:reduce)').matches&&S.auto){S.motion='low'}else setGfx(level)}
 const plainSet=set;set=(ch,ev,keep)=>{if('motion'in ch||'move'in ch||'blur'in ch||'ref'in ch)ch={...ch,auto:false};plainSet(ch,ev,keep);if('auto'in ch){if(ch.auto){learned=2;localStorage.removeItem('gfxmax2')}tune()}};
 $$('[data-tg]').forEach(b=>b.onclick=()=>set({[b.dataset.tg]:!S[b.dataset.tg]}));$$('[data-lv]').forEach(b=>b.onclick=()=>set({motion:b.dataset.lv}));
-function measure(ms=650){if(document.hidden||measure.on)return;measure.on=true;const t=[];const t0=performance.now();(function f(n){t.push(n);if(n-t0<ms)return requestAnimationFrame(f);measure.on=false;const g=t.slice(1).map((x,i)=>x-t[i]).sort((a,b)=>a-b);if(g.length<6||g[Math.floor(g.length*.7)]>27)slow++;else slow=Math.max(0,slow-.5);if(slow>=3){slow=0;if(level>0){level--;learned=level;localStorage.setItem('gfxmax2',level);setGfx(level)}}})(t0)}
+function measure(ms=650){if(!S.auto||document.hidden||measure.on)return;measure.on=true;const t=[];const t0=performance.now();(function f(n){t.push(n);if(n-t0<ms)return requestAnimationFrame(f);measure.on=false;const g=t.slice(1).map((x,i)=>x-t[i]).sort((a,b)=>a-b);if(g.length<6||g[Math.floor(g.length*.7)]>27)slow++;else slow=Math.max(0,slow-.5);if(slow>=3){slow=0;if(level>0){level--;learned=level;localStorage.setItem('gfxmax2',level);setGfx(level)}}})(t0)}
 const measuredGo=go;go=s=>{measuredGo(s);measure()};dk.addEventListener('pointerdown',()=>measure(900));msgs.addEventListener('scroll',()=>measure(500));
 
 /* the wallpaper is drawn once into a picture, so moving it costs almost nothing */

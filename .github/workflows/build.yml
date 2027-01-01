@@ -124,4 +124,4 @@ jobs:
 
           Logging in asks for a code sent to your email, once the server has email turned on. People already logged in stay logged in.
 
-          Also fixed: sharing from Spotify and Anghami opens your story, a song can be taken off a story, widgets open the right place, and the movements stay on with less work for the phone."
+          Also fixed: sharing from Spotify and Anghami opens your story, a song can be taken off a story, widgets open the right place, and the phone no longer turns the animations off by itself when it is busy."
