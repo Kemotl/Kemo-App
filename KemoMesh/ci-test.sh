@@ -1,5 +1,6 @@
 #!/bin/bash
-# Installs the app on the running virtual phone, runs every test, and collects screenshots and logs.
+# Usage: ci-test.sh <test classes, separated by commas>
+# Installs the app on the running virtual phone, runs those tests, and collects screenshots and logs.
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb logcat -c
@@ -11,7 +12,7 @@ adb logcat -s buzz:V buzz-screen:V AndroidRuntime:E TestRunner:V chromium:I DEBU
 log=$!
 (while sleep 15; do timeout 12 adb pull /sdcard/Android/data/app.kemo.mesh/files/shots/. shots > /dev/null 2>&1; done) &
 pics=$!
-timeout 900 adb shell am instrument -w -r app.kemo.mesh.test/androidx.test.runner.AndroidJUnitRunner | tee test.log
+timeout 900 adb shell am instrument -w -r -e class "$1" app.kemo.mesh.test/androidx.test.runner.AndroidJUnitRunner | tee test.log
 kill $log $pics
 timeout 60 adb pull /sdcard/Android/data/app.kemo.mesh/files/shots/. shots || true
 grep -E "^OK \(" test.log

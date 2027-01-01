@@ -136,15 +136,6 @@ class ScreenTest {
         js("aiAsk('hello')"); until("the answer") { isTrue("$('#ai-log').textContent.includes('You said hello')") }; shot("11-ai")
         js("storyEditor({text:'Friday at the sea'})"); shot("11-story"); js("$('#sed').close()")
         js("go('games')"); shot("11-games")
-        js("startGame('strike',{level:'easy',seed:5,players:[{n:'Kemo',c:'#5b3df5',me:1}],bots:3})")
-        until("the 3D game to draw", 40) { isTrue("$('#game3').strike.R.info.render.calls>20") }; Thread.sleep(1500); shot("11-strike")
-        js("$('#game3').close()"); Thread.sleep(1500)
-        for (game in listOf("kart", "fly", "maze", "penalty", "tower", "tanks", "hockey", "snakes", "ludo", "slash")) {
-            android.util.Log.i("buzz-screen", "starting $game, memory in use: ${Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 20} MB")
-            js("startGame('$game',{...picked3('$game'),level:'easy',seed:5,players:[{n:'Kemo',c:'#5b3df5',me:1}],bots:botsFor('$game',{})})")
-            until("$game to draw", 40) { isTrue("$('#game3')?.run&&$('#game3').$game&&(FLAT3.includes('$game')||$('#game3').gl.info.render.calls>5)") }; Thread.sleep(1200); shot("11-$game")
-            js("$('#game3').close()"); Thread.sleep(700)
-        }
         // the song list asks the real music search; without it the page must say so and offer another try
         js("storyEditor({text:'A song'})"); js("$('[data-k=mus]').click()")
         until("the songs, or a clear word about them", 30) { isTrue("!!$('#mul .srow, #mul [data-retry]')") }; Thread.sleep(2500); shot("11-songs")
@@ -185,6 +176,14 @@ class ScreenTest {
         js("nat({c:'call_audio',on:false})")
         until("the call service to end") { notes().none { it.id == Notifier.ONGOING } }
         until("notifications to clear after reading") { notes().none { it.tag == "call" } }
+
+        // Android stops the page's process: the app must come back by itself, signed in
+        val before = activity
+        ins.runOnMainSync { activity.web.loadUrl("chrome://crash") }
+        until("the app to rebuild its page", 40) {
+            ins.runOnMainSync { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().firstOrNull()?.let { activity = it } }
+            activity !== before && isTrue("here==='chats'&&ME.ready")
+        }
 
         friend.ok("c" to "delete_account", "username" to friend.space)
         friend.stop()

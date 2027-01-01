@@ -185,6 +185,15 @@ class MainActivity : ComponentActivity() {
                 return if (r.url.path?.startsWith("/media/") == true) media(r) else assets.shouldInterceptRequest(r.url)
             }
             override fun onPageFinished(v: WebView, url: String) = js(insets)
+            /** Android can stop the part that draws the page, mostly when memory runs out in a heavy game. Without this the whole app would close. */
+            override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean {
+                if (v !== web || isDestroyed) return true
+                (v.parent as? android.view.ViewGroup)?.removeView(v)
+                requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - drawnAgainAt < 10_000) finish() else { drawnAgainAt = now; recreate() }
+                return true
+            }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 if (r.url.host == HOST || !r.isForMainFrame) return false
                 if (r.url.scheme in setOf("http", "https")) startActivity(Intent(Intent.ACTION_VIEW, r.url))
@@ -633,6 +642,7 @@ class MainActivity : ComponentActivity() {
         val SONG_HOSTS = listOf("spotify.com", "spotifycdn.com", "scdn.co", "audio-ssl.itunes.apple.com", "mzstatic.com")
         var unlocked = false // kept while the app's process lives, so turning the phone does not ask again
         var leftAt = 0L
+        var drawnAgainAt = 0L // when the page was last rebuilt after Android stopped it
         private val wallName = Regex("[\\w-]{1,64}")
         var wallFor: String? = null // the gallery was opened for this chat's wallpaper
         var ownPhoto = false // the gallery was opened to change my profile photo
