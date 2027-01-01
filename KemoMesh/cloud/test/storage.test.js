@@ -48,6 +48,47 @@ async function fakeB2() {
   return Object.assign(b, { vars: { B2_ENDPOINT: `http://127.0.0.1:${srv.address().port}`, B2_REGION: 'us-west-004', B2_BUCKET: 'buzz-test', B2_KEY_ID: 'id', B2_KEY: 'secret' }, close: () => srv.close() });
 }
 
+/** Google's token page and Drive: an upload in two steps, files known by id, and the same name allowed twice. */
+async function fakeDrive() {
+  const g = { kept: new Map(), token: 'first', tokens: 0, revoked: false, cut: false, full: false };
+  const srv = http.createServer(async (req, res) => {
+    const parts = [];
+    for await (const c of req) parts.push(c);
+    const body = Buffer.concat(parts), u = new URL(req.url, 'http://x');
+    const json = (status, o) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (u.pathname === '/token') {
+      const q = new URLSearchParams(body.toString());
+      if (g.revoked || q.get('refresh_token') !== 'refresh' || q.get('client_id') !== 'cid' || q.get('client_secret') !== 'csecret') return json(400, { error: 'invalid_grant' });
+      g.tokens++;
+      return json(200, { access_token: g.token, expires_in: 3600 });
+    }
+    if (req.headers.authorization !== `Bearer ${g.token}`) return json(401, { error: { code: 401 } });
+    if (req.method === 'POST' && u.pathname === '/upload/drive/v3/files' && u.searchParams.get('uploadType') === 'resumable') {
+      if (g.full) return json(403, { error: { code: 403, errors: [{ reason: 'storageQuotaExceeded' }] } });
+      res.writeHead(200, { location: `http://127.0.0.1:${srv.address().port}/put/${JSON.parse(body).name}` });
+      return res.end();
+    }
+    if (req.method === 'PUT' && u.pathname.startsWith('/put/')) {
+      const id = crypto.randomUUID();
+      g.kept.set(id, { name: u.pathname.slice(5), body });
+      if (g.cut) return req.socket.destroy(); // it arrived, but the answer never does
+      return json(200, { id });
+    }
+    if (req.method === 'GET' && u.pathname === '/drive/v3/files') {
+      const name = /^name = '([0-9a-f]{32})'/.exec(u.searchParams.get('q'))[1];
+      return json(200, { files: [...g.kept].filter(([, f]) => f.name === name).map(([id]) => ({ id })) });
+    }
+    const id = u.pathname.split('/').at(-1);
+    if (!g.kept.has(id)) return json(404, { error: { code: 404 } });
+    if (req.method === 'DELETE') { g.kept.delete(id); res.writeHead(204); return res.end(); }
+    res.writeHead(200);
+    res.end(g.kept.get(id).body);
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  return Object.assign(g, { vars: { DRIVE_API: base, DRIVE_TOKEN_URL: `${base}/token`, DRIVE_CLIENT_ID: 'cid', DRIVE_CLIENT_SECRET: 'csecret', DRIVE_REFRESH: 'refresh' }, close: () => srv.close() });
+}
+
 const world = async (t, more = {}) => {
   const b2 = await fakeB2();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-cloud-'));
@@ -266,4 +307,62 @@ test('an unfinished new backup never touches the old one, wherever that is', asy
   const again = new Phone(w.server, a.key);
   await again.login();
   assert.deepEqual(await load(again), old);
+});
+
+test('a backup goes on to Google Drive, opens from there and comes back', async (t) => {
+  const g = await fakeDrive();
+  t.after(() => g.close());
+  const w = await world(t, g.vars);
+  const a = await new Phone(w.server).register('driver');
+  const data = crypto.randomBytes(6_500_000); // larger than Drive takes in one simple upload
+  await save(a, data);
+  await admin(w.boss, { do: 'move', from: 1, to: 2 });
+  let v = await admin(w.boss, { do: 'move', from: 2, to: 3 });
+  assert.deepEqual([layer(v, 2).count, layer(v, 3).count, layer(v, 3).used, w.b2.kept.size, g.kept.size], [0, 1, data.length, 0, 1]);
+  assert.match([...g.kept.values()][0].name, /^[0-9a-f]{32}$/);
+  assert.equal(g.tokens, 1, 'one key for the whole hour');
+  assert.deepEqual(await load(a), data);
+
+  g.token = 'second'; // Google ended the key early: a new one is asked for, and nobody notices
+  assert.deepEqual(await load(a), data);
+  v = await admin(w.boss, { do: 'move', from: 3, to: 1 });
+  assert.deepEqual([layer(v, 1).count, layer(v, 3).count, g.kept.size], [1, 0, 0]);
+  assert.deepEqual(await load(a), data);
+});
+
+test('Google Drive cut off, full or disconnected loses nothing and leaves nothing behind', async (t) => {
+  const g = await fakeDrive();
+  t.after(() => g.close());
+  const w = await world(t, g.vars);
+  const a = await new Phone(w.server).register('cutter');
+  const data = crypto.randomBytes(300_000);
+  await save(a, data);
+  const go = () => admin(w.boss, { do: 'move', from: 1, to: 3 });
+  g.cut = true;
+  let v = await go();
+  assert.deepEqual([layer(v, 1).count, layer(v, 3).count, v.moves[0].error], [1, 0, 'away']);
+  g.cut = false;
+  v = await admin(w.boss, { do: 'show' });
+  assert.deepEqual([g.kept.size, v.leftovers], [0, 0]); // found by its name, because its id never arrived
+  g.full = true;
+  assert.equal((await go()).moves[0].error, 'full');
+  g.full = false;
+  g.revoked = true;
+  g.token = 'third';
+  assert.equal((await go()).moves[0].error, 'refused');
+  assert.deepEqual(await load(a), data);
+});
+
+test('the key command tries the keys first, and leaves no test file behind', async () => {
+  const { backblaze, drive } = await import('../src/storage.js');
+  const { tryOut } = await import('../tools/keys.mjs');
+  const b = await fakeB2(), g = await fakeDrive();
+  try {
+    await tryOut(backblaze(b.vars));
+    await tryOut(drive(g.vars));
+    assert.deepEqual([b.kept.size, g.kept.size], [0, 0]);
+    await assert.rejects(tryOut(backblaze({ ...b.vars, B2_KEY_ID: 'wrong' })), (e) => e.why === 'refused');
+    await assert.rejects(tryOut(drive({ ...g.vars, DRIVE_REFRESH: 'wrong' })), (e) => e.why === 'refused');
+    await assert.rejects(tryOut(backblaze({ ...b.vars, B2_KEY: '' })), /missing/);
+  } finally { b.close(); g.close(); }
 });

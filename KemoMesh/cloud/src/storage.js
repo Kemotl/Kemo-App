@@ -35,7 +35,7 @@ export class Away extends Error {
 }
 
 /** Backblaze B2 through its S3 address. It keeps old versions, so a file is really gone only when its version is named. */
-function backblaze(env) {
+export function backblaze(env) {
   const site = /^https?:/.test(env.B2_ENDPOINT ?? '') ? env.B2_ENDPOINT : `https://${env.B2_ENDPOINT}`;
   const region = env.B2_REGION || /s3\.([a-z0-9-]+)\./.exec(site)?.[1];
   const aws = () => new AwsClient({ accessKeyId: env.B2_KEY_ID, secretAccessKey: env.B2_KEY, service: 's3', region, retries: 0 });
@@ -67,6 +67,52 @@ function backblaze(env) {
   };
 }
 
+/** Google Drive, with a key that reaches only the files Buzz itself put there. A file is known by its id, kept as its "version". */
+export function drive(env) {
+  const api = env.DRIVE_API || 'https://www.googleapis.com';
+  let token = null;
+  const reach = async (url, init) => {
+    try { return await fetch(url, { ...init, signal: AbortSignal.timeout(25_000) }); } catch (e) { throw new Away('away', e.message); }
+  };
+  const fresh = async () => {
+    const r = await reach(env.DRIVE_TOKEN_URL || 'https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: env.DRIVE_REFRESH, client_id: env.DRIVE_CLIENT_ID, client_secret: env.DRIVE_CLIENT_SECRET }) });
+    if (r.status >= 500 || r.status === 429) throw new Away('away', r.status);
+    if (!r.ok) throw new Away('refused', r.status); // the permission was taken back, or the keys are wrong
+    const t = await r.json();
+    token = { key: t.access_token, until: Date.now() + (t.expires_in - 120) * 1000 };
+  };
+  const call = async (url, init = {}, again = true) => {
+    if (!token || token.until < Date.now()) await fresh();
+    const r = await reach(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token.key}` } });
+    if (r.status === 401 && again) { token = null; return call(url, init, false); } // ended early
+    if (r.ok || r.status === 404) return r;
+    const why = r.status === 403 ? await r.text() : '';
+    if (/storageQuotaExceeded/.test(why)) throw new Away('full');
+    throw new Away(r.status === 401 || (r.status === 403 && !/rateLimit/i.test(why)) ? 'refused' : 'away', r.status);
+  };
+  return {
+    ready: !!(env.DRIVE_CLIENT_ID && env.DRIVE_CLIENT_SECRET && env.DRIVE_REFRESH),
+    async put(name, bytes) {
+      const start = await call(`${api}/upload/drive/v3/files?uploadType=resumable&fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': 'application/octet-stream', 'X-Upload-Content-Length': String(bytes.length) }, body: JSON.stringify({ name }) });
+      const to = start.headers.get('location');
+      if (!to) throw new Away('away', start.status);
+      const r = await call(to, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes });
+      if (!r.ok) throw new Away('away', r.status);
+      return (await r.json()).id;
+    },
+    async get(name, id) {
+      const r = await call(`${api}/drive/v3/files/${encodeURIComponent(id)}?alt=media`);
+      if (!r.ok) throw new Away('missing', r.status);
+      return new Uint8Array(await r.arrayBuffer());
+    },
+    async remove(name, id) {
+      // an upload whose answer got lost is found by its name
+      const ids = id ? [id] : (await (await call(`${api}/drive/v3/files?q=${encodeURIComponent(`name = '${name}' and trashed = false`)}&fields=files(id)`)).json()).files.map((f) => f.id);
+      for (const x of ids) await call(`${api}/drive/v3/files/${encodeURIComponent(x)}`, { method: 'DELETE' }); // for good, past the bin
+    },
+  };
+}
+
 export class Storage {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -74,7 +120,7 @@ export class Storage {
     this.layers = [
       { id: 1, name: 'Cloudflare', size: 1000 * 1e6, ready: true },
       { id: 2, name: 'Backblaze', size: 10_000 * 1e6, ...backblaze(env) },
-      { id: 3, name: 'Google Drive', size: 15_000 * 1e6, ready: false },
+      { id: 3, name: 'Google Drive', size: 15_000 * 1e6, ...drive(env) },
     ];
     this.sql.exec(SCHEMA);
     // backups from before this table existed: their week starts now

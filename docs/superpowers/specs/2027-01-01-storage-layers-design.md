@@ -58,6 +58,9 @@ A new Gmail for Buzz, a Backblaze B2 account with a private bucket and a key lim
 - Older app versions keep working.
 
 ## Built so far (not deployed)
+- Google Drive is the third layer. Its key reaches only the files Buzz puts there. Tested against a local stand-in, never yet against Google.
+- `cloud/tools/keys.mjs` takes the keys from Kemo, tries them with a tiny file, and hands them to Cloudflare as secrets. Claude never sees them.
+- The Google project must be set to "In production", not "Testing": in Testing, Google ends the key after 7 days.
 - The warning: once for each crossing (it ends only 3 points below the line, so it does not come and go), also on the storage screen, and for each layer stuck behind a full one. An admin who is away hears it at the next connection. The 90 % can be changed from 50 to 99. These details are Claude's choice.
 - With moving switched off, a layer that fills up warns too.
 - Steps 2 and 3: `cloud/src/storage.js`, `cloud/test/storage.test.js`, `design/mockup/layers.js`, `check_admin.py`. Tested against a stand-in for Backblaze, never yet against the real one.
